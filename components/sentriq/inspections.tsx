@@ -17,6 +17,7 @@ import { completedLabel, errorMessage, formatDate, formatDateTime, formatNumber,
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { Dialog } from "@/components/sentriq/dialog"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
+import { SchedulesPanel } from "@/components/sentriq/schedules-panel"
 import { accessFor, getTemplates, isAnswered, mayExecute, people, personName, questionLabel, siteName, siteRows, type Template } from "@/components/sentriq/inspection-shared"
 import { EmptyState, ErrorState, LoadingState, PermissionDenied, PriorityBadge, StatusBadge, Stepper } from "@/components/sentriq/states"
 
@@ -130,11 +131,12 @@ function InspectionList({ records, templates, language, role, workspaceId, revie
           <td className="ux-c-title" data-label={t.form}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-title">{item.title}</Link><span className="ux-cell-sub"><MapPin size={12} aria-hidden="true" />{siteName(item.siteId)}</span></td>
           <td data-label={t.inspector}>{personName(item.inspectorId)}</td>
           <td data-label={t.stage}><StageCell record={item} language={language} /></td>
-          <td data-label={t.dueDate}>{item.dueAt ? <span className={isOverdue(item) ? "ux-due is-overdue" : "ux-due"}>{formatDate(item.dueAt, language)}</span> : <span className="ux-muted">—</span>}</td>
+          <td data-label={reviewList ? t.inspectionDue : t.dueDate}>{item.dueAt ? <span className={isOverdue(item) ? "ux-due is-overdue" : "ux-due"}>{formatDate(item.dueAt, language)}</span> : <span className="ux-muted">—</span>}</td>
           <td data-label={t.updated}>{formatDate(item.updatedAt, language)}</td>
           <td className="ux-c-status" data-label={t.status}><StatusBadge status={statusKey(item)} label={statusText(statusKey(item), language)} /></td></tr>)}</tbody></table>
       {!visible.length && <EmptyState title={query || filter !== "all" ? (language === "ar" ? "لا توجد نتائج مطابقة" : "No matching inspections") : t.empty} hint={query || filter !== "all" ? undefined : t.emptyHint} action={query || filter !== "all" ? <button type="button" className="button-outline" onClick={() => { setQuery(""); setFilter("all") }}>{t.clear}</button> : !reviewList && access.canCreate ? <button type="button" className="button-primary" onClick={() => setNewOpen(true)}>{t.new}</button> : undefined} />}
     </div>
+    {!reviewList && can(role, "schedules.manage") && <details className="ux-more" id="schedules"><summary>{t.schedulesTitle}</summary><SchedulesPanel lang={language} actor={access.actor.userId} templates={templates.filter((x) => x.snapshot.status === "Published").map((x) => ({ id: x.id, version: x.version, state: "published" as const, title: x.title[language] }))} sites={siteRows.filter((x) => x.workspaceId === workspaceId && access.siteIds.includes(x.id)).map((x) => ({ id: x.id, label: x.name, timezone: SITE_TIMEZONE }))} people={people.filter((x) => x.workspaceId === workspaceId).map((x) => ({ id: x.id, label: x.displayName }))} /></details>}
     <p className="inspection-demo-note">{t.demo}</p>
     {newOpen && <NewInspectionDialog templates={templates} language={language} role={role} workspaceId={workspaceId} onClose={() => setNewOpen(false)} />}
   </section>
@@ -269,6 +271,8 @@ function SinceTab({ since, questions, language }: { since: SinceReturn; question
 
 /* ---------------------------------------------------------------- history */
 
+/** Stand-in until sites carry a timezone (default pending Mohamed/DE). */
+const SITE_TIMEZONE = "Africa/Cairo"
 const STAGE_ORDER = ["reviewer_1", "reviewer_2", "final_reviewer"]
 type HistoryItem = { rank: number; id: string; at: string; title: string; who: string; lines: string[] }
 function HistoryTab({ record, template, language }: { record: InspectionRecord; template?: Template; language: Language }) {
