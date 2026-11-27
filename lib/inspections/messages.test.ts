@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { purgedNotice, signOutWarning } from "./messages.ts"
+import { purgedNotice, signOutWarning, evidenceLinkExpiredText } from "./messages.ts"
+import { EVIDENCE_LINK_MINUTES } from "./policy.ts"
 test("sign out warning names the count in both languages", () => {
   assert.match(signOutWarning(1, "en"), /^1 inspection has not been sent/)
   assert.match(signOutWarning(3, "en"), /^3 inspections have not been sent/)
@@ -36,4 +37,9 @@ test("a critical flag forces at least one review stage; other severities do not;
   assert.equal(minStages(0, [f("critical")]), 1); assert.equal(minStages(0, [f("high"), f("low")]), 0); assert.equal(minStages(0, []), 0)
   assert.equal(minStages(2, [f("critical")]), 2); assert.equal(minStages(3, []), 3); assert.equal(minStages(1, [f("low"), f("critical")]), 1)
   for (const l of ["en", "ar"] as const) assert.ok(criticalFlagNote(l).length > 20)
+})
+test("expired evidence link message exists in both languages and the link lives 10 minutes", () => {
+  assert.equal(EVIDENCE_LINK_MINUTES, 10)
+  assert.equal(evidenceLinkExpiredText("en"), "This link expired. Open the record again to get a new one.")
+  assert.match(evidenceLinkExpiredText("ar"), /انتهت صلاحية/)
 })

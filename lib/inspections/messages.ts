@@ -45,3 +45,8 @@ export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): str
 export const criticalFlagNote = (language: "en" | "ar"): string => language === "ar"
   ? "الملاحظة الحرجة تتطلب مراجعًا دائمًا، حتى لو لم يكن للنموذج مراحل مراجعة."
   : "A critical finding always goes to a reviewer, even if the form has no review stages."
+
+/** Shown when an evidence link has expired or was refused (brief EV-5). Short, says what to do. */
+export const evidenceLinkExpiredText = (language: "en" | "ar"): string => language === "ar"
+  ? "انتهت صلاحية هذا الرابط. افتح السجل مرة أخرى للحصول على رابط جديد."
+  : "This link expired. Open the record again to get a new one."
