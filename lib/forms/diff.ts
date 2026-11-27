@@ -26,7 +26,7 @@ export function compareVersions(before: Snap | undefined, after: Snap): FormDiff
     if (fields.length) changed.push({ id, fields })
   }
   const sa = new Map((before?.sections ?? []).map((x) => [x.id, x])), sectionsChanged: string[] = []
-  for (const x of after.sections ?? []) { const p = sa.get(x.id); if (!p || p.title.en !== x.title.en || p.title.ar !== x.title.ar || JSON.stringify([...p.questionIds].sort()) !== JSON.stringify([...x.questionIds].sort())) sectionsChanged.push(x.id) }
+  for (const x of before ? after.sections ?? [] : []) { const p = sa.get(x.id); if (!p || p.title.en !== x.title.en || p.title.ar !== x.title.ar || JSON.stringify([...p.questionIds].sort()) !== JSON.stringify([...x.questionIds].sort())) sectionsChanged.push(x.id) }
   for (const id of sa.keys()) if (!(after.sections ?? []).some((x) => x.id === id)) sectionsChanged.push(id)
   const titleChanged = !!before?.title && !!after.title && (before.title.en !== after.title.en || before.title.ar !== after.title.ar)
   return { added, removed, changed, sectionsChanged, titleChanged, same: !added.length && !removed.length && !changed.length && !sectionsChanged.length && !titleChanged }
