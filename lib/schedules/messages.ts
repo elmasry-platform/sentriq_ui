@@ -10,10 +10,10 @@ export const S = {
   daily: { en: "Daily", ar: "يوميًا" }, weekly: { en: "Weekly", ar: "أسبوعيًا" }, monthly: { en: "Monthly", ar: "شهريًا" },
   overdue: { en: "overdue", ar: "متأخر" }, none: { en: "No overdue", ar: "لا متأخر" }, pinned: { en: "Pinned to version", ar: "مثبّت على الإصدار" },
   useLatest: { en: "Use latest version", ar: "استخدام أحدث إصدار" }, mandatory: { en: "Mandatory upgrade (critical change)", ar: "ترقية إلزامية (تغيير حرج)" },
-  mandatoryNote: { en: "Only for a schedule not started yet. Assignees are told. Delivered inspections are not touched.", ar: "فقط لجدول لم يبدأ بعد. يُبلَّغ المكلّفون. لا تتأثر التفتيشات المسلّمة." },
+  mandatoryNote: { en: "Only for a schedule that has not started (the server decides). Assignees will be told (mock: nothing is sent here). Delivered inspections are not touched.", ar: "فقط لجدول لم يبدأ بعد (القرار للخادم). سيُبلَّغ المكلّفون (تجريبي: لا يُرسل شيء هنا). لا تتأثر التفتيشات المسلّمة." },
   pastStart: { en: "This start date is in the past. Past occurrences will show as overdue at once.", ar: "تاريخ البدء في الماضي. ستظهر المرّات السابقة متأخرة فورًا." },
   occurrences: { en: "Occurrences", ar: "مرّات التنفيذ" }, reassign: { en: "Reassign", ar: "أعِد التعيين" }, cancelOne: { en: "Cancel this one", ar: "ألغِ هذه المرة" }, cancelSeries: { en: "Cancel the series", ar: "ألغِ السلسلة" },
-  reason: { en: "Reason", ar: "السبب" }, confirm: { en: "Confirm", ar: "أكّد" }, open: { en: "Open", ar: "مفتوح" }, done: { en: "Done", ar: "منجز" }, cancelled: { en: "Cancelled", ar: "ملغى" },
+  reason: { en: "Reason for the next cancel (cleared after use)", ar: "سبب الإلغاء التالي (يُمسح بعد الاستخدام)" }, confirmSeries: { en: "Tap again to cancel the whole series", ar: "اضغط مرة أخرى لإلغاء السلسلة كاملة" }, tzHint: { en: "Pick from the list", ar: "اختر من القائمة" }, confirm: { en: "Confirm", ar: "أكّد" }, open: { en: "Open", ar: "مفتوح" }, done: { en: "Done", ar: "منجز" }, cancelled: { en: "Cancelled", ar: "ملغى" },
   history: { en: "Assigned to", ar: "أُسند إلى" }, empty: { en: "No schedules yet.", ar: "لا توجد جداول بعد." }, note: { en: "UI preview only. The server generates and dates the occurrences.", ar: "معاينة للواجهة فقط. الخادم هو من ينشئ المرّات ويحدد تواريخها." },
 } satisfies Record<string, M>
 const errors: Record<ScheduleErrorCode, M> = {
@@ -21,7 +21,9 @@ const errors: Record<ScheduleErrorCode, M> = {
   schedule_template_retired: { en: "This template is retired. Clone it or pick a published one.", ar: "هذا النموذج مؤرشف. انسخه أو اختر نموذجًا منشورًا." },
   schedule_invalid_timezone: { en: "This timezone is not valid.", ar: "المنطقة الزمنية غير صالحة." },
   schedule_reason_required: { en: "Write a reason of at least 5 characters.", ar: "اكتب سببًا لا يقل عن 5 أحرف." },
-  schedule_invalid_offset: { en: "Check the start date and the due time (0 to 48 hours).", ar: "تحقق من تاريخ البدء ووقت الاستحقاق (من 0 إلى 48 ساعة)." },
+  schedule_invalid_start: { en: "Check the start date. Use a real date.", ar: "تحقق من تاريخ البدء. استخدم تاريخًا صحيحًا." },
+  schedule_invalid_count: { en: "The number of occurrences must be between 1 and 31.", ar: "عدد المرّات يجب أن يكون بين 1 و31." },
+  schedule_invalid_offset: { en: "The due time must be between 0 and 48 hours.", ar: "وقت الاستحقاق يجب أن يكون بين 0 و48 ساعة." },
   schedule_not_found: { en: "Schedule not found.", ar: "الجدول غير موجود." },
   schedule_upgrade_not_allowed: { en: "This schedule has already started. A mandatory upgrade is not allowed.", ar: "بدأ هذا الجدول بالفعل. الترقية الإلزامية غير مسموحة." },
   schedule_already_latest: { en: "Already on the latest version.", ar: "الجدول على أحدث إصدار بالفعل." },

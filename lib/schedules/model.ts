@@ -7,7 +7,7 @@ export type Frequency = typeof FREQUENCIES[number]
 export const DEFAULT_HORIZON_DAYS = 31   // how far ahead the preview lists occurrences
 export const MIN_SCHEDULE_REASON = 5
 
-export type ScheduleErrorCode = "schedule_template_not_published" | "schedule_template_retired" | "schedule_invalid_timezone" | "schedule_invalid_offset" | "schedule_reason_required" | "schedule_not_found" | "schedule_upgrade_not_allowed" | "schedule_already_latest" | "occurrence_not_open"
+export type ScheduleErrorCode = "schedule_template_not_published" | "schedule_template_retired" | "schedule_invalid_timezone" | "schedule_invalid_offset" | "schedule_invalid_start" | "schedule_invalid_count" | "schedule_reason_required" | "schedule_not_found" | "schedule_upgrade_not_allowed" | "schedule_already_latest" | "occurrence_not_open"
 export class ScheduleError extends Error { readonly code: ScheduleErrorCode; constructor(code: ScheduleErrorCode) { super(code); this.code = code } }
 
 export type TemplateRef = { id: string; version: number; state: "draft" | "in_approval" | "published" | "retired" }
@@ -73,8 +73,9 @@ export const MAX_OFFSET_HOURS = 48
 export function checkInput(o: { dueOffsetHours: number; startDate: string; count?: number }) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(o.startDate)
   const real = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === o.startDate
-  if (!real || !Number.isFinite(o.dueOffsetHours) || o.dueOffsetHours < 0 || o.dueOffsetHours > MAX_OFFSET_HOURS) throw new ScheduleError("schedule_invalid_offset")
-  if (o.count !== undefined && (!Number.isInteger(o.count) || o.count < 1 || o.count > DEFAULT_HORIZON_DAYS)) throw new ScheduleError("schedule_invalid_offset")
+  if (!real) throw new ScheduleError("schedule_invalid_start")
+  if (!Number.isFinite(o.dueOffsetHours) || o.dueOffsetHours < 0 || o.dueOffsetHours > MAX_OFFSET_HOURS) throw new ScheduleError("schedule_invalid_offset")
+  if (o.count !== undefined && (!Number.isInteger(o.count) || o.count < 1 || o.count > DEFAULT_HORIZON_DAYS)) throw new ScheduleError("schedule_invalid_count")
 }
 export function createSchedule(input: { id: string; template: TemplateRef; siteId: string; siteTimezone: string; timezone?: string; assigneeId: string; frequency: Frequency; startDate: string; dueOffsetHours: number; actor: string; count?: number }): Schedule {
   if (input.template.state === "retired") throw new ScheduleError("schedule_template_retired")
