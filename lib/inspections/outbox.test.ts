@@ -201,3 +201,17 @@ test("an entry with findings or a reply is held (not sent, not removed) while th
     assert.equal(outbox.flush(server as never, true)[0].outcome, "offline") // still held on the next flush
   }
 })
+
+test("offline for 3 hours with a correct clock: the device time sent is the send time, so no skew flag", async () => {
+  const { skewMinutes, isSkewed } = await import("./clock.ts")
+  const { repository, record, outbox } = setup()
+  const entry = outbox.enqueue({ inspectionId: record.id, expectedRevision: record.revision, answers: [], findings: [] })
+  const key = [...(globalThis.localStorage as unknown as { m: Map<string, string> }).m.keys()].find((k) => k.includes("outbox.v2"))!
+  const rows = JSON.parse(localStorage.getItem(key)!); rows[0].queuedAt = new Date(Date.now() - 3 * 3600 * 1000).toISOString(); localStorage.setItem(key, JSON.stringify(rows))
+  void entry; void repository
+  let sentMeta: { deviceAt?: string } | undefined
+  const stub = { submit: (_id: string, _a: unknown, _r: number, _f: unknown, _c: unknown, meta: { deviceAt?: string }) => { sentMeta = meta; return { ...record, submittedAt: new Date().toISOString() } } }
+  outbox.flush(stub as never, true)
+  assert.ok(sentMeta?.deviceAt)
+  assert.equal(isSkewed(skewMinutes(sentMeta!.deviceAt, new Date().toISOString())), false)
+})

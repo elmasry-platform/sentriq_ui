@@ -8,7 +8,8 @@ type Snap = Pick<FormDefinition, "questions"> & Partial<Pick<FormDefinition, "se
 
 const opts = (q: Question) => JSON.stringify((q.config.choices ?? []).map((c) => [c.id, c.label.en, c.label.ar]))
 /** Everything else a reviewer could rely on: all choice fields (values, scores), the other settings (limits, min/max, content) and the help text. */
-const settings = (q: Question) => JSON.stringify([(q.config.choices ?? []).map((c) => c), { ...q.config, choices: undefined }, q.help])
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, sorted((value as Record<string, unknown>)[k])])) : value
+const settings = (q: Question) => JSON.stringify(sorted([(q.config.choices ?? []).map((c) => c), { ...q.config, choices: undefined }, q.help]))
 const rules = (q: Question) => JSON.stringify(q.conditions.map((c) => [c.id, c.sourceQuestionId, c.operator, c.value, c.targetQuestionId, c.effect]).sort())
 
 /** Compare two versions by question key. Names the changed fields exactly (C1-7). Order of questions is not a change. */
