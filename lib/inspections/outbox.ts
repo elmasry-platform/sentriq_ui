@@ -1,4 +1,4 @@
-import { OUTBOX_MAX_AGE_DAYS } from "./policy.ts"
+import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS_AND_REPLY } from "./policy.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -17,7 +17,7 @@ export const BLOCKING_CODES = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_M
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
 export type BatchOp = { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
 /** The server keeps one row per (tenant, clientOpId): two ops must NOT share an id. Each op gets its own id derived from the entry's clientId and the op
- *  name, so a retry sends the same ids. Name-based and shaped like a UUID (version 5 layout); a 4 x 32-bit FNV hash, not a cryptographic one. */
+ *  name, so a retry sends the same ids. It is a "stable id": name-based, UUID-shaped, made with a 4 x 32-bit FNV hash. It is not a UUID v5 and not cryptographic. */
 export function opClientId(clientId: string, kind: "answers" | "submit"): string {
   const words = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b].map((seed) => { let h = seed >>> 0; for (const ch of `${clientId}|${kind}|${seed}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 } return h })
   const hex = words.map((w) => w.toString(16).padStart(8, "0")).join("")
@@ -30,7 +30,8 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
 /** The ONE place that maps a UI op to the real server fields (061 amend): op, tenantId, inspectionId, clientOpId, expectedRevision, answers, confirmHiddenQuestionIds.
  *  The server ops are start, answers, submit; the UI plans answers and submit (a start op is not planned here yet).
  *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
- *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it. */
+ *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it.
+ *  TODO (with findings, after DE 062): wire confirmHiddenQuestionIds together with findings. A finding on a hidden question must block submit unless it is confirmed. */
 export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string }) {
   const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
@@ -40,6 +41,7 @@ export type OpResult = { ok: true; record?: InspectionRecord } | { ok: false; co
 export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): OpResult[] }
 /** The reason to show: the code of the FIRST rejected op. previous_op_rejected only if nothing earlier explains it. */
 export const firstRejection = (results: OpResult[]): string | undefined => { const bad = results.filter((r): r is { ok: false; code: string } => !r.ok); return (bad.find((r) => r.code !== "previous_op_rejected") ?? bad[0])?.code }
+export const WAITING_FOR_SERVER = "waiting_for_server_support"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
 export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline"; record?: InspectionRecord; code?: string }
@@ -118,10 +120,15 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
       try {
         let record: InspectionRecord | undefined
         if ("applyOps" in repository) {
-          const results = (repository as unknown as BatchRepository).applyOps(item.inspectionId, planOps(item))
-          const code = firstRejection(results)
+          // The server cannot take findings or the reply yet: sending would drop them silently. Hold the whole entry, keep it queued, send nothing.
+          if (!SERVER_ACCEPTS_FINDINGS_AND_REPLY && (item.findings.length > 0 || item.meta?.reply)) {
+            write(read().map((row) => row.clientId === item.clientId ? { ...row, state: "queued" as const, attempts: row.attempts - 1, lastError: WAITING_FOR_SERVER } : row))
+            results.push({ inspectionId: item.inspectionId, outcome: "offline", code: WAITING_FOR_SERVER }); continue
+          }
+          const opResults = (repository as unknown as BatchRepository).applyOps(item.inspectionId, planOps(item))
+          const code = firstRejection(opResults)
           if (code) throw Object.assign(new Error(code), { code })
-          record = results.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
+          record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
         } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, item.meta)
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })

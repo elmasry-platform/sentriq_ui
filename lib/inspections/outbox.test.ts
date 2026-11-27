@@ -189,3 +189,15 @@ test("UI op maps to the server field names; findings and the reply are not sent 
   assert.equal(a.op, "answers"); assert.equal(b.op, "submit"); assert.equal(b.expectedRevision, a.expectedRevision + 1); assert.deepEqual(b.confirmHiddenQuestionIds, [])
   assert.ok(!JSON.stringify([a, b]).includes("findings") && !JSON.stringify([a, b]).includes("nothing changed"))
 })
+
+test("an entry with findings or a reply is held (not sent, not removed) while the server cannot take them", () => {
+  for (const extra of [{ findings: [{ id: "F1", questionId: "q", title: "t", description: "", priority: "high" as const }] }, { meta: { reply: "I checked again and nothing changed." } }]) {
+    const { record, outbox } = setup()
+    outbox.enqueue({ ...input(record, "mine"), ...extra })
+    const server = fakeServer(record.revision)
+    const r = outbox.flush(server as never, true)[0]
+    assert.equal(server.seen.length, 0); assert.equal(r.outcome, "offline"); assert.equal(r.code, "waiting_for_server_support")
+    const kept = outbox.entry(record.id)!; assert.equal(kept.state, "queued"); assert.equal(kept.lastError, "waiting_for_server_support"); assert.deepEqual(kept.answers, rows("mine"))
+    assert.equal(outbox.flush(server as never, true)[0].outcome, "offline") // still held on the next flush
+  }
+})

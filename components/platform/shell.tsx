@@ -1,6 +1,7 @@
 "use client"
 
 import { signOutWarning } from "@/lib/inspections/messages"
+import { createIndexedDbBlobStore, wipeAllFiles } from "@/lib/inspections/blob-store"
 import { pendingCount, wipeAllOutboxes } from "@/lib/inspections/outbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -157,6 +158,7 @@ function PlatformShellInner({
   const handleSignOut = useCallback(async () => {
     const waiting = pendingCount()
     if (waiting > 0 && !window.confirm(signOutWarning(waiting, document.documentElement.lang === "ar" ? "ar" : "en"))) return // never lose answers by accident
+    try { void wipeAllFiles(createIndexedDbBlobStore()) } catch {} // picked photos and files too
     wipeAllOutboxes() // a queued submission must never stay on a shared phone for the next person
     await signOut()
     router.replace("/portal/login")
