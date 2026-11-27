@@ -62,9 +62,9 @@ export const EVIDENCE_IMAGE_MAX_MB = 10
 export const EVIDENCE_FILE_MAX_MB = 25
 export const EVIDENCE_TOTAL_MAX_MB = 100
 
-/** Allowlist (brief EV-2 as relayed, D11 pending). The extension of the cleaned name decides. Server side (M05) checks the real file signature. */
-export const EVIDENCE_PHOTO_EXT = ["jpg", "jpeg", "png", "webp", "heic"] as const
-export const EVIDENCE_FILE_EXT = ["pdf", "txt", "csv", "docx", "xlsx", "pptx"] as const
+/** Allowlist (brief EV-1: JPEG, PNG, HEIC, PDF only; Main decision 12:57. WEBP only if D11 says so: add "webp" to EVIDENCE_PHOTO_EXT, one place). The extension of the cleaned name decides. Server side (M05) checks the real file signature. */
+export const EVIDENCE_PHOTO_EXT = ["jpg", "jpeg", "png", "heic"] as const
+export const EVIDENCE_FILE_EXT = ["pdf"] as const
 /** Archives (zip, 7z) are refused in the UI for now. Server decision in M05. */
 export const EVIDENCE_ARCHIVES_ALLOWED = false
 export const EVIDENCE_ARCHIVE_EXT = ["zip", "7z"] as const

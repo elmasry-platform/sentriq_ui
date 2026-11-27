@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createOutbox, pendingCount, wipeAllOutboxes, wipeOtherUsers } from "./outbox.ts"
+import { createOutbox, planOps, firstRejection, type BatchOp, type OpResult, pendingCount, wipeAllOutboxes, wipeOtherUsers } from "./outbox.ts"
 import { LocalInspectionRepository, InspectionError } from "./repository.ts"
 
 function memoryStore() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size } } }
@@ -123,11 +123,51 @@ test("purge is never silent: takePurged reports how many were removed once, then
 })
 test("nothing purged: no message", () => { const { record, outbox } = setup(); outbox.enqueue(input(record, "yes")); assert.equal(outbox.takePurged(), 0) })
 
-for (const code of ["revision_conflict", "previous_op_rejected"]) test(`server code ${code} is "needs refresh": answers kept, not dropped, not retried`, () => {
+for (const code of ["revision_conflict"]) test(`server code ${code} is "needs refresh": answers kept, not dropped, not retried`, () => {
   const { repository, record, outbox } = setup()
   outbox.enqueue(input(record, "mine"))
   const failing = { submit: () => { throw Object.assign(new Error(code), { code }) } } as unknown as typeof repository
   assert.equal(outbox.flush(failing, true)[0].outcome, "conflict")
   assert.equal(outbox.entry(record.id)?.state, "conflict"); assert.deepEqual(outbox.entry(record.id)?.answers, rows("mine"))
   assert.equal(outbox.flush(failing, true).length, 0)
+})
+
+/** Fake server for the 061 amend: each applied op raises the revision by 1; after any rejection, later ops answer previous_op_rejected. */
+function fakeServer(rev: number, reject?: { at: number; code: string }) {
+  const seen: { kind: string; expectedRevision: number }[] = []
+  return { seen, applyOps(_id: string, ops: BatchOp[]): OpResult[] {
+    let current = rev, failed = false
+    return ops.map((op, i) => {
+      seen.push({ kind: op.kind, expectedRevision: op.expectedRevision })
+      if (failed) return { ok: false as const, code: "previous_op_rejected" }
+      if (reject && reject.at === i) { failed = true; return { ok: false as const, code: reject.code } }
+      if (op.expectedRevision !== current) { failed = true; return { ok: false as const, code: "revision_conflict" } }
+      current += 1; return { ok: true as const }
+    })
+  } }
+}
+test("batch: answers then submit go in ONE flush as rev, rev+1 (based on the stored revision)", () => {
+  const { record, outbox } = setup()
+  outbox.enqueue(input(record, "mine"))
+  const server = fakeServer(record.revision)
+  assert.deepEqual(planOps(outbox.entry(record.id)!).map((o) => [o.kind, o.expectedRevision]), [["answers", record.revision], ["submit", record.revision + 1]])
+  assert.equal(outbox.flush(server as never, true)[0].outcome, "submitted")
+  assert.deepEqual(server.seen, [{ kind: "answers", expectedRevision: record.revision }, { kind: "submit", expectedRevision: record.revision + 1 }])
+  assert.equal(outbox.entry(record.id), undefined)
+})
+test("batch: someone wrote first -> first op revision_conflict, later op previous_op_rejected -> needs refresh, answers kept", () => {
+  const { record, outbox } = setup()
+  outbox.enqueue(input(record, "mine"))
+  assert.equal(outbox.flush(fakeServer(record.revision + 1) as never, true)[0].outcome, "conflict")
+  assert.equal(outbox.entry(record.id)?.lastError, "revision_conflict"); assert.deepEqual(outbox.entry(record.id)?.answers, rows("mine"))
+})
+for (const code of ["validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]) test(`batch: first rejection ${code} is the reason shown, not previous_op_rejected; blocked, answers kept`, () => {
+  const { record, outbox } = setup()
+  outbox.enqueue(input(record, "mine"))
+  const r = outbox.flush(fakeServer(record.revision, { at: 0, code }) as never, true)[0]
+  assert.equal(r.outcome, "blocked"); assert.equal(r.code, code); assert.equal(outbox.entry(record.id)?.lastError, code); assert.deepEqual(outbox.entry(record.id)?.answers, rows("mine"))
+})
+test("firstRejection ignores previous_op_rejected when an earlier reason exists", () => {
+  assert.equal(firstRejection([{ ok: false, code: "previous_op_rejected" }, { ok: false, code: "validation_failed" }]), "validation_failed")
+  assert.equal(firstRejection([{ ok: true }, { ok: false, code: "previous_op_rejected" }]), "previous_op_rejected"); assert.equal(firstRejection([{ ok: true }]), undefined)
 })

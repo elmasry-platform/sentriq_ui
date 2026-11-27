@@ -14,23 +14,28 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
 
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed with DE yet. Keep the mapping in one place. */
-export type BlockedReason = "access_revoked" | "template_retired" | "unknown"
-export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
+export type BlockedReason = "access_revoked" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
+export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "access_revoked", validation_failed: "needs_fixing", inspection_returned: "returned", revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
 export const blockedReason = (code?: string): BlockedReason => (code && BLOCKED_REASON_BY_CODE[code]) || "unknown"
 /** Arabic is a draft for native review. Nothing is lost: the answers stay on the device. */
 export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"): string {
   const t = {
     access_revoked: { en: "Your access to this site was removed, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت إزالة وصولك إلى هذا الموقع، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     template_retired: { en: "This form was archived, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت أرشفة هذا النموذج، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+    needs_fixing: { en: "Some answers need fixing. Open the inspection and check them. Your answers are still on this phone. Save a copy.", ar: "بعض الإجابات تحتاج تصحيحًا. افتح التفتيش وراجعها. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+    returned: { en: "This inspection was returned by the reviewer, so this version cannot be sent. Your answers are still on this phone. Save a copy.", ar: "أعاد المراجع هذا التفتيش، لذلك لا يمكن إرسال هذه النسخة. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+    needs_refresh: { en: "This inspection was changed on another device. Refresh to see the latest. Your answers are still on this phone. Save a copy.", ar: "تم تغيير هذا التفتيش على جهاز آخر. حدّث لرؤية الأحدث. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     unknown: { en: "This inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
   }[reason]
   return t[language]
 }
 
 /** Scan states of a file. Words for "blocked" come from brief EV-3 as relayed. Arabic is a draft. */
-export type PhotoStatus = "waiting" | "processing" | "ready" | "blocked"
+/** Five states (C2-2 + EV-3). "On device" is never shown as uploaded. */
+export type PhotoStatus = "on_device" | "uploading" | "processing" | "ready" | "blocked"
 export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): string => ({
-  waiting: { en: "Waiting to upload", ar: "بانتظار الرفع" },
+  on_device: { en: "On device", ar: "على الجهاز" },
+  uploading: { en: "Uploading", ar: "جارٍ الرفع" },
   processing: { en: "Processing", ar: "قيد الفحص" },
   ready: { en: "Ready", ar: "جاهز" },
   blocked: { en: "This file was blocked by security scanning.", ar: "حُجب الملف بواسطة الفحص الأمني" },

@@ -18,3 +18,13 @@ test("blocked reasons and photo status words exist in EN and AR; the stand-in co
   assert.equal(photoStatusText("processing", "en"), "Processing"); assert.equal(photoStatusText("processing", "ar"), "قيد الفحص")
   assert.equal(photoStatusText("blocked", "en"), "This file was blocked by security scanning."); assert.equal(photoStatusText("blocked", "ar"), "حُجب الملف بواسطة الفحص الأمني")
 })
+
+test("every server reason maps to a message in EN and AR; conflict only for revision_conflict", () => {
+  for (const code of ["validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned", "revision_conflict", "NOT_FOUND", "FORBIDDEN"]) for (const l of ["en", "ar"] as const) { const r = blockedReason(code); assert.notEqual(r, "unknown", code); assert.ok(blockedReasonText(r, l).length > 20) }
+  assert.equal(blockedReason("site_access_lost"), "access_revoked"); assert.equal(blockedReason("assignment_revoked"), "access_revoked"); assert.equal(blockedReason("revision_conflict"), "needs_refresh")
+})
+
+test("five photo states have EN and AR words; on device is never worded as uploaded", () => {
+  for (const st of ["on_device", "uploading", "processing", "ready", "blocked"] as const) for (const l of ["en", "ar"] as const) assert.ok(photoStatusText(st, l).length > 3)
+  assert.equal(photoStatusText("on_device", "en"), "On device"); assert.equal(photoStatusText("uploading", "ar"), "جارٍ الرفع"); assert.ok(!/upload(ed)?$/i.test(photoStatusText("on_device", "en")))
+})
