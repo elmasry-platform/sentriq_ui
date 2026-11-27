@@ -11,6 +11,7 @@ export const S = {
   overdue: { en: "overdue", ar: "متأخر" }, none: { en: "No overdue", ar: "لا متأخر" }, pinned: { en: "Pinned to version", ar: "مثبّت على الإصدار" },
   useLatest: { en: "Use latest version", ar: "استخدام أحدث إصدار" }, mandatory: { en: "Mandatory upgrade (critical change)", ar: "ترقية إلزامية (تغيير حرج)" },
   mandatoryNote: { en: "Only for a schedule not started yet. Assignees are told. Delivered inspections are not touched.", ar: "فقط لجدول لم يبدأ بعد. يُبلَّغ المكلّفون. لا تتأثر التفتيشات المسلّمة." },
+  pastStart: { en: "This start date is in the past. Past occurrences will show as overdue at once.", ar: "تاريخ البدء في الماضي. ستظهر المرّات السابقة متأخرة فورًا." },
   occurrences: { en: "Occurrences", ar: "مرّات التنفيذ" }, reassign: { en: "Reassign", ar: "أعِد التعيين" }, cancelOne: { en: "Cancel this one", ar: "ألغِ هذه المرة" }, cancelSeries: { en: "Cancel the series", ar: "ألغِ السلسلة" },
   reason: { en: "Reason", ar: "السبب" }, confirm: { en: "Confirm", ar: "أكّد" }, open: { en: "Open", ar: "مفتوح" }, done: { en: "Done", ar: "منجز" }, cancelled: { en: "Cancelled", ar: "ملغى" },
   history: { en: "Assigned to", ar: "أُسند إلى" }, empty: { en: "No schedules yet.", ar: "لا توجد جداول بعد." }, note: { en: "UI preview only. The server generates and dates the occurrences.", ar: "معاينة للواجهة فقط. الخادم هو من ينشئ المرّات ويحدد تواريخها." },

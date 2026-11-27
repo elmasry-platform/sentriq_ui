@@ -28,6 +28,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label>{t(S.assignee, lang)}<select value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>{people.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
       <label>{t(S.frequency, lang)}<select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>{FREQUENCIES.map((f) => <option key={f} value={f}>{t(S[f], lang)}</option>)}</select></label>
       <label>{t(S.start, lang)}<input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></label>
+      {form.startDate && form.startDate < new Date().toISOString().slice(0, 10) && <p className="lc-banner lc-warn" role="status">{t(S.pastStart, lang)}</p>}
       <label>{t(S.due, lang)}<input type="number" min={0} max={48} step="0.5" value={form.due} onChange={(e) => setForm({ ...form, due: Number(e.target.value) })} /></label>
       <label>{t(S.timezone, lang)}<input dir="ltr" value={form.timezone} placeholder={sites.find((x) => x.id === form.siteId)?.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></label>
       <button type="button" className="ib-primary" onClick={() => run(() => { const tpl = templates.find((x) => x.id === form.templateId)!; const site = sites.find((x) => x.id === form.siteId)!

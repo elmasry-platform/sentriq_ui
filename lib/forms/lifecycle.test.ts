@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { approveAndPublish, availableActions, logPreviewOpened, newLifecycle, recordEdit, retire, returnToDraft, submitForApproval, withdraw, type Actor } from "./lifecycle.ts"
 import { lifecycleError } from "./lifecycle-messages.ts"
 import { compareVersions } from "./diff.ts"
-import { createQuestion, emptyForm } from "./domain.ts"
+import { createQuestion, emptyForm, reviewState } from "./domain.ts"
 
 const author: Actor = { id: "author", canApprove: false }, approver: Actor = { id: "approver", canApprove: true, canRetire: true, canClone: true }
 const ctx = { activeEligibleApprovers: 3 }
@@ -89,4 +89,8 @@ test("error codes are the DB names (060): do not rename without the backend", ()
   assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval")
   assert.equal(code(() => returnToDraft(rec, approver, "abc")), "form_return_reason_required")
   assert.ok(codes.every((c) => lifecycleError(c as never, "en").length > 0 && lifecycleError(c as never, "ar").length > 0))
+})
+
+test("review due date: none, ok, overdue by calendar day", () => {
+  assert.equal(reviewState({}, "2026-11-28"), "none"); assert.equal(reviewState({ reviewDueDate: "2026-11-28" }, "2026-11-28"), "ok"); assert.equal(reviewState({ reviewDueDate: "2026-11-27" }, "2026-11-28"), "overdue")
 })
