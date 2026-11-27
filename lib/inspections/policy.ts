@@ -71,3 +71,8 @@ export const EVIDENCE_ARCHIVE_EXT = ["zip", "7z"] as const
 
 /** False until DE's 062: the server has no field for findings (flags) or the 10-character "nothing changed" reply. While false, the outbox holds such an entry instead of sending it. */
 export const SERVER_ACCEPTS_FINDINGS_AND_REPLY = false
+
+/** A flag with severity "critical" forces at least one review stage for that record, whatever the template chain says (C2-16, C3-1).
+ *  UI preview only: the server decides and enforces it (DE 062). A flag is still a marker: it never creates a corrective action. */
+export const CRITICAL_FLAG_MIN_REVIEW_STAGES = 1
+export const minReviewStages = (templateStages: number, findings: { priority: string }[]): number => (findings.some((f) => f.priority === "critical") ? Math.max(templateStages, CRITICAL_FLAG_MIN_REVIEW_STAGES) : templateStages)
