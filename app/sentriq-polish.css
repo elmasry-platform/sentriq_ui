@@ -486,3 +486,5 @@
 /* History row with two times: label above value, so it does not wrap into 4 lines at 390px (REVIEW 130) */
 .inspection-history .history-times { display: block; }
 .inspection-history .history-times time { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+
+.ux-success h1.ux-success-title-small { font-size: 22px; line-height: 1.25; margin: 4px 0 0; }
