@@ -1,12 +1,13 @@
 "use client"
 // DEMO ONLY. Mock data in this browser (localStorage). Not a product page. Lets QA reach states that are hard to reach by hand:
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
-// Open /demo-fixture?s=types|returned|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
+// Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
 import { emptyForm, createQuestion } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
 import { createOutbox, BLOCKING_CODES } from "@/lib/inspections/outbox"
+import { resetDemoData } from "@/lib/inspections/demo-reset"
 
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
@@ -34,7 +35,7 @@ function buildForm(empty: boolean) {
   return form
 }
 
-export default function DemoFixture() {
+export function DemoFixture() {
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
   useEffect(() => {
     const p = new URLSearchParams(location.search)
@@ -63,7 +64,7 @@ export default function DemoFixture() {
   }, [])
   if (!state) return null
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
-  const reset = () => { Object.keys(localStorage).filter((k) => k.includes("inspection") || k.includes("outbox")).forEach((k) => localStorage.removeItem(k)); location.reload() }
+  const reset = () => { resetDemoData(localStorage); location.reload() }
   return <main className="main-content">
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13, boxSizing: "border-box", maxWidth: "100%", overflowWrap: "anywhere" }}>
       <strong>DEMO ONLY</strong> · mock data in this browser · not a product page

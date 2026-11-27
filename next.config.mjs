@@ -4,6 +4,8 @@ import { assertPublicEnv } from "./lib/portal/env-check.mjs"
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "export",
+  // "demo.tsx" turns app/demo-fixture/page.demo.tsx into a route. Only when NEXT_PUBLIC_DEMO_FIXTURE=1 at build time. Off by default.
+  pageExtensions: process.env.NEXT_PUBLIC_DEMO_FIXTURE === "1" ? ["tsx", "ts", "jsx", "js", "demo.tsx"] : ["tsx", "ts", "jsx", "js"],
   images: {
     unoptimized: true,
   },
