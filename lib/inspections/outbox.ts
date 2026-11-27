@@ -129,7 +129,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
           const code = firstRejection(opResults)
           if (code) throw Object.assign(new Error(code), { code })
           record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
-        } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, item.meta)
+        } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...item.meta, deviceAt: item.queuedAt })
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {

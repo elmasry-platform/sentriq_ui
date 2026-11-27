@@ -90,3 +90,7 @@ export const wipeFilesAfterSubmit = (outcome: string): boolean => outcome === "s
 export const DEFAULT_REVIEW_STAGES = 3
 export const MAX_REVIEW_STAGES = 3
 export const isValidReviewStages = (value: unknown): value is 0 | 1 | 2 | 3 => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_REVIEW_STAGES
+
+/** C2-14 clock skew. The server time is the time of record; the device time is stored beside it. A gap bigger than this is FLAGGED (a note only, never a block).
+ *  5 minutes is a default pending Mohamed/DE. The server will compute the real skew; this is a UI preview with mock time. */
+export const CLOCK_SKEW_FLAG_MINUTES = 5
