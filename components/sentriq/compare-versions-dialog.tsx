@@ -17,9 +17,10 @@ export function CompareVersionsDialog({ form, language, onClose }: { form: FormD
   const select = (value: string, set: (id: string) => void, name: string) => <label className="lc-field">{name}<select value={value} onChange={(e) => set(e.target.value)}>{versions.map((v) => <option key={v.id} value={v.id}>{label(v)}</option>)}</select></label>
   return <Dialog title={`${t(ui.compareBtn, language)} · ${form.title[language] || form.title.en}`} closeLabel={t(ui.compareClose, language)} onClose={onClose}>
     <div dir={language === "ar" ? "rtl" : "ltr"} className="lc-diff">
+      {versions.length < 2 ? <p role="status">{t(ui.compareOnlyOne, language)}</p> : <>
       {select(fromId, setFromId, t(ui.compareFrom, language))}{select(toId, setToId, t(ui.compareTo, language))}
       <p><small>{t(ui.compareNote, language)}</small></p>
-      {!result ? <p role="status">{t(ui.compareSameVersion, language)}</p> : result.diff.same ? <p role="status">{t(ui.compareSame, language)}</p> : <ul>{result.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+      {!result ? <p role="status">{t(ui.compareSameVersion, language)}</p> : result.diff.same ? <p role="status">{t(ui.compareSame, language)}</p> : <ul>{result.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>}</>}
     </div>
   </Dialog>
 }

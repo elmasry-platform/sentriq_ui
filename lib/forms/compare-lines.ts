@@ -12,6 +12,7 @@ export function compareLines(from: PublishedVersion, to: PublishedVersion, lang:
   for (const id of diff.sectionsChanged) lines.push(`${sectionOf(id)} \u00b7 ${t(ui.sectionChanged, lang)}`)
   for (const id of diff.added) lines.push(`${titleOf(id)} \u00b7 ${t(ui.added, lang)}`)
   for (const id of diff.removed) lines.push(`${titleOf(id)} \u00b7 ${t(ui.removed, lang)}`)
-  for (const c of diff.changed) lines.push(`${titleOf(c.id)} \u00b7 ${t(ui.changed, lang)}: ${c.fields.map((f) => t(ui.fields[f], lang)).join(lang === "ar" ? "\u060c " : ", ")}`)
+  const enField = { label: "wording", type: "type", options: "options", score: "score", rules: "show/hide rules", required: "required", settings: "settings" } as const
+  for (const c of diff.changed) lines.push(lang === "ar" ? `${titleOf(c.id)} \u00b7 ${t(ui.changed, lang)}: ${c.fields.map((f) => t(ui.fields[f], lang)).join("\u060c ")}` : `${titleOf(c.id)} \u00b7 ${c.fields.map((f) => enField[f]).join(", ")} changed`)
   return { diff, lines }
 }
