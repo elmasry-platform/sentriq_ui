@@ -32,8 +32,10 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
  *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
  *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it.
  *  TODO (with findings, after DE 062): wire confirmHiddenQuestionIds together with findings. A finding on a hidden question must block submit unless it is confirmed. */
-export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string }) {
-  const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision }
+export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string; deviceNowAtSend?: string }) {
+  // deviceNowAtSend: the device clock (ISO UTC) when the request leaves, on EVERY sync op. DE's final name. Note only: the server computes skew against its own receive time.
+  // It is NOT queuedAt (when the entry was filled in): an offline entry synced hours later with a correct clock must not look skewed.
+  const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
 export type OpResult = { ok: true; record?: InspectionRecord } | { ok: false; code: string }

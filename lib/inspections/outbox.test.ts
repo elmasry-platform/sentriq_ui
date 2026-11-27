@@ -184,8 +184,8 @@ test("UI op maps to the server field names; findings and the reply are not sent 
   const { record, outbox } = setup()
   const e = outbox.enqueue({ ...input(record, "mine"), findings: [{ id: "F1", questionId: "q", title: "t", description: "", priority: "high" }], meta: { reply: "I checked again and nothing changed." } })
   const [a, b] = planOps(e).map((o) => toServerOp(o, { tenantId: "ws_1", inspectionId: record.id }))
-  assert.deepEqual(Object.keys(a).sort(), ["answers", "clientOpId", "expectedRevision", "inspectionId", "op", "tenantId"])
-  assert.deepEqual(Object.keys(b).sort(), ["clientOpId", "confirmHiddenQuestionIds", "expectedRevision", "inspectionId", "op", "tenantId"])
+  assert.deepEqual(Object.keys(a).sort(), ["answers", "clientOpId", "deviceNowAtSend", "expectedRevision", "inspectionId", "op", "tenantId"])
+  assert.deepEqual(Object.keys(b).sort(), ["clientOpId", "confirmHiddenQuestionIds", "deviceNowAtSend", "expectedRevision", "inspectionId", "op", "tenantId"])
   assert.equal(a.op, "answers"); assert.equal(b.op, "submit"); assert.equal(b.expectedRevision, a.expectedRevision + 1); assert.deepEqual(b.confirmHiddenQuestionIds, [])
   assert.ok(!JSON.stringify([a, b]).includes("findings") && !JSON.stringify([a, b]).includes("nothing changed"))
 })
@@ -214,4 +214,13 @@ test("offline for 3 hours with a correct clock: the device time sent is the send
   outbox.flush(stub as never, true)
   assert.ok(sentMeta?.deviceAt)
   assert.equal(isSkewed(skewMinutes(sentMeta!.deviceAt, new Date().toISOString())), false)
+})
+
+test("toServerOp puts deviceNowAtSend (device time when the request leaves) on every op, not queuedAt", () => {
+  const { record, outbox } = setup()
+  const e = outbox.enqueue({ inspectionId: record.id, expectedRevision: record.revision, answers: [], findings: [] })
+  const sendAt = "2026-11-28T10:00:00.000Z"
+  const ops = planOps(e).map((o) => toServerOp(o, { tenantId: "ws_1", inspectionId: record.id, deviceNowAtSend: sendAt }))
+  assert.deepEqual(ops.map((o) => o.deviceNowAtSend), [sendAt, sendAt]); assert.ok(ops.every((o) => !("queuedAt" in o)))
+  const auto = toServerOp(planOps(e)[0], { tenantId: "ws_1", inspectionId: record.id }); assert.ok(Math.abs(Date.parse(auto.deviceNowAtSend) - Date.now()) < 5000)
 })

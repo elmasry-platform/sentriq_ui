@@ -383,7 +383,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       {draftFinding.priority === "critical" && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}
       <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size, file: f as File }))] }); event.target.value = "" }} /></label>
       {flagPhotoError && <p className="lc-error" role="alert">{flagPhotoError}</p>}
-      <FlagPhotoList language={language} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
+      <FlagPhotoList language={language} showStatus={false} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
+      {draftFinding.photos.length > 0 && <small className="ux-help" role="note">{language === "ar" ? "صور الملاحظة غير محفوظة على الجهاز بعد. إن أغلقت التطبيق قبل الإرسال ستفقدها." : "Flag photos are not saved on the device yet. If you close the app before sending, they are lost."}</small>}
       <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setFlagging(null)}>{t.cancel}</button><button type="button" className="button-primary" disabled={!draftFinding.title.trim()} onClick={addFinding}>{t.saveFinding}</button></div>
     </Dialog>}
   </section>
