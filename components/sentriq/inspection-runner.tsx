@@ -12,6 +12,7 @@ import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wip
 import { FlagPhotoList } from "./flag-photo-list"
 import { blockedReason, blockedReasonText, criticalFlagNote } from "@/lib/inspections/messages"
 import { minReviewStages, wipeFilesAfterSubmit } from "@/lib/inspections/policy"
+import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { droppedAnswers, effectiveAnswers, hiddenWithFindings, visibilityAnswers } from "@/lib/inspections/hidden"
 import { changedAnswers, charCount, MIN_UNCHANGED_REPLY_LENGTH } from "@/lib/inspections/policy"
@@ -178,6 +179,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     if (!blobStore || !form) return
     let cancelled = false
     ;(async () => {
+      await cleanupDone() // a restore never races a wipe
       let lost = 0
       for (const question of form.questions) {
         if (question.type !== "photo" && question.type !== "file") continue

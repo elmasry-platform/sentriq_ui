@@ -105,7 +105,7 @@ function PlatformShellInner({
   const [tick, setTick] = useState(0)
   const [mfaPassed, setMfaPassed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [signOutState, setSignOutState] = useState<"idle" | "busy" | "failed">("idle")
+  const [signOutState, setSignOutState] = useState<"idle" | "busy" | "failed" | "offline">("idle")
   const [collapsed, setCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -171,7 +171,7 @@ function PlatformShellInner({
     router.replace("/portal/login")
   }, [signOut, router])
   const signOutAnyway = useCallback(async () => {
-    await signOut({ anyway: true }) // the next sign-in wipes all saved files first
+    try { await signOut({ anyway: true }) } catch (error) { console.error("sign out anyway failed", error); setSignOutState("offline"); return } // not signed out: say so, do not leave the page
     wipeAllOutboxes()
     router.replace("/portal/login")
   }, [signOut, router])

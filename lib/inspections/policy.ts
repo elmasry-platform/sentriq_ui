@@ -84,3 +84,9 @@ export const minReviewStages = (templateStages: number, findings: { priority: st
  *  submit. Set true only when M05 confirms every file. Sign out still wipes (and warns when files wait). */
 export const EVIDENCE_UPLOADED_BEFORE_WIPE = false
 export const wipeFilesAfterSubmit = (outcome: string): boolean => outcome === "submitted" && EVIDENCE_UPLOADED_BEFORE_WIPE
+
+/** Review chain length (C3-1): 0 to 3 stages, set on the template and frozen at publish. Default 3 keeps today's behaviour (reviewer_1, reviewer_2, final).
+ *  A critical flag forces at least one stage (CRITICAL_FLAG_MIN_REVIEW_STAGES). DE builds the server side (062); the DB error name is review_stages_invalid. */
+export const DEFAULT_REVIEW_STAGES = 3
+export const MAX_REVIEW_STAGES = 3
+export const isValidReviewStages = (value: unknown): value is 0 | 1 | 2 | 3 => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_REVIEW_STAGES

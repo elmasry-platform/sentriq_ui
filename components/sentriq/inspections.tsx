@@ -4,7 +4,7 @@ import { FlagPhotoList } from "./flag-photo-list"
 import { usePortalSession } from "@/lib/portal/session"
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ArrowLeft, Check, ClipboardCheck, Clock3, FilePlus2, MapPin, Plus, Search, ShieldCheck, UserRound } from "lucide-react"
+import { ArrowLeft, Check, ClipboardCheck, Clock3, FilePlus2, MapPin, Search, ShieldCheck, UserRound } from "lucide-react"
 import { actionRepository, type ActionRecord } from "@/lib/actions/repository"
 import type { Question } from "@/lib/forms/domain"
 import { formatAnswerText, type AnswerQuestion } from "@/lib/inspections/format-answer"
@@ -221,7 +221,7 @@ export function InspectionDetail({ record, template, language, role, fromReviews
       </>}
       {tab === "since" && since && <SinceTab since={since} questions={questions} language={language} />}
       {tab === "answers" && <><h2>{t.answers}</h2>{questions.length ? questions.map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong><span>{formatAnswer(question, record.answers.find((answer) => answer.questionId === question.id)?.value, language)}</span></div>) : <p>{t.noQuestions}</p>}</>}
-      {tab === "findings" && <FindingsTab record={record} actions={actions} language={language} role={role} canCreate={can(role, "actions.create") && access.siteIds.includes(record.siteId)} onCreated={loadActions} />}
+      {tab === "findings" && <FindingsTab record={record} actions={actions} language={language} />}
       {tab === "history" && <HistoryTab record={record} template={template} language={language} />}
       {tab === "audit" && <AuditTab record={record} language={language} />}
     </div>
@@ -356,9 +356,8 @@ function ReviewPanel({ record, questions, language, role, onChange }: { record: 
 
 /* --------------------------------------------------------------- findings */
 
-function FindingsTab({ record, actions, language, role, canCreate, onCreated }: { record: InspectionRecord; actions: ActionRecord[]; language: Language; role: string; canCreate: boolean; onCreated: () => void }) {
+function FindingsTab({ record, actions, language }: { record: InspectionRecord; actions: ActionRecord[]; language: Language }) {
   const t = words[language]
-  const [creatingFor, setCreatingFor] = useState<InspectionFinding | null>(null)
   const findings = record.findings ?? []
   return <>
     <h2>{t.findings}</h2>
@@ -370,30 +369,5 @@ function FindingsTab({ record, actions, language, role, canCreate, onCreated }: 
           {linked.map((action) => <Link key={action.id} className="ux-link" href={`/app/actions/${action.id}`}>{action.id}</Link>)}
           {/* C2-16: a flag is a marker only. It never creates a corrective action, so there is no "create action" button here (CAPA is out of scope). */}</div>
       </article> })}
-    {creatingFor && <CreateActionDialog record={record} finding={creatingFor} language={language} role={role} onClose={() => setCreatingFor(null)} onCreated={() => { setCreatingFor(null); onCreated() }} />}
   </>
-}
-
-function CreateActionDialog({ record, finding, language, role, onClose, onCreated }: { record: InspectionRecord; finding: InspectionFinding; language: Language; role: string; onClose: () => void; onCreated: () => void }) {
-  const t = words[language]
-  const owners = people.filter((person) => person.workspaceId === record.workspaceId && person.siteIds.includes(record.siteId))
-  const [title, setTitle] = useState(finding.title)
-  const [ownerId, setOwnerId] = useState(owners.find((person) => person.role === "action_owner")?.id ?? owners[0]?.id ?? "")
-  const [priority, setPriority] = useState<"low" | "medium" | "high" | "critical">(finding.priority)
-  const [dueAt, setDueAt] = useState("")
-  const [error, setError] = useState("")
-  const create = () => {
-    try {
-      actionRepository.create({ workspaceId: record.workspaceId, siteId: record.siteId, findingId: finding.id, inspectionId: record.id, title, description: finding.description, ownerId, priority, closureDueAt: dueAt ? new Date(`${dueAt}T17:00:00`).toISOString() : undefined, createdBy: demoActor(role).userId })
-      onCreated()
-    } catch (caught) { setError(errorMessage(language, caught)) }
-  }
-  return <Dialog title={t.createAction} closeLabel={t.cancel} onClose={onClose}>
-    <label>{t.actionTitle}<input data-autofocus value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-    <label>{t.owner}<select value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>{owners.map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}</select></label>
-    <label>{t.priority}<select value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}>{(["low", "medium", "high", "critical"] as const).map((item) => <option key={item} value={item}>{priorityText(item, language)}</option>)}</select></label>
-    <label>{t.closureDue}<input type="date" value={dueAt} onChange={(event) => setDueAt(event.target.value)} /></label>
-    {error && <p role="alert" className="inspection-alert">{error}</p>}
-    <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={onClose}>{t.cancel}</button><button type="button" className="button-primary" disabled={!title.trim() || !ownerId} onClick={create}>{t.createAction}</button></div>
-  </Dialog>
 }
