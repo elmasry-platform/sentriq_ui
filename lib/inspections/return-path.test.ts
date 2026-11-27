@@ -101,3 +101,11 @@ test("reply length counts what people see: Arabic, emoji (1 each) and trimmed sp
   assert.throws(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "مراجعة تمت" .slice(0, 9) }), { code: "REPLY_REQUIRED" })
   assert.doesNotThrow(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "تمت المراجعة مرة أخرى" }))
 })
+
+test("charCount matches the DB rule: code points after removing all whitespace", () => {
+  assert.equal(charCount("a b c"), 3); assert.equal(charCount("a\tb\n c"), 3); assert.equal(charCount("a\u00A0b"), 2)
+  assert.equal(charCount("م ر ح ب ا"), 5); assert.equal(charCount("👍 👍 👍"), 3); assert.equal(charCount("     "), 0)
+  assert.equal(charCount("a\u200Bb\u200C\u200D\u2060\uFEFFc"), 3); assert.equal(charCount("\u200B\u200B\u200B\u200B\u200B"), 0)
+  const repo = returned([]).repo, rec = returned([]).rec
+  assert.throws(() => repo.review(rec.id, { decision: "returned", reason: "a b c d", actorId: "r", expectedRevision: rec.revision } as never))
+})
