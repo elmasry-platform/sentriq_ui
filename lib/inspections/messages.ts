@@ -11,3 +11,27 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
     ? `تمت إزالة الإجابات المنتظرة الأقدم من ${days} يومًا من هذا الهاتف. مسودتك محفوظة.`
     : `Queued answers older than ${days} days were removed from this phone. Your draft is kept.`
 }
+
+/** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
+ *  stand-in names: the real DB error names are not confirmed with DE yet. Keep the mapping in one place. */
+export type BlockedReason = "access_revoked" | "template_retired" | "unknown"
+export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
+export const blockedReason = (code?: string): BlockedReason => (code && BLOCKED_REASON_BY_CODE[code]) || "unknown"
+/** Arabic is a draft for native review. Nothing is lost: the answers stay on the device. */
+export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"): string {
+  const t = {
+    access_revoked: { en: "Your access to this site was removed, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت إزالة وصولك إلى هذا الموقع، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+    template_retired: { en: "This form was archived, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت أرشفة هذا النموذج، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+    unknown: { en: "This inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
+  }[reason]
+  return t[language]
+}
+
+/** Scan states of a file. Words for "blocked" come from brief EV-3 as relayed. Arabic is a draft. */
+export type PhotoStatus = "waiting" | "processing" | "ready" | "blocked"
+export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): string => ({
+  waiting: { en: "Waiting to upload", ar: "بانتظار الرفع" },
+  processing: { en: "Processing", ar: "قيد الفحص" },
+  ready: { en: "Ready", ar: "جاهز" },
+  blocked: { en: "This file was blocked by security scanning.", ar: "حُجب الملف بواسطة الفحص الأمني" },
+}[status][language])
