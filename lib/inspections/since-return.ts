@@ -3,7 +3,7 @@ import { changedAnswers, type ReturnAnswer } from "./policy.ts"
 import type { InspectionRecord } from "./repository.ts"
 
 export type SinceRow = { questionId: string; flagged: boolean; changed: boolean; before: unknown; after: unknown }
-export type SinceReturn = { returnedAt: string; reason?: string; reply?: string; withoutChange: boolean; rows: SinceRow[]; unchangedCount: number }
+export type SinceReturn = { returnedAt: string; reason?: string; reply?: string; withoutChange: boolean; rows: SinceRow[]; unchangedCount: number; hiddenByRule: string[] }
 
 const val = (list: ReturnAnswer[], id: string) => list.find((a) => a.questionId === id)?.value
 
@@ -15,11 +15,13 @@ export function sinceReturn(record: InspectionRecord, reviewerId?: string): Sinc
   const last = [...(mine.length ? mine : returns)].pop()
   if (!last || (last.cycle ?? 0) >= (record.cycle ?? 0)) return null
   const before = last.answersAtReturn!, after = record.answers
-  const changed = new Set(changedAnswers(before, after))
+  const event = [...(record.submissionHistory ?? [])].pop()
+  // An answer dropped because a rule hid its question is not a change by the inspector. It is listed apart (audit: droppedHidden).
+  const hiddenByRule = (event?.droppedHidden ?? []).map((d) => d.questionId)
+  const changed = new Set(changedAnswers(before, after).filter((id) => !hiddenByRule.includes(id)))
   const flagged = last.flaggedQuestionIds ?? []
   const ids = [...flagged, ...[...changed].filter((id) => !flagged.includes(id))]
   const rows = ids.map((questionId) => ({ questionId, flagged: flagged.includes(questionId), changed: changed.has(questionId), before: val(before, questionId), after: val(after, questionId) }))
-  const event = [...(record.submissionHistory ?? [])].pop()
-  const all = new Set([...before, ...after].map((a) => a.questionId))
-  return { returnedAt: last.at, reason: last.reason, reply: event?.reply, withoutChange: changed.size === 0, rows, unchangedCount: [...all].filter((id) => !ids.includes(id)).length }
+  const all = new Set([...before, ...after].map((a) => a.questionId).filter((id) => !hiddenByRule.includes(id)))
+  return { returnedAt: last.at, reason: last.reason, reply: event?.reply, withoutChange: changed.size === 0, rows, unchangedCount: [...all].filter((id) => !ids.includes(id)).length, hiddenByRule }
 }
