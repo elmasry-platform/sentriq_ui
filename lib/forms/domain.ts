@@ -9,7 +9,7 @@ export type FieldConfig = Record<string, unknown> & { choices?: Choice[]; childr
 export type Condition = { id: string; sourceQuestionId: string; operator: string; value: string | number | boolean; targetQuestionId: string; effect: "show" | "hide" | "require" | "require_evidence" }
 export type Question = { id: string; sectionId: string; type: FieldType; title: { en: string; ar: string }; help: { en: string; ar: string }; required: boolean; validation: { min?: number; max?: number; pattern?: string; maxLength?: number }; config: FieldConfig; conditions: Condition[]; scoring: { weight: number; included: boolean; passValue?: string | boolean | number; naAllowed: boolean; unknownAllowed: boolean; denominator: "answered" | "all" } }
 export type FormSection = { id: string; title: { en: string; ar: string }; description: { en: string; ar: string }; questionIds: string[] }
-export type FormDefinition = { id: string; draftId: string; title: { en: string; ar: string }; category: string; status: "Draft" | "Published" | "Archived"; sections: FormSection[]; questions: Question[]; revision: number; modifiedAt: string; publishedVersions: PublishedVersion[]; archivedFrom?: "Draft" | "Published" }
+export type FormDefinition = { reviewDueDate?: string /* YYYY-MM-DD, periodic re-approval date, visibility only */; id: string; draftId: string; title: { en: string; ar: string }; category: string; status: "Draft" | "Published" | "Archived"; sections: FormSection[]; questions: Question[]; revision: number; modifiedAt: string; publishedVersions: PublishedVersion[]; archivedFrom?: "Draft" | "Published" }
 export type PublishedVersion = { id: string; version: number; publishedAt: string; snapshot: Omit<FormDefinition, "publishedVersions"> }
 export const newId = (prefix = "id") => `${prefix}_${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
 export const emptyForm = (): FormDefinition => ({ id: newId("form"), draftId: newId("draft"), title: { en: "Untitled form", ar: "نموذج بدون عنوان" }, category: "Custom", status: "Draft", sections: [{ id: newId("section"), title: { en: "Section 1", ar: localDigits("القسم 1", "ar") }, description: { en: "", ar: "" }, questionIds: [] }], questions: [], revision: 0, modifiedAt: new Date().toISOString(), publishedVersions: [] })
@@ -350,4 +350,10 @@ export function evaluateFormula(expression: string, answers: Record<string, unkn
   const result = sum()
   if (index !== tokens.length || !Number.isFinite(result)) throw new Error("Formula is invalid or produced a non-finite result.")
   return result
+}
+
+/** Periodic review (document control). Visibility only, no workflow. "overdue" when the date is before today. */
+export function reviewState(form: Pick<FormDefinition, "reviewDueDate">, today: string): "none" | "ok" | "overdue" {
+  if (!form.reviewDueDate) return "none"
+  return form.reviewDueDate < today ? "overdue" : "ok"
 }
