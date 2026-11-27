@@ -28,3 +28,12 @@ test("five photo states have EN and AR words; on device is never worded as uploa
   for (const st of ["on_device", "uploading", "processing", "ready", "blocked"] as const) for (const l of ["en", "ar"] as const) assert.ok(photoStatusText(st, l).length > 3)
   assert.equal(photoStatusText("on_device", "en"), "On device"); assert.equal(photoStatusText("uploading", "ar"), "جارٍ الرفع"); assert.ok(!/upload(ed)?$/i.test(photoStatusText("on_device", "en")))
 })
+
+import { minReviewStages as minStages } from "./policy.ts"
+import { criticalFlagNote } from "./messages.ts"
+test("a critical flag forces at least one review stage; other severities do not; a flag is only a marker", () => {
+  const f = (priority: string) => ({ priority })
+  assert.equal(minStages(0, [f("critical")]), 1); assert.equal(minStages(0, [f("high"), f("low")]), 0); assert.equal(minStages(0, []), 0)
+  assert.equal(minStages(2, [f("critical")]), 2); assert.equal(minStages(3, []), 3); assert.equal(minStages(1, [f("low"), f("critical")]), 1)
+  for (const l of ["en", "ar"] as const) assert.ok(criticalFlagNote(l).length > 20)
+})

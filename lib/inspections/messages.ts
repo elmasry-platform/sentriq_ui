@@ -40,3 +40,8 @@ export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): str
   ready: { en: "Ready", ar: "جاهز" },
   blocked: { en: "This file was blocked by security scanning.", ar: "حُجب الملف بواسطة الفحص الأمني" },
 }[status][language])
+
+/** Said next to the "critical" choice and on the review screen. Preview only; the server forces the stage. Arabic is a draft for native review. */
+export const criticalFlagNote = (language: "en" | "ar"): string => language === "ar"
+  ? "الملاحظة الحرجة تتطلب مراجعًا دائمًا، حتى لو لم يكن للنموذج مراحل مراجعة."
+  : "A critical finding always goes to a reviewer, even if the form has no review stages."
