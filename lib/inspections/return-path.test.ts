@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { returnPath, changedAnswers } from "./policy.ts"
+import { sinceReturn } from "./since-return.ts"
 import { LocalInspectionRepository } from "./repository.ts"
 
 const r = (questionId: string, value: unknown) => ({ questionId, value })
@@ -114,4 +115,19 @@ test("charCount strips the exact shared set (DE list) and counts the rest as cod
   const strip = [0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B, 0x200C, 0x200D, 0x2028, 0x2029, 0x202F, 0x205F, 0x2060, 0x3000, 0xFEFF, 9, 10, 11, 12, 13, 32]
   for (const cp of strip) assert.equal(charCount(`a${String.fromCodePoint(cp)}b`), 2, `U+${cp.toString(16)} must be stripped`)
   assert.equal(charCount("a\u00ADb"), 3) // soft hyphen is NOT in the list, it counts
+})
+
+test("since return: flagged first, then other changes, unchanged are counted not shown; null before resubmission and for a draft", () => {
+  const { repo, rec } = returned(["q2"])
+  assert.equal(sinceReturn(rec), null)
+  const out = repo.submit(rec.id, [r("q1", "z"), r("q2", "b"), base[2]], rec.revision)
+  const s = sinceReturn(out, "rev_f")!
+  assert.deepEqual(s.rows.map((x) => [x.questionId, x.flagged, x.changed]), [["q2", true, false], ["q1", false, true]])
+  assert.deepEqual([s.rows[1].before, s.rows[1].after, s.unchangedCount, s.withoutChange], ["a", "z", 1, false])
+})
+test("since return: unchanged resubmission shows withoutChange and the reply", () => {
+  const { repo, rec } = returned(["q1"])
+  const out = repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "Checked again, same result" })
+  const s = sinceReturn(out)!
+  assert.equal(s.withoutChange, true); assert.equal(s.reply, "Checked again, same result"); assert.deepEqual(s.rows.map((x) => [x.questionId, x.changed]), [["q1", false]])
 })
