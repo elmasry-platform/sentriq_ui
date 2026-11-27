@@ -7,7 +7,7 @@ const base = {
 
 const extra = {
   en: {
-    awaitingReview: "Awaiting review", drafts: "Drafts", dueDate: "Due", noDue: "No due date", completed: "Completed",
+    awaitingReview: "Awaiting review", drafts: "Drafts", dueDate: "Due", inspectionDue: "Inspection due", schedulesTitle: "Schedules", noDue: "No due date", completed: "Completed",
     findingsTab: "Findings", actionsLinked: "Linked actions", noActions: "No actions yet", 
     owner: "Owner", closureDue: "Closure due", 
     waitingFor: "Waiting for", approveAs: "Approve as", returnDialog: "Return for changes", reasonLabel: "What needs to change?",
@@ -27,7 +27,7 @@ const extra = {
     reviewInboxHint: "Inspections waiting for your review stage.", newHint: "Pick a published form and a site.",
   },
   ar: {
-    awaitingReview: "بانتظار المراجعة", drafts: "مسودات", dueDate: "الاستحقاق", noDue: "بلا تاريخ استحقاق", completed: "مكتمل",
+    awaitingReview: "بانتظار المراجعة", drafts: "مسودات", dueDate: "الاستحقاق", inspectionDue: "موعد التفتيش", schedulesTitle: "الجداول", noDue: "بلا تاريخ استحقاق", completed: "مكتمل",
     findingsTab: "الملاحظات", actionsLinked: "الإجراءات المرتبطة", noActions: "لا توجد إجراءات بعد", 
     owner: "المسؤول", closureDue: "موعد الإغلاق", 
     waitingFor: "بانتظار", approveAs: "اعتماد بصفة", returnDialog: "إعادة للتعديل", reasonLabel: "ما المطلوب تعديله؟",

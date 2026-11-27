@@ -17,6 +17,7 @@ export type Permission =
   | "inspections.review.reviewer_2"
   | "inspections.review.final_reviewer"
   | "inspections.reopen"
+  | "schedules.manage"
   | "actions.read"
   | "actions.create"
   | "actions.update_assigned"
@@ -38,9 +39,9 @@ export const rolePermissions: Record<DemoRole, Permission[]> = {
   closure_reviewer: [...base, "actions.verify"],
   auditor: [...base],
   form_designer: [...base],
-  company_admin: [...base, "admin.access"],
-  tenant_admin: [...base, "admin.access"],
-  company_superadmin: [...base, "inspections.reopen", "actions.create", "actions.verify", "admin.access"],
+  company_admin: [...base, "schedules.manage", "admin.access"],
+  tenant_admin: [...base, "schedules.manage", "admin.access"],
+  company_superadmin: [...base, "inspections.reopen", "schedules.manage", "actions.create", "actions.verify", "admin.access"],
   // Platform operators are separate from company memberships and never see company records here.
   platform_owner: [],
   platform_subowner: [],
