@@ -8,7 +8,7 @@ export type ReviewStageId = Exclude<InspectionStage, null>
 export type InspectionAnswer = { questionId: string; value: unknown }
 export type ReviewEntry = { id: string; stage: string; decision: "approved" | "returned" | "reopened"; actorId: string; at: string; reason?: string; revision: number; cycle?: number; flaggedQuestionIds?: string[]; answersAtReturn?: InspectionAnswer[]; notified?: string[] }
 export type SubmissionEvent = { id: string; at: string; cycle: number; kind: "submitted" | "resubmitted" | "resubmitted_without_change"; changedQuestionIds: string[]; path?: "resume" | "restart"; stage?: string; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
-export type SubmitMeta = { confirmHiddenQuestionIds?: string[]; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
+export type SubmitMeta = { /** Device clock when the inspector sent it (stored beside the server time, C2-14). */ deviceAt?: string; confirmHiddenQuestionIds?: string[]; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
 export type InspectionFinding = {
   id: string
   questionId: string
@@ -33,6 +33,8 @@ export type InspectionRecord = {
   revision: number
   createdAt: string
   submittedAt?: string
+  /** Device clock at submit, stored beside submittedAt (server time). */
+  deviceSubmittedAt?: string
   updatedAt: string
   reviewHistory: ReviewEntry[]
   dueAt?: string
@@ -230,6 +232,7 @@ export class LocalInspectionRepository implements InspectionRepository {
       record.status = "submitted"
       record.currentStage = (decided?.stage as InspectionStage | undefined) ?? stages[0]
       record.submittedAt = new Date().toISOString()
+      record.deviceSubmittedAt = meta.deviceAt ?? record.submittedAt
       record.cycle = (record.cycle ?? 0) + 1
     })
   }

@@ -1,5 +1,6 @@
 "use client"
 
+import { isSkewed, skewMinutes, skewNote } from "@/lib/inspections/clock"
 import { actionHref, inspectionHref, reviewHref, runHref } from "@/lib/sentriq/routes"
 import { FlagPhotoList } from "./flag-photo-list"
 import { usePortalSession } from "@/lib/portal/session"
@@ -248,7 +249,8 @@ function AuditTab({ record, language }: { record: InspectionRecord; language: La
     ...(record.submittedAt ? [{ id: "submitted", at: record.submittedAt, text: t.timelineSubmitted, actor: personName(record.inspectorId) }] : []),
     ...record.reviewHistory.map((entry) => ({ id: entry.id, at: entry.at, text: `${entry.decision === "approved" ? t.timelineApproved : t.timelineReturned} · ${stageLabel(language, entry.stage)}`, actor: personName(entry.actorId) !== "—" ? personName(entry.actorId) : demoActorLabel(entry.actorId) })),
   ].sort((a, b) => a.at.localeCompare(b.at))
-  return <><h2>{t.audit}</h2><p className="ux-muted">{t.auditHint}</p><ol className="inspection-history">{events.map((event) => <li key={event.id}><strong>{event.text}</strong><span>{event.actor}</span><time dateTime={event.at}>{formatDateTime(event.at, language)}</time></li>)}<li><strong>Revision {record.revision}</strong><span>{t.updated}</span><time dateTime={record.updatedAt}>{formatDateTime(record.updatedAt, language)}</time></li></ol></>
+  const skew = skewMinutes(record.deviceSubmittedAt, record.submittedAt)
+  return <><h2>{t.audit}</h2><p className="ux-muted">{t.auditHint}</p><ol className="inspection-history">{events.map((event) => <li key={event.id}><strong>{event.text}</strong><span>{event.actor}</span><time dateTime={event.at}>{formatDateTime(event.at, language)}</time></li>)}{skew !== undefined && <li><strong>{language === "ar" ? "وقت الخادم / وقت الجهاز" : "Server time / device time"}</strong><span>{isSkewed(skew) ? skewNote(skew, language) : (language === "ar" ? "الفرق ضمن الحد." : "Within the limit.")}</span><time dateTime={record.deviceSubmittedAt}>{formatDateTime(record.submittedAt!, language)} / {formatDateTime(record.deviceSubmittedAt!, language)}</time></li>}<li><strong>Revision {record.revision}</strong><span>{t.updated}</span><time dateTime={record.updatedAt}>{formatDateTime(record.updatedAt, language)}</time></li></ol></>
 }
 
 /* ---------------------------------------------------------------- since my return */
