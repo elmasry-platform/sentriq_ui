@@ -55,7 +55,7 @@ export function DemoFixture() {
     let r = inspectionRepository.list(ws)[0]
     if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: userId })
     if (scenario === "returned" && r.status === "draft") {
-      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q4", value: "dirty" }], r.revision)
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q4", value: "Fire exit was blocked by boxes." }], r.revision)
       for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
       x = inspectionRepository.review(r.id, { decision: "returned", actorId: "rev_demo", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
       r = x
@@ -94,6 +94,6 @@ export function DemoFixture() {
     </div>
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
-    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={state.scenario === "queued"} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
