@@ -1,0 +1,54 @@
+// EN/AR strings for the template lifecycle. Arabic is a DRAFT for native review. Uses localDigits so AR_DIGITS decides the digits.
+import type { LifecycleErrorCode, LifecycleState } from "./lifecycle.ts"
+import { localDigits } from "../sentriq/format.ts"
+export type Lang = "en" | "ar"
+
+const errors: Record<LifecycleErrorCode, { en: string; ar: string }> = {
+  form_locked_in_approval: { en: "Sent for approval. Editing is locked until the approver decides.", ar: "أُرسل للاعتماد. التعديل مقفل حتى يقرر المعتمد." },
+  form_status_transition_not_allowed: { en: "This action is not allowed in the current state.", ar: "هذا الإجراء غير متاح في الحالة الحالية." },
+  form_return_reason_required: { en: "Write a reason of at least 5 characters.", ar: "اكتب سببًا لا يقل عن 5 أحرف." },
+  form_change_note_required: { en: "Write a change note of at least 5 characters.", ar: "اكتب ملاحظة التغيير في 5 أحرف على الأقل." },
+  form_approver_must_differ_from_author: { en: "You wrote or sent this template. Another person must approve it.", ar: "أنت كتبت هذا النموذج أو أرسلته. يجب أن يعتمده شخص آخر." },
+  form_publish_requires_approval: { en: "Send it for approval first.", ar: "أرسله للاعتماد أولًا." },
+  form_validation_failed: { en: "Fix the problems listed, then send it.", ar: "أصلح المشكلات المذكورة ثم أرسله." },
+  form_retired: { en: "This template is retired.", ar: "هذا النموذج متقاعد." },
+  no_permission: { en: "You don't have permission for this.", ar: "ليست لديك صلاحية لهذا الإجراء." },
+}
+export const lifecycleError = (code: LifecycleErrorCode, lang: Lang) => localDigits(errors[code][lang], lang)
+
+export const stateLabel: Record<LifecycleState, { en: string; ar: string }> = {
+  draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "قيد الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "متقاعد" },
+}
+export const lockBanner: Partial<Record<LifecycleState, { en: string; ar: string }>> = {
+  in_approval: errors.form_locked_in_approval,
+  published: { en: "Published templates can't be edited. Your changes go into a new version.", ar: "لا يمكن تعديل النماذج المنشورة. تعديلاتك تنتقل إلى نسخة جديدة." },
+}
+export const ui = {
+  send: { en: "Send for approval", ar: "أرسل للاعتماد" }, withdraw: { en: "Withdraw", ar: "اسحب" }, approve: { en: "Approve and publish", ar: "اعتمد وانشر" },
+  returnBtn: { en: "Return", ar: "أعِد" }, retire: { en: "Retire", ar: "أوقف" }, clone: { en: "Clone", ar: "انسخ" },
+  openPreview: { en: "Open preview", ar: "افتح المعاينة" }, previewNote: { en: "Optional. Opening it is logged and never blocks approval.", ar: "اختيارية. فتحها يُسجَّل ولا يمنع الاعتماد." },
+  changeNote: { en: "Change note", ar: "ملاحظة التغيير" }, reason: { en: "Reason", ar: "السبب" }, diffTitle: { en: "What changed", ar: "ما الذي تغير" },
+  noChange: { en: "No changes from the published version.", ar: "لا تغييرات عن النسخة المنشورة." },
+  sectionChanged: { en: "section changed", ar: "تغيّر القسم" }, titleChanged: { en: "Form title changed", ar: "تغيّر عنوان النموذج" }, problems: { en: "Fix before sending", ar: "أصلح قبل الإرسال" },
+  added: { en: "added", ar: "أُضيف" }, removed: { en: "removed", ar: "حُذف" }, changed: { en: "changed", ar: "تغيّر" },
+  fields: { label: { en: "label", ar: "النص" }, type: { en: "type", ar: "النوع" }, options: { en: "options", ar: "الخيارات" }, score: { en: "score", ar: "الدرجة" }, rules: { en: "rules", ar: "القواعد" }, required: { en: "required", ar: "إلزامي" } },
+}
+export const t = (m: { en: string; ar: string }, lang: Lang) => localDigits(m[lang], lang)
+
+/** Known English validation messages -> localized text. Unknown ones stay English. */
+export function localizeValidation(message: string, lang: Lang): string {
+  if (lang === "en") return message
+  const exact: Record<string, string> = {
+    "Add a form title.": "أضف عنوانًا للنموذج.", "Add at least one answerable question.": "أضف سؤالًا واحدًا قابلًا للإجابة على الأقل.",
+    "Question IDs must be unique.": "يجب أن تكون معرّفات الأسئلة فريدة.", "Question must belong to an existing section.": "يجب أن ينتمي السؤال إلى قسم موجود.",
+    "Question is missing from its section structure.": "السؤال غير موجود في بنية قسمه.",
+  }
+  if (exact[message]) return exact[message]
+  if (/cannot exceed 150/.test(message)) return localDigits("لا يمكن أن يتجاوز النموذج 150 سؤالًا قابلًا للإجابة.", "ar")
+  if (/^Formula/.test(message)) return "الصيغة تشير إلى سؤال غير صالح."
+  return message
+}
+/** "This form has 151 answerable questions. Remove 1 to publish (150 max)." */
+export const overLimitMessage = (count: number, max: number, lang: Lang) => lang === "en"
+  ? `This form has ${count} answerable questions. Remove ${count - max} to publish (${max} max).`
+  : localDigits(`في هذا النموذج ${count} سؤالًا قابلًا للإجابة. احذف ${count - max} للنشر (الحد ${max}).`, "ar")
