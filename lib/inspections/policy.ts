@@ -55,3 +55,8 @@ export const MIN_UNCHANGED_REPLY_LENGTH = 10
 /** How hidden questions are evaluated. Server (M03 sync) = "single_pass": visibility comes from the RAW answers, including answers of questions that are
  *  themselves hidden, one pass, no chaining (a stale value in hidden A keeps B visible). "chained" was the earlier UI behaviour. */
 export const HIDDEN_EVAL: "single_pass" | "chained" = "single_pass"
+
+/** Evidence limits, brief EV-2 (relayed by Main): 10 MB per image, 25 MB per file, 100 MB per submission. No video. */
+export const EVIDENCE_IMAGE_MAX_MB = 10
+export const EVIDENCE_FILE_MAX_MB = 25
+export const EVIDENCE_TOTAL_MAX_MB = 100
