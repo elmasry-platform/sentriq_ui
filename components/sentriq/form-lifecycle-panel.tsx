@@ -7,7 +7,7 @@ import { lifecycleError, lockBanner, stateLabel, t, ui, type Lang } from "@/lib/
 
 export type LifecycleHandlers = {
   onSend: (changeNote: string) => void; onWithdraw: (reason: string) => void; onApprove: () => void; onReturn: (reason: string) => void
-  onRetire: () => void; onClone: () => void; onOpenPreview: () => void
+  onRetire: (reason: string) => void; onClone: () => void; onOpenPreview: () => void
 }
 export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitleOf, problems = [], onJump, lang, error, handlers }: {
   rec: FormLifecycle; actor: Actor; ctx: ApprovalContext; diff?: FormDiff; titleOf: (id: string) => string; sectionTitleOf: (id: string) => string; problems?: { questionId?: string; text: string }[]; onJump: (questionId: string) => void; lang: Lang; error?: LifecycleErrorCode; handlers: LifecycleHandlers
@@ -20,14 +20,14 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
     {banner && <p className="lc-banner" role="status">{t(banner, lang)}</p>}
     {can.approveBlockedBecauseAuthor && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_approver_must_differ_from_author", lang)}</p>}
     {(rec.state === "draft" || rec.state === "in_approval") && diff && <div className="lc-diff"><strong>{t(ui.diffTitle, lang)}</strong>
-      {diff.same ? <p>{t(ui.noChange, lang)}</p> : <ul>
+      {diff.same ? <p>{t(rec.hasPublished ? ui.noChange : ui.newForm, lang)}</p> : <ul>
         {diff.titleChanged && <li>{t(ui.titleChanged, lang)}</li>}
         {diff.sectionsChanged.map((id) => <li key={`s${id}`}>{sectionTitleOf(id)} · {t(ui.sectionChanged, lang)}</li>)}
         {diff.added.map((id) => <li key={`a${id}`}>{titleOf(id)} · {t(ui.added, lang)}</li>)}
         {diff.removed.map((id) => <li key={`r${id}`}>{titleOf(id)} · {t(ui.removed, lang)}</li>)}
         {diff.changed.map((c) => <li key={`c${c.id}`}>{titleOf(c.id)} · {t(ui.changed, lang)}: {c.fields.map((f) => t(ui.fields[f], lang)).join(lang === "ar" ? "، " : ", ")}</li>)}
       </ul>}</div>}
-    {(can.submit || can.withdraw || can.return) && <label className="lc-field">{can.submit ? t(ui.changeNote, lang) : t(ui.reason, lang)}
+    {(can.submit || can.withdraw || can.return || can.retire) && <label className="lc-field">{can.submit ? t(ui.changeNote, lang) : t(ui.reason, lang)}
       <textarea dir="auto" value={can.submit ? note : reason} onChange={(e) => can.submit ? setNote(e.target.value) : setReason(e.target.value)} rows={2} /></label>}
     {problems.length > 0 && <div className="lc-problems"><strong>{t(ui.problems, lang)}</strong><ul>{problems.map((x, i) => <li key={i}>{x.questionId ? <button type="button" className="lc-link" onClick={() => onJump(x.questionId!)}>{x.text}</button> : x.text}</li>)}</ul></div>}
     {error && <p className="lc-error" role="alert">{lifecycleError(error, lang)}</p>}
@@ -37,7 +37,7 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
       {can.approve && <button type="button" className="ib-primary" onClick={handlers.onApprove}>{t(ui.approve, lang)}</button>}
       {can.return && <button type="button" className="ib-secondary" onClick={() => handlers.onReturn(reason)}>{t(ui.returnBtn, lang)}</button>}
       {can.withdraw && <button type="button" className="ib-secondary" onClick={() => handlers.onWithdraw(reason)}>{t(ui.withdraw, lang)}</button>}
-      {can.retire && <button type="button" className="ib-secondary" onClick={handlers.onRetire}>{t(ui.retire, lang)}</button>}
+      {can.retire && <button type="button" className="ib-secondary" onClick={() => handlers.onRetire(reason)}>{t(ui.retire, lang)}</button>}
       {can.clone && <button type="button" className="ib-secondary" onClick={handlers.onClone}>{t(ui.clone, lang)}</button>}
     </div>
   </section>

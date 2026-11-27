@@ -109,3 +109,9 @@ test("charCount matches the DB rule: code points after removing all whitespace",
   const repo = returned([]).repo, rec = returned([]).rec
   assert.throws(() => repo.review(rec.id, { decision: "returned", reason: "a b c d", actorId: "r", expectedRevision: rec.revision } as never))
 })
+
+test("charCount strips the exact shared set (DE list) and counts the rest as code points", () => {
+  const strip = [0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B, 0x200C, 0x200D, 0x2028, 0x2029, 0x202F, 0x205F, 0x2060, 0x3000, 0xFEFF, 9, 10, 11, 12, 13, 32]
+  for (const cp of strip) assert.equal(charCount(`a${String.fromCodePoint(cp)}b`), 2, `U+${cp.toString(16)} must be stripped`)
+  assert.equal(charCount("a\u00ADb"), 3) // soft hyphen is NOT in the list, it counts
+})

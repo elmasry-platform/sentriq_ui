@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { approveAndPublish, availableActions, logPreviewOpened, newLifecycle, recordEdit, retire, returnToDraft, submitForApproval, withdraw, type Actor } from "./lifecycle.ts"
+import { lifecycleError } from "./lifecycle-messages.ts"
 import { compareVersions } from "./diff.ts"
 import { createQuestion, emptyForm } from "./domain.ts"
 
@@ -59,8 +60,9 @@ test("preview is logged as evidence and never blocks approval", () => {
 })
 test("retire: published only, own permission; retired cannot be edited", () => {
   const pub = approveAndPublish(inApproval(), approver, ctx)
-  assert.equal(code(() => retire(pub, { id: "x", canRetire: false })), "no_permission"); assert.equal(code(() => retire(inApproval(), approver)), "form_status_transition_not_allowed")
-  const old = retire(pub, approver); assert.equal(old.state, "retired"); assert.equal(code(() => recordEdit(old, author)), "form_retired")
+  assert.equal(code(() => retire(pub, { id: "x", canRetire: false }, "long enough")), "no_permission"); assert.equal(code(() => retire(inApproval(), approver, "long enough")), "form_status_transition_not_allowed")
+  assert.equal(code(() => retire(pub, approver, "abc")), "form_reason_required"); assert.equal(code(() => retire(pub, approver, " a\u200B b ")), "form_reason_required")
+  const old = retire(pub, approver, "No longer used"); assert.equal(old.state, "retired"); assert.equal(code(() => recordEdit(old, author)), "form_retired")
 })
 test("compare versions: added, removed, changed questions by key, with the changed fields named", () => {
   const f = emptyForm(); const s = f.sections[0]
@@ -78,4 +80,13 @@ test("diff: a section move or rename and a title change are not 'same'", () => {
   const f = emptyForm(); const g = structuredClone(f); g.sections[0].title.en = "Renamed"
   assert.equal(compareVersions(f, g).same, false); assert.deepEqual(compareVersions(f, g).sectionsChanged, [g.sections[0].id])
   const h = structuredClone(f); h.title.en = "New title"; assert.equal(compareVersions(f, h).titleChanged, true)
+})
+
+test("error codes are the DB names (060): do not rename without the backend", () => {
+  const codes = ["form_locked_in_approval", "form_status_transition_not_allowed", "form_return_reason_required", "form_reason_required", "form_change_note_required", "form_approver_must_differ_from_author", "form_publish_requires_approval", "form_validation_failed"]
+  const rec = submitForApproval(newLifecycle("f", "author"), author, undefined, 0)
+  assert.equal(code(() => approveAndPublish(rec, { id: "author", canApprove: true }, ctx)), "form_approver_must_differ_from_author")
+  assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval")
+  assert.equal(code(() => returnToDraft(rec, approver, "abc")), "form_return_reason_required")
+  assert.ok(codes.every((c) => lifecycleError(c as never, "en").length > 0 && lifecycleError(c as never, "ar").length > 0))
 })

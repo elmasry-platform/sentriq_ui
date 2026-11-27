@@ -18,7 +18,7 @@ export type FormLifecycle = {
 }
 export type LifecycleErrorCode =
   | "form_locked_in_approval" | "form_status_transition_not_allowed" | "form_return_reason_required" | "form_change_note_required"
-  | "form_approver_must_differ_from_author" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
+  | "form_reason_required" | "form_approver_must_differ_from_author" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
 export class LifecycleError extends Error {
   readonly code: LifecycleErrorCode
   constructor(code: LifecycleErrorCode) { super(code); this.code = code }
@@ -84,10 +84,12 @@ export function approveAndPublish(rec: FormLifecycle, actor: Actor, ctx: Approva
   return { ...approved, hasPublished: true, history: [...approved.history, { ...approved.history[approved.history.length - 1], id: `ev_${approved.history.length + 1}`, type: "published", from: "in_approval", to: "published" }] }
 }
 
-export function retire(rec: FormLifecycle, actor: Actor): FormLifecycle {
+/** Any move into retired needs a reason of at least 5 characters (DB rule, code form_reason_required). */
+export function retire(rec: FormLifecycle, actor: Actor, reason: string): FormLifecycle {
   if (!actor.canRetire) throw new LifecycleError("no_permission")
   if (rec.state !== "published") throw new LifecycleError("form_status_transition_not_allowed")
-  return ev(rec, actor, "retired", "retired")
+  if (charCount(reason) < MIN_LIFECYCLE_REASON) throw new LifecycleError("form_reason_required")
+  return ev(rec, actor, "retired", "retired", { reason: reason.trim() })
 }
 
 /** Opening the preview is logged as evidence and never blocks approval (decision 3). */
