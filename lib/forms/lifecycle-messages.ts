@@ -41,6 +41,7 @@ export const t = (m: { en: string; ar: string }, lang: Lang) => localDigits(m[la
 
 /** Known English validation messages -> localized text. Unknown ones stay English. */
 export function localizeValidation(message: string, lang: Lang): string {
+  if (/^review_stages_invalid/.test(message)) return reviewStagesError(lang) // never show the raw code (G-4)
   if (lang === "en") return message
   const exact: Record<string, string> = {
     "Add a form title.": "أضف عنوانًا للنموذج.", "Add at least one answerable question.": "أضف سؤالًا واحدًا قابلًا للإجابة على الأقل.",
@@ -48,6 +49,7 @@ export function localizeValidation(message: string, lang: Lang): string {
     "Question is missing from its section structure.": "السؤال غير موجود في بنية قسمه.",
   }
   if (exact[message]) return exact[message]
+  if (/^review_stages_invalid/.test(message)) return reviewStagesError("ar")
   if (/cannot exceed 150/.test(message)) return localDigits("لا يمكن أن يتجاوز النموذج 150 سؤالًا قابلًا للإجابة.", "ar")
   if (/^Formula/.test(message)) return "الصيغة تشير إلى سؤال غير صالح."
   return message
@@ -56,3 +58,10 @@ export function localizeValidation(message: string, lang: Lang): string {
 export const overLimitMessage = (count: number, max: number, lang: Lang) => lang === "en"
   ? `This form has ${count} answerable questions. Remove ${count - max} to publish (${max} max).`
   : localDigits(`في هذا النموذج ${count} سؤالًا قابلًا للإجابة. احذف ${count - max} للنشر (الحد ${max}).`, "ar")
+
+/** Same words as the DB error review_stages_invalid. Arabic is a draft for native review. */
+export const reviewStagesError = (lang: Lang) => lang === "ar" ? "عدد مراحل المراجعة يجب أن يكون رقمًا صحيحًا من 0 إلى 3." : "Review stages must be a whole number from 0 to 3."
+export const reviewStagesText = {
+  label: { en: "Review stages", ar: "مراحل المراجعة" },
+  hint: { en: "0 means the inspection closes on submit. It is fixed when you publish. A critical finding always adds a reviewer.", ar: "0 يعني أن التفتيش يُغلق عند الإرسال. يتثبت عند النشر. الملاحظة الحرجة تضيف مراجعًا دائمًا." },
+}

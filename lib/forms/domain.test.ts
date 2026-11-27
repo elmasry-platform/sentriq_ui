@@ -216,3 +216,13 @@ test("runner-supported types are real field types, and the unsupported ones stay
   for (const type of RUNNER_FIELD_TYPES) assert.ok((FIELD_TYPES as readonly string[]).includes(type))
   for (const type of ["barcode_qr", "repeat_group", "reference", "user", "site", "location"]) assert.ok(!RUNNER_FIELD_TYPES.includes(type as never))
 })
+
+import { localizeValidation, reviewStagesError } from "./lifecycle-messages.ts"
+test("review stages: default 3, 0 to 3 accepted, 4 / -1 / 2.5 refused with review_stages_invalid (EN/AR)", () => {
+  const form = emptyForm(); assert.equal(form.reviewStages, 3)
+  const bad = (n: number) => { const f = emptyForm(); f.reviewStages = n; return validateForm(f).filter((e) => e.message.startsWith("review_stages_invalid")) }
+  for (const n of [0, 1, 2, 3]) assert.equal(bad(n).length, 0, String(n))
+  for (const n of [4, -1, 2.5, Number.NaN]) assert.equal(bad(n).length, 1, String(n))
+  const old = emptyForm(); delete (old as { reviewStages?: number }).reviewStages; assert.equal(validateForm(old).filter((e) => e.message.startsWith("review_stages_invalid")).length, 0) // old saved forms
+  assert.equal(localizeValidation(bad(4)[0].message, "en"), reviewStagesError("en")); assert.equal(localizeValidation(bad(4)[0].message, "ar"), reviewStagesError("ar"))
+})

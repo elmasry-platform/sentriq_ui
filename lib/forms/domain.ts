@@ -1,3 +1,4 @@
+import { DEFAULT_REVIEW_STAGES, isValidReviewStages } from "../inspections/policy.ts"
 export const FIELD_TYPES = ["short_text", "long_text", "integer", "decimal", "date", "time", "datetime", "boolean", "single_select", "multi_select", "reference", "user", "site", "location", "photo", "file", "attestation", "signature", "instruction", "gps", "barcode_qr", "calculated", "repeat_group"] as const
 import { localDigits } from "../sentriq/format.ts"
 export type FieldType = typeof FIELD_TYPES[number]
@@ -9,10 +10,10 @@ export type FieldConfig = Record<string, unknown> & { choices?: Choice[]; childr
 export type Condition = { id: string; sourceQuestionId: string; operator: string; value: string | number | boolean; targetQuestionId: string; effect: "show" | "hide" | "require" | "require_evidence" }
 export type Question = { id: string; sectionId: string; type: FieldType; title: { en: string; ar: string }; help: { en: string; ar: string }; required: boolean; validation: { min?: number; max?: number; pattern?: string; maxLength?: number }; config: FieldConfig; conditions: Condition[]; scoring: { weight: number; included: boolean; passValue?: string | boolean | number; naAllowed: boolean; unknownAllowed: boolean; denominator: "answered" | "all" } }
 export type FormSection = { id: string; title: { en: string; ar: string }; description: { en: string; ar: string }; questionIds: string[] }
-export type FormDefinition = { reviewDueDate?: string /* YYYY-MM-DD, periodic re-approval date, visibility only */; id: string; draftId: string; title: { en: string; ar: string }; category: string; status: "Draft" | "Published" | "Archived"; sections: FormSection[]; questions: Question[]; revision: number; modifiedAt: string; publishedVersions: PublishedVersion[]; archivedFrom?: "Draft" | "Published" }
+export type FormDefinition = { /** 0 to 3, frozen at publish; missing on old saved forms means the default (3). */ reviewStages?: number; reviewDueDate?: string /* YYYY-MM-DD, periodic re-approval date, visibility only */; id: string; draftId: string; title: { en: string; ar: string }; category: string; status: "Draft" | "Published" | "Archived"; sections: FormSection[]; questions: Question[]; revision: number; modifiedAt: string; publishedVersions: PublishedVersion[]; archivedFrom?: "Draft" | "Published" }
 export type PublishedVersion = { id: string; version: number; publishedAt: string; snapshot: Omit<FormDefinition, "publishedVersions"> }
 export const newId = (prefix = "id") => `${prefix}_${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
-export const emptyForm = (): FormDefinition => ({ id: newId("form"), draftId: newId("draft"), title: { en: "Untitled form", ar: "نموذج بدون عنوان" }, category: "Custom", status: "Draft", sections: [{ id: newId("section"), title: { en: "Section 1", ar: localDigits("القسم 1", "ar") }, description: { en: "", ar: "" }, questionIds: [] }], questions: [], revision: 0, modifiedAt: new Date().toISOString(), publishedVersions: [] })
+export const emptyForm = (): FormDefinition => ({ reviewStages: DEFAULT_REVIEW_STAGES, id: newId("form"), draftId: newId("draft"), title: { en: "Untitled form", ar: "نموذج بدون عنوان" }, category: "Custom", status: "Draft", sections: [{ id: newId("section"), title: { en: "Section 1", ar: localDigits("القسم 1", "ar") }, description: { en: "", ar: "" }, questionIds: [] }], questions: [], revision: 0, modifiedAt: new Date().toISOString(), publishedVersions: [] })
 export const createQuestion = (type: FieldType, sectionId: string): Question => ({ id: newId("question"), sectionId, type, title: { en: `New ${type.replaceAll("_", " ")} question`, ar: "سؤال جديد" }, help: { en: "", ar: "" }, required: false, validation: {}, config: defaultConfig(type), conditions: [], scoring: { weight: 1, included: type !== "instruction", naAllowed: false, unknownAllowed: false, denominator: "answered" } })
 export function defaultConfig(type: FieldType): FieldConfig {
   switch (type) {
@@ -115,6 +116,7 @@ export function validateForm(form: FormDefinition): { questionId?: string; messa
   const errors: { questionId?: string; message: string }[] = []
   if (!form.title.en.trim() && !form.title.ar.trim()) errors.push({ message: "Add a form title." })
   if (!answerableCount(form)) errors.push({ message: "Add at least one answerable question." })
+  if (form.reviewStages !== undefined && !isValidReviewStages(form.reviewStages)) errors.push({ message: "review_stages_invalid: Review stages must be a whole number from 0 to 3." })
   if (answerableCount(form) > 150) errors.push({ message: "A form cannot exceed 150 answerable questions." })
   const questionIds = new Set(form.questions.map((question) => question.id))
   const sectionIds = new Set(form.sections.map((section) => section.id))
