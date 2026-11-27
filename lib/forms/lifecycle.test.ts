@@ -73,3 +73,9 @@ test("compare versions: added, removed, changed questions by key, with the chang
   assert.equal(compareVersions(v1, { questions: [b, a] }).same, true) // order is not a change
   assert.equal(compareVersions(undefined, v1).added.length, 2) // first version: everything is new
 })
+
+test("diff: a section move or rename and a title change are not 'same'", () => {
+  const f = emptyForm(); const g = structuredClone(f); g.sections[0].title.en = "Renamed"
+  assert.equal(compareVersions(f, g).same, false); assert.deepEqual(compareVersions(f, g).sectionsChanged, [g.sections[0].id])
+  const h = structuredClone(f); h.title.en = "New title"; assert.equal(compareVersions(f, h).titleChanged, true)
+})

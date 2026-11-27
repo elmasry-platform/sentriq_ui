@@ -1,8 +1,10 @@
 import type { FormDefinition, Question } from "./domain.ts"
 
 export type QuestionChange = { id: string; fields: ("label" | "type" | "options" | "score" | "rules" | "required")[] }
-export type FormDiff = { added: string[]; removed: string[]; changed: QuestionChange[]; same: boolean }
-type Snap = Pick<FormDefinition, "questions">
+export type FormDiff = { added: string[]; removed: string[]; changed: QuestionChange[]; sectionsChanged: string[]; titleChanged: boolean; same: boolean }
+// Covered: questions (label, type, options, score, rules, required), section titles and which questions sit in which section, the form title.
+// NOT covered: repeat-group settings (the repeat group does not exist yet) and the languages list (no such field in the local model, the server read view will carry it).
+type Snap = Pick<FormDefinition, "questions"> & Partial<Pick<FormDefinition, "sections" | "title">>
 
 const opts = (q: Question) => JSON.stringify((q.config.choices ?? []).map((c) => [c.id, c.label.en, c.label.ar]))
 const rules = (q: Question) => JSON.stringify(q.conditions.map((c) => [c.id, c.sourceQuestionId, c.operator, c.value, c.targetQuestionId, c.effect]).sort())
@@ -23,5 +25,9 @@ export function compareVersions(before: Snap | undefined, after: Snap): FormDiff
     if (p.required !== q.required) fields.push("required")
     if (fields.length) changed.push({ id, fields })
   }
-  return { added, removed, changed, same: !added.length && !removed.length && !changed.length }
+  const sa = new Map((before?.sections ?? []).map((x) => [x.id, x])), sectionsChanged: string[] = []
+  for (const x of after.sections ?? []) { const p = sa.get(x.id); if (!p || p.title.en !== x.title.en || p.title.ar !== x.title.ar || JSON.stringify([...p.questionIds].sort()) !== JSON.stringify([...x.questionIds].sort())) sectionsChanged.push(x.id) }
+  for (const id of sa.keys()) if (!(after.sections ?? []).some((x) => x.id === id)) sectionsChanged.push(id)
+  const titleChanged = !!before?.title && !!after.title && (before.title.en !== after.title.en || before.title.ar !== after.title.ar)
+  return { added, removed, changed, sectionsChanged, titleChanged, same: !added.length && !removed.length && !changed.length && !sectionsChanged.length && !titleChanged }
 }

@@ -455,3 +455,10 @@
 .ux-flag-pick { border: 1px solid var(--border); padding: 8px 12px; margin: 10px 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; } .ux-flag-pick legend { font-weight: 700; padding-inline: 4px; }
 .ux-more { margin-top: 16px; } .ux-more summary { cursor: pointer; font-weight: 600; padding: 8px 0; } .ux-more button { margin-top: 6px; }
 .inspection-history li span { display: block; }
+.lc-panel { display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--border); border-radius:5px; background:#fff; font-size:13px; }
+.lc-head { display:flex; align-items:center; gap:8px; }.lc-badge { padding:2px 8px; border-radius:10px; background:#eaf0ec; color:#426D65; font-weight:700; font-size:12px; }.lc-in_approval { background:#fbf1d9; color:#7a5a00; }.lc-retired { background:#eee; color:#555; }.lc-version { color:var(--muted); font-size:12px; }
+.lc-banner { margin:0; padding:9px 10px; border-radius:4px; background:#f4f2ec; line-height:1.5; }.lc-warn { background:#fbf1d9; }.lc-error { margin:0; color:var(--danger); }
+.lc-diff ul { margin:6px 0 0; padding-inline-start:18px; }.lc-field { display:flex; flex-direction:column; gap:5px; font-weight:600; font-size:12px; }.lc-field textarea { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:4px; font:inherit; font-weight:400; }
+.lc-preview { display:flex; flex-direction:column; gap:4px; align-items:flex-start; }.lc-preview small { color:var(--muted); }.lc-actions { display:flex; flex-wrap:wrap; gap:8px; }.lc-actions button { min-height:40px; }
+.lc-problems ul { margin:6px 0 0; padding-inline-start:18px; }.lc-link { padding:0; border:0; background:none; color:var(--teal); text-decoration:underline; font:inherit; text-align:start; cursor:pointer; min-height:32px; }
+.lc-panel { flex:0 0 auto; max-height:42dvh; overflow:auto; margin:0 12px 8px; }
