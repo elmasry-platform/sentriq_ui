@@ -51,3 +51,7 @@ export const charCount = (text: string | undefined) => [...(text ?? "").replace(
 
 /** Same value as MIN_UNCHANGED_REPLY in repository.ts (kept apart so policy.ts has no imports). */
 export const MIN_UNCHANGED_REPLY_LENGTH = 10
+
+/** How hidden questions are evaluated. Server (M03 sync) = "single_pass": visibility comes from the RAW answers, including answers of questions that are
+ *  themselves hidden, one pass, no chaining (a stale value in hidden A keeps B visible). "chained" was the earlier UI behaviour. */
+export const HIDDEN_EVAL: "single_pass" | "chained" = "single_pass"

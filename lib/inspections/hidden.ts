@@ -1,9 +1,10 @@
+import { HIDDEN_EVAL } from "./policy.ts"
 import { conditionMatches, getQuestionRuntimeStates, type FormDefinition } from "../forms/domain.ts"
 
 /** Answers that count: a hidden question's answer is treated as not given, and that can hide further questions. Repeats until stable. */
 export function effectiveAnswers(form: FormDefinition, answers: Record<string, unknown>): Record<string, unknown> {
   let current = { ...answers }
-  for (let round = 0; round <= form.questions.length; round++) {
+  for (let round = 0; round <= (HIDDEN_EVAL === "single_pass" ? 0 : form.questions.length); round++) {
     const states = getQuestionRuntimeStates(form, current)
     const hidden = Object.keys(current).filter((id) => states[id] && !states[id].visible)
     if (!hidden.length) return current
@@ -19,7 +20,7 @@ export type DroppedHidden = { questionId: string; ruleIds: string[]; reason: "hi
 export function droppedAnswers(form: FormDefinition, answers: Record<string, unknown>): DroppedHidden[] {
   const out: DroppedHidden[] = []
   let current = { ...answers }
-  for (let round = 0; round <= form.questions.length; round++) {
+  for (let round = 0; round <= (HIDDEN_EVAL === "single_pass" ? 0 : form.questions.length); round++) {
     const states = getQuestionRuntimeStates(form, current)
     const hidden = Object.keys(current).filter((id) => states[id] && !states[id].visible)
     if (!hidden.length) break
@@ -40,3 +41,6 @@ export function hiddenWithFindings(form: FormDefinition, before: Record<string, 
   const withFinding = new Set(findings.map((f) => f.questionId))
   return now.filter((id) => !was.has(id) && withFinding.has(id))
 }
+
+/** The answers to evaluate visibility on. Single pass: the raw answers. Chained: the answers that count. */
+export const visibilityAnswers = (form: FormDefinition, answers: Record<string, unknown>) => HIDDEN_EVAL === "single_pass" ? answers : effectiveAnswers(form, answers)

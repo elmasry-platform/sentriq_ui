@@ -16,10 +16,16 @@ test("an answer to a hidden question is not sent or scored", () => {
   const result = effectiveAnswers(form, { [a.id]: false, [b.id]: "kept" })
   assert.equal(result[b.id], undefined); assert.equal(result[a.id], false)
 })
-test("hiding one question also hides the one that depended on it", () => {
+test("single pass (server rule): hiding B does not chain, a stale value in hidden B keeps C's answer", () => {
   const { form, a, b, c } = build()
   const result = effectiveAnswers(form, { [a.id]: false, [b.id]: "x", [c.id]: "deep" })
-  assert.equal(result[b.id], undefined); assert.equal(result[c.id], undefined)
+  assert.equal(result[b.id], undefined); assert.equal(result[c.id], "deep")
+})
+test("single pass: C is evaluated on the RAW answers, so with B cleared C is hidden by its own rule", () => {
+  const { form, a, b, c } = build()
+  const result = effectiveAnswers(form, { [a.id]: false, [c.id]: "deep" })
+  assert.equal(result[c.id], undefined) // B is empty in the raw answers, so C's show rule is not met
+  assert.equal(effectiveAnswers(form, { [a.id]: true, [b.id]: "x", [c.id]: "deep" })[c.id], "deep"); assert.ok(b.id)
 })
 test("toggling back restores what the device still holds", () => {
   const { form, a, b } = build()
