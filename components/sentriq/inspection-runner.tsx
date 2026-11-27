@@ -1,5 +1,6 @@
 "use client"
 
+import { validationMessage } from "@/lib/forms/validation-messages"
 import { inspectionHref } from "@/lib/sentriq/routes"
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -97,7 +98,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const shown = (question: Question) => Boolean(runtime[question.id]?.visible)
   const answerable = (question: Question) => question.type !== "instruction" && shown(question)
   const questionsOf = (sectionId: string) => (sections.find((section) => section.id === sectionId)?.questionIds ?? []).map((id) => form?.questions.find((item) => item.id === id)).filter((question): question is Question => Boolean(question && answerable(question)))
-  const errorOf = (question: Question) => !RUNNER_FIELD_TYPES.includes(question.type) ? undefined : validateAnswer({ ...question, required: runtime[question.id]?.required ?? question.required }, values[question.id])
+  const errorOf = (question: Question) => !RUNNER_FIELD_TYPES.includes(question.type) ? undefined : validationMessage(validateAnswer({ ...question, required: runtime[question.id]?.required ?? question.required }, values[question.id]), language)
   const visibleQuestions = currentSection ? (currentSection.questionIds.map((id) => form?.questions.find((item) => item.id === id)).filter((question): question is Question => Boolean(question && shown(question)))) : []
   const allQuestions = sections.flatMap((section) => questionsOf(section.id))
   const errors = allQuestions.map((question) => ({ question, message: errorOf(question) })).filter((item) => item.message)
