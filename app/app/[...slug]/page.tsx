@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 import { AppShell } from "@/components/sentriq/app-shell"
 
@@ -23,6 +24,8 @@ const routeTitles: Record<string, string> = {
   audit: "Audit Trail",
   reviews: "Review Inbox",
   "follow-ups": "Follow-ups",
+  // Fixed shell pages for detail screens (id in the query string, see lib/sentriq/routes.ts)
+  "inspections/view": "Inspection", "inspections/run": "Inspection run", "reviews/view": "Review", "actions/view": "Corrective action",
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string[] }> }): Promise<Metadata> {
@@ -38,5 +41,5 @@ export function generateStaticParams() {
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params
   const route = `/app/${slug.join("/")}`
-  return <AppShell route={route} />
+  return <Suspense fallback={null}><AppShell route={route} /></Suspense> // useSearchParams needs a Suspense boundary on a static export
 }

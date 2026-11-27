@@ -1,6 +1,8 @@
 "use client"
 
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { normalizeDetailRoute } from "@/lib/sentriq/routes"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Bell, Building2, ChevronDown, ChevronLeft, ChevronRight,
@@ -79,7 +81,14 @@ const copy = {
   ar: { workspace: "مساحة العمل", search: "ابحث في مساحة العمل...", searchLabel: "البحث في مساحة العمل", role: "الدور", simulation: "دور معاينة — عرض للواجهة فقط وليس صلاحيات. كل البيانات هنا تجريبية.", today: "اليوم", menu: "فتح القائمة", close: "إغلاق القائمة", home: "الرئيسية", modules: "الوحدات", directory: "عرض جميع الوحدات", searchModules: "البحث عن وحدة", noModules: "لا توجد وحدات مطابقة", categories: ["كل الوحدات", "المؤسسة", "العمليات", "المخاطر والامتثال", "الإجراءات", "الموارد", "الذكاء"] },
 }
 
-export function AppShell({ route }: { route: string }) {
+/** Detail screens use a fixed page with ?id= (static export has no per-id file). The screens below still read /app/inspections/<id>, so the route is rebuilt here. */
+export function AppShell({ route: shellRoute }: { route: string }) {
+  const search = useSearchParams().toString()
+  const route = normalizeDetailRoute(shellRoute, search ? `?${search}` : "")
+  return <AppShellInner route={route} />
+}
+
+function AppShellInner({ route }: { route: string }) {
   const [language, setLanguage] = useState<Language>("en")
   const [workspaceId, setWorkspaceId] = useState("ws_northstar")
   const [role, setRole] = useState<DemoRole>("company_superadmin")

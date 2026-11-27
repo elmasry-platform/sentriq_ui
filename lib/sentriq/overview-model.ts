@@ -1,3 +1,4 @@
+import { actionHref, inspectionHref } from "./routes.ts"
 import type { DashboardData } from "./dashboard-service.ts"
 import { can, demoActor, hasCompanyAccess, reviewStagesFor } from "./demo-permissions.ts"
 
@@ -22,9 +23,9 @@ export function buildOverview(data: OverviewSource, role: string, now: Date) {
   const manager = can(role, "admin.access")
   if (!hasCompanyAccess(role)) return { items: [] as WorkItem[], personal: [] as WorkItem[], manager: false, siteStats: [] as { id: string; name: string; open: number; overdue: number }[] }
   const items: WorkItem[] = [
-    ...data.inspections.filter((r) => !["approved", "cancelled"].includes(r.status)).map((r) => ({ id: r.id, title: r.title, siteId: r.siteId, ownerId: r.inspectorId, status: r.status, dueAt: r.dueAt, href: `/app/inspections/${r.id}`, kind: "inspection" as const, review: ["submitted", "in_review"].includes(r.status) && !!r.currentStage && stages.includes(r.currentStage) && r.inspectorId !== actor })),
-    ...data.actions.filter((r) => r.status !== "closed").map((r) => ({ id: r.id, title: r.title, siteId: r.siteId, ownerId: r.ownerId, status: r.status, dueAt: r.status === "closure_requested" ? r.closureDueAt : r.responseDueAt, href: `/app/actions/${r.id}`, kind: "action" as const, review: r.status === "closure_requested" && can(role, "actions.verify") && r.ownerId !== actor })),
-    ...data.followUps.filter((r) => !["completed", "cancelled"].includes(r.status)).flatMap((r) => { const parent = data.actions.find((a) => a.id === r.actionId); return parent ? [{ id: r.id, title: r.title, siteId: parent.siteId, ownerId: r.ownerId, status: r.status, dueAt: r.dueAt, href: `/app/actions/${r.actionId}`, kind: "follow-up" as const, review: false }] : [] }),
+    ...data.inspections.filter((r) => !["approved", "cancelled"].includes(r.status)).map((r) => ({ id: r.id, title: r.title, siteId: r.siteId, ownerId: r.inspectorId, status: r.status, dueAt: r.dueAt, href: inspectionHref(r.id), kind: "inspection" as const, review: ["submitted", "in_review"].includes(r.status) && !!r.currentStage && stages.includes(r.currentStage) && r.inspectorId !== actor })),
+    ...data.actions.filter((r) => r.status !== "closed").map((r) => ({ id: r.id, title: r.title, siteId: r.siteId, ownerId: r.ownerId, status: r.status, dueAt: r.status === "closure_requested" ? r.closureDueAt : r.responseDueAt, href: actionHref(r.id), kind: "action" as const, review: r.status === "closure_requested" && can(role, "actions.verify") && r.ownerId !== actor })),
+    ...data.followUps.filter((r) => !["completed", "cancelled"].includes(r.status)).flatMap((r) => { const parent = data.actions.find((a) => a.id === r.actionId); return parent ? [{ id: r.id, title: r.title, siteId: parent.siteId, ownerId: r.ownerId, status: r.status, dueAt: r.dueAt, href: actionHref(r.actionId), kind: "follow-up" as const, review: false }] : [] }),
   ]
   // Never fill a personal queue with unrelated workspace records.
   const personal = items.filter((r) => r.review || (r.ownerId === actor && (r.kind !== "inspection" || ["draft", "returned", "in_progress", "scheduled"].includes(r.status))))
