@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Check, ClipboardCheck, Clock3, FilePlus2, MapPin, Plus, Search, ShieldCheck, UserRound } from "lucide-react"
 import { actionRepository, type ActionRecord } from "@/lib/actions/repository"
 import type { Question } from "@/lib/forms/domain"
+import { formatAnswerText, type AnswerQuestion } from "@/lib/inspections/format-answer"
 import { sinceReturn, type SinceReturn } from "@/lib/inspections/since-return"
 import { inspectionRepository, isOverdue, reviewStagesOf, type InspectionFinding, type InspectionRecord, type InspectionStatus } from "@/lib/inspections/repository"
 import { can, canReviewAnyStage, demoActor, reviewStagesFor } from "@/lib/sentriq/demo-permissions"
@@ -233,13 +234,9 @@ function Meta({ icon, label, value, tone }: { icon: React.ReactNode; label: stri
   return <div className={`inspection-meta${tone ? ` is-${tone}` : ""}`}><span>{icon}{label}</span><strong>{value}</strong></div>
 }
 
-function formatAnswer(question: { type: string; config: { choices?: { id: string; label: { en: string; ar: string } }[] } }, value: unknown, language: Language) {
+function formatAnswer(question: AnswerQuestion, value: unknown, language: Language) {
   const t = words[language]
-  if (!isAnswered(value)) return "—"
-  if (typeof value === "boolean") return value ? t.yes : t.no
-  if (question.type === "single_select" || question.type === "multi_select") return (Array.isArray(value) ? value : [value]).map((id) => question.config.choices?.find((choice) => choice.id === id)?.label[language] ?? String(id)).join(", ")
-  if (Array.isArray(value)) return value.map((file) => (typeof file === "string" ? file : (file as File).name ?? "Evidence")).join(", ")
-  return String(value)
+  return formatAnswerText(question, value, language, { yes: t.yes, no: t.no })
 }
 
 function AuditTab({ record, language }: { record: InspectionRecord; language: Language }) {
@@ -255,7 +252,8 @@ function AuditTab({ record, language }: { record: InspectionRecord; language: La
 /* ---------------------------------------------------------------- since my return */
 function SinceTab({ since, questions, language }: { since: SinceReturn; questions: Question[]; language: Language }) {
   const t = words[language]
-  return <><h2>{t.sinceTitle}</h2><p className="ux-muted">{t.sinceFirst} {t.sinceUnchanged}: {formatNumber(since.unchangedCount, language)}</p>
+  return <><h2>{t.sinceTitle}</h2><p className="ux-muted">{t.sinceFirst} {t.sinceUnchanged} ({formatNumber(since.unchangedCount, language)}).</p>
+    {since.hiddenByRule.length > 0 && <p className="ux-muted">{t.sinceHidden}: {since.hiddenByRule.map((id) => { const q = questions.find((item) => item.id === id); return q ? questionLabel(q, language) : id }).join(", ")}</p>}
     {since.reply && <p className="inspection-since-reply" dir="auto"><strong>{t.sinceReply}:</strong> {since.reply}</p>}
     {since.withoutChange && <p className="forms-notice">{t.sinceNone}</p>}
     <ol className="inspection-since">{since.rows.map((row) => { const q = questions.find((item) => item.id === row.questionId)

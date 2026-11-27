@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { returnPath, changedAnswers } from "./policy.ts"
+import { formatAnswerText } from "./format-answer.ts"
 import { sinceReturn } from "./since-return.ts"
 import { LocalInspectionRepository } from "./repository.ts"
 
@@ -130,4 +131,19 @@ test("since return: unchanged resubmission shows withoutChange and the reply", (
   const out = repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "Checked again, same result" })
   const s = sinceReturn(out)!
   assert.equal(s.withoutChange, true); assert.equal(s.reply, "Checked again, same result"); assert.deepEqual(s.rows.map((x) => [x.questionId, x.changed]), [["q1", false]])
+})
+
+test("answer text: choices show the label not the id, units are kept, booleans are words", () => {
+  const w = { yes: "Yes", no: "No" }
+  const sel = { type: "single_select", config: { choices: [{ id: "c_1", label: { en: "Safe", ar: "آمن" } }, { id: "c_2", label: { en: "Unsafe", ar: "غير آمن" } }] } }
+  assert.equal(formatAnswerText(sel, "c_1", "en", w), "Safe"); assert.equal(formatAnswerText(sel, "c_2", "ar", w), "غير آمن")
+  assert.equal(formatAnswerText({ ...sel, type: "multi_select" }, ["c_1", "c_2"], "en", w), "Safe, Unsafe")
+  assert.equal(formatAnswerText({ type: "decimal", config: { unit: "°C" } }, 4.5, "en", w), "4.5 °C")
+  assert.equal(formatAnswerText({ type: "boolean", config: {} }, false, "en", w), "No"); assert.equal(formatAnswerText(sel, [], "en", w), "—")
+})
+test("since return: an answer dropped by a hiding rule is not shown as changed", () => {
+  const { repo, rec } = returned(["q1"])
+  const out = repo.submit(rec.id, [r("q1", "z"), base[2]], rec.revision, [], undefined, { droppedHidden: [{ questionId: "q2", ruleIds: ["rule_1"], reason: "hide_rule" }] })
+  const s = sinceReturn(out)!
+  assert.deepEqual(s.rows.map((x) => x.questionId), ["q1"]); assert.deepEqual(s.hiddenByRule, ["q2"]); assert.equal(s.unchangedCount, 1)
 })
