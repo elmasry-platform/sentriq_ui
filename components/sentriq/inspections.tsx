@@ -73,7 +73,7 @@ export function Inspections({ route, language = "en", workspaceId = "ws_northsta
   if (failed) return <section className="inspection-page" {...wrapperProps}><ErrorState title={t.unavailable} onRetry={() => { setLoading(true); refresh() }} retryLabel={t.retry} /></section>
 
   if ((isRunner || isDetail) && !record) return <section className="inspection-page" {...wrapperProps}><EmptyState title={t.unavailable} action={<Link className="button-outline" href="/app/inspections">{t.backWork}</Link>} /></section>
-  if (record && (isRunner || isDetail) && !access.siteIds.includes(record.siteId)) return <section className="inspection-page" {...wrapperProps}><PermissionDenied title={t.siteAccess} reason={t.siteAccess} backHref="/app/inspections" backLabel={t.backWork} /></section>
+  if (record && (isRunner || isDetail) && !access.siteIds.includes(record.siteId)) return <section className="inspection-page" {...wrapperProps}><PermissionDenied title={t.siteAccessTitle} reason={t.siteAccess} backHref="/app/inspections" backLabel={t.backWork} /></section>
   const currentTemplate = templates.find((template) => template.id === record?.templateId)
 
   if (isRunner && record) {
@@ -183,6 +183,7 @@ export function InspectionDetail({ record, template, language, role, fromReviews
   const rtl = language === "ar"
   const access = accessFor(role)
   const [tab, setTab] = useState<Tab>("overview")
+  useEffect(() => { document.getElementById(`tab-${tab}`)?.scrollIntoView({ inline: "center", block: "nearest" }) }, [tab])
   useEffect(() => {
     const sync = () => { if (window.location.hash === "#findings") setTab("findings") }
     sync()
@@ -268,16 +269,17 @@ function SinceTab({ since, questions, language }: { since: SinceReturn; question
 
 /* ---------------------------------------------------------------- history */
 
-type HistoryItem = { id: string; at: string; title: string; who: string; lines: string[] }
+const STAGE_ORDER = ["reviewer_1", "reviewer_2", "final_reviewer"]
+type HistoryItem = { rank: number; id: string; at: string; title: string; who: string; lines: string[] }
 function HistoryTab({ record, template, language }: { record: InspectionRecord; template?: Template; language: Language }) {
   const t = words[language]
   const label = (id: string) => { const q = template?.snapshot.questions.find((item) => item.id === id); return q ? questionLabel(q, language) : id }
   const who = (id: string) => (personName(id) !== "—" ? personName(id) : demoActorLabel(id))
   const items: HistoryItem[] = [
-    ...record.reviewHistory.map((entry) => ({ id: entry.id, at: entry.at, who: who(entry.actorId),
+    ...record.reviewHistory.map((entry) => ({ rank: 1 + STAGE_ORDER.indexOf(entry.stage as never), id: entry.id, at: entry.at, who: who(entry.actorId),
       title: `${entry.decision === "approved" ? t.evApproved : entry.decision === "reopened" ? t.evReopened : t.evReturned} · ${stageLabel(language, entry.stage)}`,
       lines: [entry.reason ?? "", entry.flaggedQuestionIds?.length ? `${t.flaggedLabel}: ${entry.flaggedQuestionIds.map(label).join(", ")}` : "", entry.notified?.length ? entry.notified.map(who).join(", ") : ""].filter(Boolean) })),
-    ...(record.submissionHistory ?? []).map((entry) => ({ id: entry.id, at: entry.at, who: who(record.inspectorId),
+    ...(record.submissionHistory ?? []).map((entry) => ({ rank: 0, id: entry.id, at: entry.at, who: who(record.inspectorId),
       title: entry.kind === "submitted" ? t.evSubmitted : entry.kind === "resubmitted_without_change" ? t.evResubmittedSame : t.evResubmitted,
       lines: [
         entry.kind !== "submitted" ? (entry.changedQuestionIds.length ? `${t.changedLabel}: ${entry.changedQuestionIds.map(label).join(", ")}` : t.noneChanged) : "",
@@ -285,7 +287,7 @@ function HistoryTab({ record, template, language }: { record: InspectionRecord; 
         entry.path && entry.stage ? `${entry.path === "resume" ? t.resumedAt : t.restartedAt} ${stageLabel(language, entry.stage)}` : "",
         entry.droppedHidden?.length ? `${t.droppedLabel}: ${entry.droppedHidden.map((d) => `${label(d.questionId)} (${t.ruleLabel} ${d.ruleIds.join(", ")})`).join("; ")}` : "",
       ].filter(Boolean) })),
-  ].sort((a, b) => b.at.localeCompare(a.at))
+  ].sort((a, b) => b.at.localeCompare(a.at) || b.rank - a.rank)
   return <><h2>{t.history}</h2>{items.length ? <ol className="inspection-history">{items.map((item) => <li key={item.id}><strong>{item.title}</strong><span>{item.who}</span>{item.lines.map((line, index) => <span dir="auto" key={index}>{line}</span>)}<time dateTime={item.at}>{formatDateTime(item.at, language)}</time></li>)}</ol> : <p>{t.noHistory}</p>}</>
 }
 

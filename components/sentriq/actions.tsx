@@ -26,7 +26,7 @@ const dict = {
     waitingOwner: "Waiting for the action owner.", waitingVerifier: "Waiting for a verifier to close or return this action.", closedNote: "This action is closed.", ownOnly: "Only the action owner can progress this action.",
     empty: "No corrective actions yet", emptyHint: "Actions appear here when a finding is turned into a corrective action.", noMatch: "No matching actions", clear: "Clear filters",
     noAccess: "You do not have access to corrective actions", noAccessHint: "Platform operators do not see company records. Open a company workspace with a company role.",
-    siteAccess: "You do not have access to this site. Contact your Company Superadmin.", unavailable: "Actions could not be loaded.", retry: "Try again", notFound: "Action not found", reload: "Reload latest",
+    siteAccessTitle: "No access", siteAccess: "You do not have access to this site. Contact your Company Superadmin.", unavailable: "Actions could not be loaded.", retry: "Try again", notFound: "Action not found", reload: "Reload latest",
     demo: "Preview data only — role preview is not authorization.", created: "Action created", changed: "changed the status to", by: "by", due2: "Due", response: "Response due",
   },
   ar: {
@@ -40,7 +40,7 @@ const dict = {
     waitingOwner: "بانتظار مسؤول الإجراء.", waitingVerifier: "بانتظار مراجع مخوّل لإغلاق الإجراء أو إعادته.", closedNote: "هذا الإجراء مغلق.", ownOnly: "مسؤول الإجراء فقط يمكنه تحريك هذا الإجراء.",
     empty: "لا توجد إجراءات تصحيحية بعد", emptyHint: "تظهر الإجراءات هنا عندما تتحول ملاحظة إلى إجراء تصحيحي.", noMatch: "لا توجد إجراءات مطابقة", clear: "مسح التصفية",
     noAccess: "ليس لديك صلاحية الوصول إلى الإجراءات التصحيحية", noAccessHint: "مشغلو المنصة لا يرون سجلات الشركات. افتح مساحة شركة بدور شركة.",
-    siteAccess: "ليس لديك حق الوصول إلى هذا الموقع. تواصل مع مسؤول الشركة.", unavailable: "تعذر تحميل الإجراءات.", retry: "إعادة المحاولة", notFound: "الإجراء غير موجود", reload: "إعادة تحميل الأحدث",
+    siteAccessTitle: "لا يوجد وصول", siteAccess: "ليس لديك حق الوصول إلى هذا الموقع. تواصل مع مسؤول الشركة.", unavailable: "تعذر تحميل الإجراءات.", retry: "إعادة المحاولة", notFound: "الإجراء غير موجود", reload: "إعادة تحميل الأحدث",
     demo: "بيانات معاينة فقط — معاينة الأدوار لا تمثل صلاحيات فعلية.", created: "تم إنشاء الإجراء", changed: "غيّر الحالة إلى", by: "بواسطة", due2: "الاستحقاق", response: "موعد الاستجابة",
   },
 } as const
@@ -69,7 +69,7 @@ export function Actions({ route, language = "en", workspaceId = "ws_northstar", 
   if (actionId) {
     const record = records.find((item) => item.id === actionId)
     if (!record) return <section className="inspection-page" {...wrap}><EmptyState title={t.notFound} action={<Link className="button-outline" href="/app/actions">{t.back}</Link>} /></section>
-    if (!access.siteIds.includes(record.siteId)) return <section className="inspection-page" {...wrap}><PermissionDenied title={t.siteAccess} reason={t.siteAccess} backHref="/app/actions" backLabel={t.back} /></section>
+    if (!access.siteIds.includes(record.siteId)) return <section className="inspection-page" {...wrap}><PermissionDenied title={t.siteAccessTitle} reason={t.siteAccess} backHref="/app/actions" backLabel={t.back} /></section>
     return <ActionDetail record={record} language={language} role={role} onChange={refresh} />
   }
   return <ActionList records={scoped} language={language} role={role} />
