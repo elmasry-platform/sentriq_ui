@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { cancel, createSchedule, dueAtFor, generateMore, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
+import { cancel, checkInput, createSchedule, dueAtFor, generateMore, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
 
 const tpl = { id: "t", version: 1, state: "published" as const }
 const mk = (over: Partial<Parameters<typeof createSchedule>[0]> = {}) => createSchedule({ id: "s1", template: tpl, siteId: "site", siteTimezone: "Africa/Cairo", assigneeId: "u1", frequency: "daily", startDate: "2026-11-28", dueOffsetHours: 18, actor: "admin", ...over })
@@ -66,4 +66,28 @@ test("pinning: Use latest version changes new occurrences only; mandatory upgrad
   assert.deepEqual(upgradeToLatest(s, v2, "admin", { mandatory: true }).occurrences.map((o) => o.templateVersion), [2, 2])
   assert.equal(code(() => upgradeToLatest({ ...s, started: true }, v2, "admin", { mandatory: true })), "schedule_upgrade_not_allowed")
   assert.equal(code(() => upgradeToLatest(s, { ...v2, state: "retired" }, "admin")), "schedule_template_not_published")
+})
+
+test("Cairo spring forward 2026-04-24: a skipped wall time moves forward by the gap", () => {
+  assert.equal(dueAtFor("2026-04-24", 0, "Africa/Cairo"), "2026-04-23T22:00:00.000Z") // 01:00 local, same day
+  assert.equal(dueAtFor("2026-04-24", 0.5, "Africa/Cairo"), "2026-04-23T22:30:00.000Z") // 01:30 local
+  assert.equal(dueAtFor("2026-04-23", 24, "Africa/Cairo"), "2026-04-23T22:00:00.000Z")
+  for (const h of [0, 0.5, 1]) assert.equal(localDateOf(dueAtFor("2026-04-24", h, "Africa/Cairo"), "Africa/Cairo"), "2026-04-24")
+  assert.equal(dueAtFor("2026-04-25", 0, "Africa/Cairo"), "2026-04-24T21:00:00.000Z") // normal day, UTC+3
+})
+test("Cairo fall back (last Thursday of October 2026): a repeated wall time uses the first occurrence", () => {
+  assert.equal(dueAtFor("2026-10-29", 23.5, "Africa/Cairo"), "2026-10-29T20:30:00.000Z") // 23:30 occurs twice on this day: first occurrence is still UTC+3
+  assert.equal(localDateOf(dueAtFor("2026-10-29", 0, "Africa/Cairo"), "Africa/Cairo"), "2026-10-29")
+  assert.equal(dueAtFor("2026-11-02", 9, "Africa/Cairo"), "2026-11-02T07:00:00.000Z")
+})
+test("New York fall back 2026-11-01 01:30 happens twice: first occurrence (EDT)", () => assert.equal(dueAtFor("2026-11-01", 1.5, "America/New_York"), "2026-11-01T05:30:00.000Z"))
+test("cancelled series and retired template do not generate", () => {
+  const s = mk({ count: 2 }); const c = cancel(s, "series", "Site closed", "admin", 0)
+  assert.equal(generateMore(c, 6), c)
+  assert.equal(generateMore(s, 6, s.pinnedVersion, { ...tpl, state: "retired" }), s)
+})
+test("bad numbers and dates give ScheduleError, not RangeError", () => {
+  for (const bad of [{ dueOffsetHours: -1, startDate: "2026-11-28" }, { dueOffsetHours: 49, startDate: "2026-11-28" }, { dueOffsetHours: NaN, startDate: "2026-11-28" }, { dueOffsetHours: 5, startDate: "2026-02-30" }, { dueOffsetHours: 5, startDate: "28/11/2026" }, { dueOffsetHours: 5, startDate: "2026-11-28", count: 0 }, { dueOffsetHours: 5, startDate: "2026-11-28", count: 32 }])
+    assert.equal(code(() => checkInput(bad)), "schedule_invalid_offset")
+  assert.equal(code(() => mk({ dueOffsetHours: 50 })), "schedule_invalid_offset"); assert.equal(code(() => checkInput({ dueOffsetHours: 48, startDate: "2026-11-28", count: 31 })), undefined)
 })
