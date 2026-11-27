@@ -308,7 +308,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "queued" && <button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>}
-    <dl className="ux-success-stats"><div><dt>{t.answered}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
+    <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
     <div className="ux-success-actions">
       <Link className={syncState === "conflict" ? "button-outline" : "button-primary"} href="/app/inspections">{t.backWork}</Link>
       {syncState === "submitted" && <Link className="button-outline" href={inspectionHref(record.id)}>{t.viewInspection}</Link>}

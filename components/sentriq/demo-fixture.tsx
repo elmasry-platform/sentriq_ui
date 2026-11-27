@@ -53,16 +53,16 @@ export function DemoFixture() {
     const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
     const ws = `ws_demo_${scenario}`; const userId = "u_demo"
     let r = inspectionRepository.list(ws)[0]
-    if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: userId })
+    if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: "u_inspector" })
     if (scenario === "returned" && r.status === "draft") {
       let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q4", value: "Fire exit was blocked by boxes." }], r.revision)
-      for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
-      x = inspectionRepository.review(r.id, { decision: "returned", actorId: "rev_demo", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
+      for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: ({ reviewer_1: "u_r1", reviewer_2: "u_r2", final_reviewer: "u_final" } as const)[stage], expectedRevision: x.revision, stage } as never)
+      x = inspectionRepository.review(r.id, { decision: "returned", actorId: "u_r1", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
       r = x
     }
     if (scenario === "approved" && r.status === "draft") {
       let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[0]?.id ?? "" }], r.revision, [], undefined, { deviceAt: new Date(Date.now() - 20 * 60000).toISOString() })
-      for (const stage of ["reviewer_1", "reviewer_2", "final_reviewer"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
+      for (const stage of ["reviewer_1", "reviewer_2", "final_reviewer"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: ({ reviewer_1: "u_r1", reviewer_2: "u_r2", final_reviewer: "u_final" } as const)[stage], expectedRevision: x.revision, stage } as never)
       r = x
     }
     const ob = createOutbox({ userId, workspaceId: ws })
