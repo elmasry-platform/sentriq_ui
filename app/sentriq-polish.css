@@ -197,7 +197,7 @@
 /* ---------- final touches ---------- */
 .ux-overview-stats dt { text-transform: capitalize; }
 .inspection-review-actions .ux-review-heading, .inspection-review-actions .ux-review-heading strong { color: var(--text); }
-.runner-footer { background: var(--page); padding-inline: 16px; margin-inline: -16px; }
+.runner-footer { background: var(--page); padding-inline: 12px; margin-inline: 0; } /* no negative margin: the page padding differs by width, so -16px pushed the footer past the screen edge (QA F13 A) */
 
 /* ---------- phone cards for record tables (overrides the first pass above) ---------- */
 @media (max-width: 720px) {

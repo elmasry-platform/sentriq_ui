@@ -24,7 +24,7 @@ function buildForm(empty: boolean) {
   const mk = (type: Parameters<typeof createQuestion>[0], id: string, en: string, ar: string, required = false) => ({ ...createQuestion(type, sec.id), id, required, title: { en, ar } })
   const qs = [
     mk("single_select", "q1", "Is the area safe?", "هل المنطقة آمنة؟", true),
-    mk("photo", "q2", "Photo of the exit door", "صورة باب الخروج", true),
+    mk("photo", "q2", "Photo of the exit door", "صورة باب الخروج"),
     mk("file", "q3", "Attach the permit (PDF)", "أرفق التصريح (PDF)"),
     mk("long_text", "q4", "Notes", "ملاحظات"),
     mk("signature", "q5", "Inspector signature", "توقيع المفتش"),
@@ -48,7 +48,7 @@ export function DemoFixture() {
     let r = inspectionRepository.list(ws)[0]
     if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: userId })
     if (scenario === "returned" && r.status === "draft") {
-      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: "no" }, { questionId: "q4", value: "dirty" }], r.revision)
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q4", value: "dirty" }], r.revision)
       for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
       x = inspectionRepository.review(r.id, { decision: "returned", actorId: "rev_demo", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
       r = x
@@ -56,7 +56,7 @@ export function DemoFixture() {
     const ob = createOutbox({ userId, workspaceId: ws })
     const queuedLike = scenario === "queued" || scenario === "conflict" || scenario.startsWith("blocked:")
     if (queuedLike && !ob.entry(r.id)) {
-      ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: "yes" }], findings: [] })
+      ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: form.questions[0]?.config.choices?.[0]?.id ?? "" }], findings: [] })
       const code = scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
       if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code }) } } as never, true)
     }
