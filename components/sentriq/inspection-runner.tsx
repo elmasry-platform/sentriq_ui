@@ -1,5 +1,6 @@
 "use client"
 
+import { syncHeadingKey } from "@/lib/inspections/sync-heading"
 import { validationMessage } from "@/lib/forms/validation-messages"
 import { inspectionHref } from "@/lib/sentriq/routes"
 import Link from "next/link"
@@ -28,9 +29,10 @@ import { answersToRows, isAnswered, questionLabel, type Template } from "@/compo
 
 type SaveState = "clean" | "dirty" | "saving" | "saved"
 type SyncState = "draft" | "queued" | "syncing" | "submitted" | "conflict" | "blocked"
-type Props = { userId: string; record: InspectionRecord; template?: Template; language: Language; onChange: (record: InspectionRecord) => void; onExit: () => void }
+type Props = { userId: string; record: InspectionRecord; template?: Template; language: Language; onChange: (record: InspectionRecord) => void; onExit: () => void; /** DEMO fixture only: treat the device as offline so a queued entry stays queued. */ forceOffline?: boolean }
 
-export function InspectionRunner({ userId, record: initial, template, language, onChange, onExit }: Props) {
+export function InspectionRunner({ userId, record: initial, template, language, onChange, onExit, forceOffline = false }: Props) {
+  const isOnline = () => !forceOffline && navigator.onLine
   const rtl = language === "ar"
   const t = words[language]
   const form = template?.snapshot
@@ -68,7 +70,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [message, setMessage] = useState("")
   const [saveState, setSaveState] = useState<SaveState>("clean")
   const [savedTime, setSavedTime] = useState("")
-  const [online, setOnline] = useState(true)
+  const [online, setOnline] = useState(!forceOffline)
   const [signedAt, setSignedAt] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const sending = useRef(false)
@@ -76,7 +78,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
   useEffect(() => { setRecord(initial) }, [initial])
   useEffect(() => {
-    const update = () => setOnline(navigator.onLine)
+    const update = () => setOnline(isOnline())
     update()
     window.addEventListener("online", update); window.addEventListener("offline", update)
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update) }
@@ -140,7 +142,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const runFlush = (current: InspectionRecord) => {
     setSyncState("syncing")
     window.setTimeout(() => {
-      const result = outbox.flush(inspectionRepository, navigator.onLine, current.id)[0]
+      const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
       if (!result || result.outcome === "offline") setSyncState("queued")
       else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
@@ -155,7 +157,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     window.addEventListener("online", onOnline)
     return () => window.removeEventListener("online", onOnline)
   }, [syncState, record])
-  useEffect(() => { if (syncState === "queued" && navigator.onLine) flushRef.current(record) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (syncState === "queued" && isOnline()) flushRef.current(record) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   // A draft must survive leaving the page, a call, or closing the app.
   useEffect(() => {
     const save = () => { if (dirtyRef.current) persistRef.current() }
@@ -299,7 +301,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
-    <h1>{syncState === "submitted" ? t.submitted : syncState === "queued" ? t.queuedTitle : syncState === "syncing" ? t.submitting : syncState === "conflict" ? t.conflict : t.blockedMsg}</h1>
+    <h1>{t[syncHeadingKey(syncState)]}</h1>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
     {syncState === "queued" && <p>{t.syncing}</p>}
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
