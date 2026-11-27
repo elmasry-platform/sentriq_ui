@@ -57,6 +57,7 @@ export const MIN_UNCHANGED_REPLY_LENGTH = 10
 export const HIDDEN_EVAL: "single_pass" | "chained" = "single_pass"
 
 /** Evidence limits, brief EV-2 (relayed by Main): 10 MB per image, 25 MB per file, 100 MB per submission. No video. */
+// Server note: 1 MB = 1,048,576 bytes (1024 * 1024). Exactly at the limit is accepted, one byte over is rejected.
 export const EVIDENCE_IMAGE_MAX_MB = 10
 export const EVIDENCE_FILE_MAX_MB = 25
 export const EVIDENCE_TOTAL_MAX_MB = 100
