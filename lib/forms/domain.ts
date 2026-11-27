@@ -1,4 +1,5 @@
 export const FIELD_TYPES = ["short_text", "long_text", "integer", "decimal", "date", "time", "datetime", "boolean", "single_select", "multi_select", "reference", "user", "site", "location", "photo", "file", "attestation", "signature", "instruction", "gps", "barcode_qr", "calculated", "repeat_group"] as const
+import { localDigits } from "../sentriq/format.ts"
 export type FieldType = typeof FIELD_TYPES[number]
 // Types the inspection runner can answer today. The builder only offers these; the rest are hidden until the runner supports them.
 export const RUNNER_FIELD_TYPES: readonly FieldType[] = ["short_text", "long_text", "integer", "decimal", "date", "time", "datetime", "boolean", "single_select", "multi_select", "photo", "file", "attestation", "signature", "instruction", "gps", "calculated"]
@@ -11,7 +12,7 @@ export type FormSection = { id: string; title: { en: string; ar: string }; descr
 export type FormDefinition = { id: string; draftId: string; title: { en: string; ar: string }; category: string; status: "Draft" | "Published" | "Archived"; sections: FormSection[]; questions: Question[]; revision: number; modifiedAt: string; publishedVersions: PublishedVersion[]; archivedFrom?: "Draft" | "Published" }
 export type PublishedVersion = { id: string; version: number; publishedAt: string; snapshot: Omit<FormDefinition, "publishedVersions"> }
 export const newId = (prefix = "id") => `${prefix}_${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
-export const emptyForm = (): FormDefinition => ({ id: newId("form"), draftId: newId("draft"), title: { en: "Untitled form", ar: "نموذج بدون عنوان" }, category: "Custom", status: "Draft", sections: [{ id: newId("section"), title: { en: "Section 1", ar: "القسم ١" }, description: { en: "", ar: "" }, questionIds: [] }], questions: [], revision: 0, modifiedAt: new Date().toISOString(), publishedVersions: [] })
+export const emptyForm = (): FormDefinition => ({ id: newId("form"), draftId: newId("draft"), title: { en: "Untitled form", ar: "نموذج بدون عنوان" }, category: "Custom", status: "Draft", sections: [{ id: newId("section"), title: { en: "Section 1", ar: localDigits("القسم 1", "ar") }, description: { en: "", ar: "" }, questionIds: [] }], questions: [], revision: 0, modifiedAt: new Date().toISOString(), publishedVersions: [] })
 export const createQuestion = (type: FieldType, sectionId: string): Question => ({ id: newId("question"), sectionId, type, title: { en: `New ${type.replaceAll("_", " ")} question`, ar: "سؤال جديد" }, help: { en: "", ar: "" }, required: false, validation: {}, config: defaultConfig(type), conditions: [], scoring: { weight: 1, included: type !== "instruction", naAllowed: false, unknownAllowed: false, denominator: "answered" } })
 export function defaultConfig(type: FieldType): FieldConfig {
   switch (type) {
@@ -23,7 +24,7 @@ export function defaultConfig(type: FieldType): FieldConfig {
     case "time": return { format: "24h", meaning: "local_time" }
     case "datetime": return { timezone: "UTC", meaning: "absolute_instant" }
     case "boolean": return { yesLabel: { en: "Yes", ar: "نعم" }, noLabel: { en: "No", ar: "لا" }, yesMeaning: "positive", noMeaning: "negative", passValue: true, findingOn: false }
-    case "single_select": case "multi_select": return { choices: [{ id: newId("choice"), label: { en: "Option 1", ar: "الخيار ١" }, score: null, finding: false }, { id: newId("choice"), label: { en: "Option 2", ar: "الخيار ٢" }, score: null, finding: false }], countPolicy: "each_choice" }
+    case "single_select": case "multi_select": return { choices: [{ id: newId("choice"), label: { en: "Option 1", ar: localDigits("الخيار 1", "ar") }, score: null, finding: false }, { id: newId("choice"), label: { en: "Option 2", ar: localDigits("الخيار 2", "ar") }, score: null, finding: false }], countPolicy: "each_choice" }
     case "reference": return { recordTypes: ["Inspection", "Finding"], workspaceScoped: true }
     case "user": return { activeOnly: true, workspaceScoped: true }
     case "site": return { workspaceScoped: true }

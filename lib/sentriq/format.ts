@@ -5,7 +5,11 @@ export type Language = "en" | "ar"
 export const locale = (language: Language) => (language === "ar" ? (AR_DIGITS === "arabic_indic" ? "ar-EG" : "ar") : "en")
 const ARABIC_INDIC = "٠١٢٣٤٥٦٧٨٩"
 /** Turn Latin digits in a text into Arabic-Indic digits for the Arabic UI. Other text is untouched. */
-export const localDigits = (text: string, language: Language) => (language === "ar" && AR_DIGITS === "arabic_indic" ? text.replace(/[0-9]/g, (digit) => ARABIC_INDIC[Number(digit)]) : text)
+export const localDigits = (text: string, language: Language) => {
+  if (language !== "ar") return text
+  const western = text.replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x660)) // hard-coded Arabic-Indic digits are normalized first
+  return AR_DIGITS === "arabic_indic" ? western.replace(/[0-9]/g, (digit) => ARABIC_INDIC[Number(digit)]) : western
+}
 
 export function formatDate(value: string | undefined, language: Language, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) {
   if (!value) return "—"

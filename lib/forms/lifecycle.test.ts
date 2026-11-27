@@ -1,0 +1,75 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { approveAndPublish, availableActions, logPreviewOpened, newLifecycle, recordEdit, retire, returnToDraft, submitForApproval, withdraw, type Actor } from "./lifecycle.ts"
+import { compareVersions } from "./diff.ts"
+import { createQuestion, emptyForm } from "./domain.ts"
+
+const author: Actor = { id: "author", canApprove: false }, approver: Actor = { id: "approver", canApprove: true, canRetire: true, canClone: true }
+const ctx = { activeEligibleApprovers: 3 }
+const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, undefined, 0)
+const code = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { code?: string }).code } }
+
+test("in approval: edit refused for everyone, only Withdraw (author) or Approve/Return (approver)", () => {
+  const rec = inApproval()
+  assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval"); assert.equal(code(() => recordEdit(rec, approver)), "form_locked_in_approval")
+  assert.equal(code(() => submitForApproval(rec, author, "x".repeat(9), 0)), "form_locked_in_approval")
+  const a = availableActions(rec, author, ctx), b = availableActions(rec, approver, ctx)
+  assert.deepEqual([a.edit, a.submit, a.withdraw, a.approve], [false, false, true, false]); assert.deepEqual([b.withdraw, b.approve, b.return], [false, true, true])
+})
+test("withdraw and return both need a 5 character reason (tested at 4 and 5) and are different events", () => {
+  const rec = inApproval()
+  assert.equal(code(() => withdraw(rec, author, "abcd")), "form_return_reason_required"); assert.equal(code(() => returnToDraft(rec, approver, "abcd")), "form_return_reason_required")
+  const w = withdraw(rec, author, "abcde"), r = returnToDraft(rec, approver, "abcde")
+  assert.equal(w.state, "draft"); assert.equal(r.state, "draft"); assert.equal(w.history.at(-1)!.type, "withdrawn"); assert.equal(r.history.at(-1)!.type, "returned")
+  assert.equal(rec.history.length, 2) // history is append-only: the original is untouched
+})
+test("author rule: creator, last editor and submitter cannot approve; another approver can", () => {
+  const rec = inApproval(); const self: Actor = { id: "author", canApprove: true }
+  assert.equal(code(() => approveAndPublish(rec, self, ctx)), "form_approver_must_differ_from_author")
+  const edited = submitForApproval(recordEdit(newLifecycle("f", "creator"), { id: "editor" }), { id: "submitter" }, undefined, 0)
+  for (const id of ["creator", "editor", "submitter"]) assert.equal(code(() => approveAndPublish(edited, { id, canApprove: true }, ctx)), "form_approver_must_differ_from_author")
+  assert.equal(approveAndPublish(edited, approver, ctx).state, "published")
+  assert.equal(availableActions(rec, self, ctx).approveBlockedBecauseAuthor, true)
+})
+test("approve needs the approve permission; a draft cannot be published directly", () => {
+  assert.equal(code(() => approveAndPublish(inApproval(), { id: "someone", canApprove: false }, ctx)), "no_permission")
+  assert.equal(code(() => approveAndPublish(newLifecycle("f", "a"), approver, ctx)), "form_publish_requires_approval")
+})
+test("single approver mode: only when enabled AND fewer than 2 eligible approvers; self-approval is stamped", () => {
+  const rec = inApproval(), self: Actor = { id: "author", canApprove: true }
+  assert.equal(code(() => approveAndPublish(rec, self, { activeEligibleApprovers: 1 })), "form_approver_must_differ_from_author") // not enabled by the operator
+  assert.equal(code(() => approveAndPublish(rec, self, { singleApproverModeEnabled: true, activeEligibleApprovers: 2 })), "form_approver_must_differ_from_author") // a second approver exists
+  const done = approveAndPublish(rec, self, { singleApproverModeEnabled: true, activeEligibleApprovers: 1 })
+  assert.equal(done.history.find((e) => e.type === "approved")!.selfApproved, true)
+  assert.equal(approveAndPublish(rec, approver, ctx).history.find((e) => e.type === "approved")!.selfApproved, false)
+})
+test("published is a fixed snapshot: edit opens a new draft at the next version; a change note is then required", () => {
+  const pub = approveAndPublish(inApproval(), approver, ctx)
+  const next = recordEdit(pub, { id: "author2" })
+  assert.deepEqual([next.state, next.version, next.hasPublished], ["draft", 2, true])
+  assert.equal(code(() => submitForApproval(next, author, "", 0)), "form_change_note_required")
+  assert.equal(code(() => submitForApproval(next, author, "abcd", 0)), "form_change_note_required")
+  assert.equal(submitForApproval(next, author, "Fixed the wording", 0).changeNote, "Fixed the wording")
+  assert.equal(code(() => submitForApproval(next, author, "Fixed the wording", 2)), "form_validation_failed")
+})
+test("preview is logged as evidence and never blocks approval", () => {
+  const rec = logPreviewOpened(inApproval(), approver)
+  assert.equal(rec.history.at(-1)!.type, "preview_opened"); assert.equal(approveAndPublish(inApproval(), approver, ctx).state, "published")
+  assert.equal(approveAndPublish(rec, approver, ctx).state, "published")
+})
+test("retire: published only, own permission; retired cannot be edited", () => {
+  const pub = approveAndPublish(inApproval(), approver, ctx)
+  assert.equal(code(() => retire(pub, { id: "x", canRetire: false })), "no_permission"); assert.equal(code(() => retire(inApproval(), approver)), "form_status_transition_not_allowed")
+  const old = retire(pub, approver); assert.equal(old.state, "retired"); assert.equal(code(() => recordEdit(old, author)), "form_retired")
+})
+test("compare versions: added, removed, changed questions by key, with the changed fields named", () => {
+  const f = emptyForm(); const s = f.sections[0]
+  const a = createQuestion("short_text", s.id), b = createQuestion("integer", s.id)
+  const v1 = { questions: [a, b] }
+  const a2 = { ...a, title: { ...a.title, en: "New label" }, required: !a.required }, c = createQuestion("boolean", s.id)
+  const v2 = { questions: [a2, c] }
+  const d = compareVersions(v1, v2)
+  assert.deepEqual(d.added, [c.id]); assert.deepEqual(d.removed, [b.id]); assert.deepEqual(d.changed, [{ id: a.id, fields: ["label", "required"] }])
+  assert.equal(compareVersions(v1, { questions: [b, a] }).same, true) // order is not a change
+  assert.equal(compareVersions(undefined, v1).added.length, 2) // first version: everything is new
+})
