@@ -12,7 +12,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
   const [list, setList] = useState<Schedule[]>(initial)
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
-  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), due: 17, timezone: "" })
+  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: localDateOf(new Date(Date.now() + 86_400_000).toISOString(), sites[0]?.timezone ?? "UTC"), due: 17, timezone: "" })
   const [reason, setReason] = useState("")
   const [confirmSeries, setConfirmSeries] = useState(false)
   const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone") } catch { return ["Africa/Cairo", "UTC"] } }, [])
@@ -30,7 +30,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label>{t(S.assignee, lang)}<select value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>{people.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
       <label>{t(S.frequency, lang)}<select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>{FREQUENCIES.map((f) => <option key={f} value={f}>{t(S[f], lang)}</option>)}</select></label>
       <label>{t(S.start, lang)}<input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></label>
-      {form.startDate && form.startDate < new Date().toISOString().slice(0, 10) && <p className="lc-banner lc-warn" role="status">{t(S.pastStart, lang)}</p>}
+      {form.startDate && form.startDate < localDateOf(new Date().toISOString(), sites.find((x) => x.id === form.siteId)?.timezone ?? "UTC") && <p className="lc-banner lc-warn" role="status">{t(S.pastStart, lang)}</p>}
       <label>{t(S.due, lang)}<input type="number" min={0} max={48} step="0.5" value={form.due} onChange={(e) => setForm({ ...form, due: Number(e.target.value) })} /></label>
       <label>{t(S.timezone, lang)}<input dir="ltr" list="sch-zones" aria-describedby="sch-tz-hint" value={form.timezone} placeholder={sites.find((x) => x.id === form.siteId)?.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></label>
       <datalist id="sch-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist><small id="sch-tz-hint" className="ux-muted">{t(S.tzHint, lang)}</small>
@@ -43,16 +43,16 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <strong>{templates.find((x) => x.id === s.templateId)?.title}</strong><span>{name(sites, s.siteId)} · {t(S[s.frequency], lang)} · {name(people, s.assigneeId)}</span>
       <span>{t(S.pinned, lang)} {localDigits(`v${s.pinnedVersion}`, lang)}</span><span className={od ? "sch-od" : "ux-muted"}>{od ? `${localDigits(String(od), lang)} ${t(S.overdue, lang)}` : t(S.none, lang)}</span></button></li> })}</ul>}
     {open && <div className="sch-detail">
-      {(latest(open)?.version ?? 0) > open.pinnedVersion && <div className="sch-upgrade"><button type="button" className="ib-secondary" onClick={() => run(() => update(upgradeToLatest(open, latest(open)!, actor)))}>{t(S.useLatest, lang)}</button>
+      {(latest(open)?.version ?? 0) > open.pinnedVersion && <div className="sch-upgrade"><button type="button" className="ib-secondary" onClick={() => { setConfirmSeries(false); run(() => update(upgradeToLatest(open, latest(open)!, actor))) }}>{t(S.useLatest, lang)}</button>
         {!open.started && <><button type="button" className="ib-secondary" onClick={() => run(() => update(upgradeToLatest(open, latest(open)!, actor, { mandatory: true })))}>{t(S.mandatory, lang)}</button><small>{t(S.mandatoryNote, lang)}</small></>}</div>}
-      <label className="lc-field">{t(S.reason, lang)}<textarea dir="auto" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-      <button type="button" className="ib-secondary" onClick={() => { if (!confirmSeries) { setConfirmSeries(true); return } setConfirmSeries(false); run(() => { update(cancel(open, "series", reason, actor)); setReason("") }) }}>{confirmSeries ? t(S.confirmSeries, lang) : t(S.cancelSeries, lang)}</button>
+      <label className="lc-field">{t(S.reason, lang)}<textarea dir="auto" rows={2} value={reason} onChange={(e) => { setReason(e.target.value); setConfirmSeries(false) }} /></label>
+      <button type="button" className="ib-secondary" onClick={() => { if (!confirmSeries) { setConfirmSeries(true); window.setTimeout(() => setConfirmSeries(false), 5000); return } setConfirmSeries(false); run(() => { update(cancel(open, "series", reason, actor)); setReason("") }) }}>{confirmSeries ? t(S.confirmSeries, lang) : t(S.cancelSeries, lang)}</button>
       <h3>{t(S.occurrences, lang)}</h3>
       <ol className="sch-occ">{open.occurrences.map((o) => <li key={o.id} className={isOverdueOccurrence(o) ? "is-overdue" : ""}>
         <strong>{when(o.dueAt, open.timezone)}</strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>
         <span>{t(S.history, lang)}: {o.assignmentHistory.map((h) => name(people, h.assigneeId)).join(" → ")}</span>
         {o.status === "open" && <div className="sch-actions"><select aria-label={t(S.reassign, lang)} value={o.assigneeId} onChange={(e) => run(() => update(reassign(open, o.id, e.target.value, actor)))}>{people.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-          <button type="button" className="ib-secondary" onClick={() => run(() => { update(cancel(open, { occurrenceId: o.id }, reason, actor)); setReason("") })}>{t(S.cancelOne, lang)}</button></div>}</li>)}</ol>
+          <button type="button" className="ib-secondary" onClick={() => { setConfirmSeries(false); run(() => { update(cancel(open, { occurrenceId: o.id }, reason, actor)); setReason("") }) }}>{t(S.cancelOne, lang)}</button></div>}</li>)}</ol>
     </div>}
     <p className="ux-muted">{t(S.note, lang)}</p>
   </section>
