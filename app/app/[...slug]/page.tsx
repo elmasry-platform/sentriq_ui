@@ -41,5 +41,5 @@ export function generateStaticParams() {
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params
   const route = `/app/${slug.join("/")}`
-  return <Suspense fallback={null}><AppShell route={route} /></Suspense> // useSearchParams needs a Suspense boundary on a static export
+  return <Suspense fallback={<p role="status" className="inspection-empty">Loading… / جارٍ التحميل</p>}><AppShell route={route} /></Suspense> // useSearchParams needs a Suspense boundary on a static export
 }

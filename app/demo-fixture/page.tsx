@@ -1,0 +1,78 @@
+"use client"
+// DEMO ONLY. Mock data in this browser (localStorage). Not a product page. Lets QA reach states that are hard to reach by hand:
+// every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
+// Open /demo-fixture?s=types|returned|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
+import { useEffect, useState } from "react"
+import { InspectionRunner } from "@/components/sentriq/inspection-runner"
+import { emptyForm, createQuestion } from "@/lib/forms/domain"
+import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
+import { createOutbox, BLOCKING_CODES } from "@/lib/inspections/outbox"
+
+const SCENARIOS: { id: string; label: string }[] = [
+  { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
+  { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
+  { id: "queued", label: "Queued (offline entry)" },
+  { id: "conflict", label: "Conflict (STALE_REVISION)" },
+  { id: "empty", label: "Form with no questions" },
+  ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
+]
+
+function buildForm(empty: boolean) {
+  const form = emptyForm(); const sec = form.sections[0]
+  if (empty) { form.questions = []; sec.questionIds = []; return form }
+  const mk = (type: Parameters<typeof createQuestion>[0], id: string, en: string, ar: string, required = false) => ({ ...createQuestion(type, sec.id), id, required, title: { en, ar } })
+  const qs = [
+    mk("single_select", "q1", "Is the area safe?", "هل المنطقة آمنة؟", true),
+    mk("photo", "q2", "Photo of the exit door", "صورة باب الخروج", true),
+    mk("file", "q3", "Attach the permit (PDF)", "أرفق التصريح (PDF)"),
+    mk("long_text", "q4", "Notes", "ملاحظات"),
+    mk("signature", "q5", "Inspector signature", "توقيع المفتش"),
+    mk("gps", "q6", "Location", "الموقع"),
+    mk("attestation", "q7", "I confirm the checks were done", "أؤكد إجراء الفحوصات"),
+  ]
+  form.questions = qs; sec.questionIds = qs.map((q) => q.id)
+  return form
+}
+
+export default function DemoFixture() {
+  const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
+  useEffect(() => {
+    const p = new URLSearchParams(location.search)
+    const scenario = p.get("s") === "blocked" ? `blocked:${p.get("code") ?? "NOT_FOUND"}` : (p.get("s") ?? "types")
+    const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
+    document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
+    const form = buildForm(scenario === "empty")
+    const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
+    const ws = `ws_demo_${scenario}`; const userId = "u_demo"
+    let r = inspectionRepository.list(ws)[0]
+    if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: userId })
+    if (scenario === "returned" && r.status === "draft") {
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: "no" }, { questionId: "q4", value: "dirty" }], r.revision)
+      for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
+      x = inspectionRepository.review(r.id, { decision: "returned", actorId: "rev_demo", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
+      r = x
+    }
+    const ob = createOutbox({ userId, workspaceId: ws })
+    const queuedLike = scenario === "queued" || scenario === "conflict" || scenario.startsWith("blocked:")
+    if (queuedLike && !ob.entry(r.id)) {
+      ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: "yes" }], findings: [] })
+      const code = scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
+      if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code }) } } as never, true)
+    }
+    setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
+  }, [])
+  if (!state) return null
+  const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
+  const reset = () => { Object.keys(localStorage).filter((k) => k.includes("inspection") || k.includes("outbox")).forEach((k) => localStorage.removeItem(k)); location.reload() }
+  return <main className="main-content">
+    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13, boxSizing: "border-box", maxWidth: "100%", overflowWrap: "anywhere" }}>
+      <strong>DEMO ONLY</strong> · mock data in this browser · not a product page
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+        {SCENARIOS.map((s) => <a key={s.id} href={`/demo-fixture?s=${s.id.replace(":", "&code=")}`} style={{ textDecoration: s.id === state.scenario ? "underline" : "none" }}>{s.label}</a>)}
+      </div>
+      <div style={{ marginTop: 6, display: "flex", gap: 8 }}><button type="button" onClick={() => setLang("en")}>EN</button><button type="button" onClick={() => setLang("ar")}>AR</button><button type="button" onClick={reset}>Reset demo data</button></div>
+      {state.scenario === "returned" && <p style={{ margin: "6px 0 0" }}>No-change resubmit box: leave the answers as they are and press Submit.</p>}
+    </div>
+    <InspectionRunner userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />
+  </main>
+}

@@ -10,6 +10,7 @@ test("shell route plus query gives the internal route; no id or a path trick goe
   assert.equal(normalizeDetailRoute("/app/inspections/view", "?id=INS-1"), "/app/inspections/INS-1"); assert.equal(normalizeDetailRoute("/app/inspections/run", "?id=INS-1"), "/app/inspections/INS-1/run")
   assert.equal(normalizeDetailRoute("/app/reviews/view", "?id=INS-1"), "/app/reviews/INS-1"); assert.equal(normalizeDetailRoute("/app/actions/view", "?id=ACT-9"), "/app/actions/ACT-9")
   assert.equal(normalizeDetailRoute("/app/inspections/view", ""), "/app/inspections"); assert.equal(normalizeDetailRoute("/app/inspections/view", "?id=../x"), "/app/inspections")
+  for (const bad of [".", "..", "a\\b", "%2e%2e"]) assert.equal(normalizeDetailRoute("/app/inspections/view", `?id=${bad}`), "/app/inspections")
   assert.equal(normalizeDetailRoute("/app/inspections", "?id=INS-1"), "/app/inspections"); assert.equal(normalizeDetailRoute("/app/forms", ""), "/app/forms"); assert.ok(!isDetailShell("/app/inspections")); assert.ok(isDetailShell("/app/inspections/run"))
   assert.equal(DETAIL_SHELLS.length, 4)
 })

@@ -14,7 +14,7 @@ export const isDetailShell = (route: string) => SHELL.test(route)
 export function normalizeDetailRoute(route: string, search: string): string {
   const m = SHELL.exec(route); if (!m) return route
   const id = new URLSearchParams(search).get("id")
-  if (!id || id.includes("/")) return `/app/${m[1]}` // no id (or a path trick): back to the list
+  if (!id || id === "." || id === ".." || id.includes("/") || id.includes("\\")) return `/app/${m[1]}` // no id (or a path trick): back to the list
   const kind = m[1], mode = m[2]
   if (kind === "inspections") return mode === "run" ? `/app/inspections/${id}/run` : `/app/inspections/${id}`
   return mode === "view" ? `/app/${kind}/${id}` : `/app/${kind}`
