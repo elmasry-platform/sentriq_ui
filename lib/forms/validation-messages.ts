@@ -1,5 +1,8 @@
 /** Arabic for the answer-check messages that validateAnswer returns in English. Drafts for native review. An unknown message stays as it is (never hidden). */
-const AR: Record<string, string> = {
+export const AR: Record<string, string> = {
+  "Acknowledgment is required.": "الإقرار مطلوب.",
+  "Choose yes or no.": "اختر نعم أو لا.",
+  "Configured pattern is invalid.": "النمط المحدد غير صالح.",
   "This field is required.": "هذا الحقل مطلوب.",
   "Choose a valid option.": "اختر خياراً صحيحاً.",
   "Choose one or more valid options.": "اختر خياراً واحداً أو أكثر.",
