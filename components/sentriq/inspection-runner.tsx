@@ -205,7 +205,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const submitNow = () => {
     if (sending.current) return
     if (errors.length) { jumpTo(errors[0].question); return }
-    if (replyMissing) { setReplyAsked(true); setMessage(t.unchangedNeeded); return }
+    if (replyMissing) { setReplyAsked(true); setMessage(""); return }
     sending.current = true; setSubmitting(true)
     const saved = persist()
     if (!saved) { sending.current = false; setSubmitting(false); return }
@@ -320,7 +320,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     {!online && <p className="inspection-offline" role="status"><WifiOff size={15} aria-hidden="true" />{t.offline}</p>}
     {openReturn && <div className="runner-returned" role="note"><strong>{t.returnedTitle}</strong><p dir="auto">{openReturn.reason}</p><small>{flaggedIds.size ? t.returnedFlagged : t.returnedAny}</small>
-      {unchanged && replyAsked && <label>{t.unchangedLabel}<textarea value={reply} onChange={(event) => setReply(event.target.value)} aria-describedby="reply-hint" /><small id="reply-hint">{t.unchangedHint}</small></label>}</div>}
+      {unchanged && replyAsked && <label>{t.unchangedLabel}<textarea value={reply} onChange={(event) => setReply(event.target.value)} aria-describedby="reply-hint" /><small id="reply-hint" role={replyMissing ? "alert" : undefined} className={replyMissing ? "inspection-alert" : undefined}>{t.unchangedHint}</small></label>}</div>}
     {message && <p className="inspection-alert" role="alert">{message}</p>}
     {conflict && <div className="inspection-conflict" role="alert"><strong>{t.conflict}</strong>
       <button type="button" onClick={startResolve}>{t.reload}</button>
