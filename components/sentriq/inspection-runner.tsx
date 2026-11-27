@@ -8,7 +8,7 @@ import { inspectionRepository, type InspectionAnswer, type InspectionFinding, ty
 import { purgedNotice } from "@/lib/inspections/messages"
 import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
-import { droppedAnswers, effectiveAnswers, hiddenWithFindings } from "@/lib/inspections/hidden"
+import { droppedAnswers, effectiveAnswers, hiddenWithFindings, visibilityAnswers } from "@/lib/inspections/hidden"
 import { changedAnswers, charCount, MIN_UNCHANGED_REPLY_LENGTH } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
@@ -79,7 +79,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     }
     return next
   }, [form, answers])
-  const runtime = useMemo(() => (form ? getQuestionRuntimeStates(form, effectiveAnswers(form, values)) : {}), [form, values])
+  const runtime = useMemo(() => (form ? getQuestionRuntimeStates(form, visibilityAnswers(form, values)) : {}), [form, values])
   const shown = (question: Question) => Boolean(runtime[question.id]?.visible)
   const answerable = (question: Question) => question.type !== "instruction" && shown(question)
   const questionsOf = (sectionId: string) => (sections.find((section) => section.id === sectionId)?.questionIds ?? []).map((id) => form?.questions.find((item) => item.id === id)).filter((question): question is Question => Boolean(question && answerable(question)))
