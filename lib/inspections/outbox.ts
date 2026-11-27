@@ -7,8 +7,24 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
 //
 // Real build: this must move to IndexedDB (with a persistent-storage request) and carry photo blobs with their own
 // upload status. Server contract: the payload fingerprint must be SHA-256 of the canonical answers, not this 32-bit hash.
-/** Server names for "someone else wrote first": local STALE_REVISION, DB revision_conflict (first op) and previous_op_rejected (later ops of the same batch). All mean "needs refresh": keep the answers, re-base, never drop. */
-export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "previous_op_rejected"]
+/** Only revision_conflict (and the local STALE_REVISION) means "someone else wrote first" = needs refresh.
+ *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
+export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict"]
+/** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
+export const BLOCKING_CODES = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
+/** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
+ *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
+ *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
+export type BatchOp = { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
+export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId">): BatchOp[] => [
+  { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: e.clientId },
+  { kind: "submit", expectedRevision: e.expectedRevision + 1, meta: e.meta, clientId: e.clientId },
+]
+export type OpResult = { ok: true; record?: InspectionRecord } | { ok: false; code: string }
+/** A server that takes the whole batch. Returns one result per op, in order. */
+export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): OpResult[] }
+/** The reason to show: the code of the FIRST rejected op. previous_op_rejected only if nothing earlier explains it. */
+export const firstRejection = (results: OpResult[]): string | undefined => { const bad = results.filter((r): r is { ok: false; code: string } => !r.ok); return (bad.find((r) => r.code !== "previous_op_rejected") ?? bad[0])?.code }
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
 export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline"; record?: InspectionRecord; code?: string }
@@ -85,13 +101,19 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
       if (!online) { results.push({ inspectionId: item.inspectionId, outcome: "offline" }); continue }
       write(read().map((row) => row.clientId === item.clientId ? { ...row, state: "syncing" as const, attempts: row.attempts + 1 } : row))
       try {
-        const record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, item.meta)
+        let record: InspectionRecord | undefined
+        if ("applyOps" in repository) {
+          const results = (repository as unknown as BatchRepository).applyOps(item.inspectionId, planOps(item))
+          const code = firstRejection(results)
+          if (code) throw Object.assign(new Error(code), { code })
+          record = results.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
+        } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, item.meta)
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
         const code = (error as { code?: string }).code ?? "UNKNOWN"
         const conflict = CONFLICT_CODES.includes(code)
-        const blocked = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED"].includes(code)
+        const blocked = BLOCKING_CODES.includes(code)
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : "offline", code })
       }

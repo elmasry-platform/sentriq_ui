@@ -195,7 +195,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
   const addFinding = () => {
     if (!flagging || !draftFinding.title.trim()) return
-    setFindings((current) => [...current, { id: `FND-${Date.now()}`, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map((p) => ({ ...p, status: "waiting" as const })) }])
+    setFindings((current) => [...current, { id: `FND-${Date.now()}`, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const })) }])
     setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number }[] })
   }
 
@@ -348,7 +348,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{language === "ar" ? "منخفضة" : "Low"}</option><option value="medium">{language === "ar" ? "متوسطة" : "Medium"}</option><option value="high">{language === "ar" ? "عالية" : "High"}</option></select></label>
       <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size }))] }); event.target.value = "" }} /></label>
       {flagPhotoError && <p className="lc-error" role="alert">{flagPhotoError}</p>}
-      <FlagPhotoList language={language} photos={draftFinding.photos.map((p) => ({ ...p, status: "waiting" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
+      <FlagPhotoList language={language} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
       <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setFlagging(null)}>{t.cancel}</button><button type="button" className="button-primary" disabled={!draftFinding.title.trim()} onClick={addFinding}>{t.saveFinding}</button></div>
     </Dialog>}
   </section>

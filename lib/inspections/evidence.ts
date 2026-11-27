@@ -30,7 +30,7 @@ export const evidenceMessage = (code: EvidenceCode, lang: "en" | "ar") => ({
   evidence_too_large: { en: `This file is too large. Images up to ${EVIDENCE_IMAGE_MAX_MB} MB, other files up to ${EVIDENCE_FILE_MAX_MB} MB (1 MB = 1,048,576 bytes). Use a smaller photo.`, ar: `الملف كبير جدًا. الصور حتى ${EVIDENCE_IMAGE_MAX_MB} ميجابايت، والملفات الأخرى حتى ${EVIDENCE_FILE_MAX_MB} ميجابايت (1 ميجابايت = 1,048,576 بايت). استخدم صورة أصغر.` },
   evidence_total_too_large: { en: `The total for this inspection is limited to ${EVIDENCE_TOTAL_MAX_MB} MB. Remove a file first.`, ar: `إجمالي هذا التفتيش محدود بـ ${EVIDENCE_TOTAL_MAX_MB} ميجابايت. احذف ملفًا أولًا.` },
   evidence_video_not_allowed: { en: "Video is not allowed. Take a photo instead.", ar: "الفيديو غير مسموح. التقط صورة بدلًا منه." },
-  evidence_type_not_allowed: { en: "This file type is not allowed. Photos: JPG, PNG, WebP, HEIC. Files: PDF, TXT, CSV, DOCX, XLSX, PPTX.", ar: "نوع الملف غير مسموح. الصور: JPG وPNG وWebP وHEIC. الملفات: PDF وTXT وCSV وDOCX وXLSX وPPTX." },
+  evidence_type_not_allowed: { en: "This file type isn't supported. Use a photo (JPG, PNG, HEIC) or PDF.", ar: "نوع الملف غير مدعوم. استخدم صورة (JPG أو PNG أو HEIC) أو PDF." },
   evidence_executable_blocked: { en: "This file type is blocked.", ar: "نوع هذا الملف محظور." },
 }[code][lang])
 
