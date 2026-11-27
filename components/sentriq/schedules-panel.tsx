@@ -49,7 +49,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <button type="button" className="ib-secondary" onClick={() => { if (!confirmSeries) { setConfirmSeries(true); window.setTimeout(() => setConfirmSeries(false), 5000); return } setConfirmSeries(false); run(() => { update(cancel(open, "series", reason, actor)); setReason("") }) }}>{confirmSeries ? t(S.confirmSeries, lang) : t(S.cancelSeries, lang)}</button>
       <h3>{t(S.occurrences, lang)}</h3>
       <ol className="sch-occ">{open.occurrences.map((o) => <li key={o.id} className={isOverdueOccurrence(o) ? "is-overdue" : ""}>
-        <strong>{when(o.dueAt, open.timezone)}</strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>
+        <strong>{localDigits(o.dueDate, lang)}</strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>
         <span>{t(S.history, lang)}: {o.assignmentHistory.map((h) => name(people, h.assigneeId)).join(" → ")}</span>
         {o.status === "open" && <div className="sch-actions"><select aria-label={t(S.reassign, lang)} value={o.assigneeId} onChange={(e) => run(() => update(reassign(open, o.id, e.target.value, actor)))}>{people.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
           <button type="button" className="ib-secondary" onClick={() => { setConfirmSeries(false); run(() => { update(cancel(open, { occurrenceId: o.id }, reason, actor)); setReason("") }) }}>{t(S.cancelOne, lang)}</button></div>}</li>)}</ol>

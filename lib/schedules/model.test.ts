@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { cancel, checkInput, createSchedule, dueAtFor, generateMore, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
+import { SCHEDULE_ERROR_CODES, cancel, checkInput, createSchedule, dueAtFor, generateMore, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
 
 const NOW = Date.parse("2026-11-20T10:00:00Z")
 const tpl = { id: "t", version: 1, state: "published" as const }
@@ -94,4 +94,18 @@ test("own error codes for bad due days, start date, count and interval (not Rang
     [{ dueAfterDays: 1, startDate: "2026-11-28", interval: 0 }, "schedule_invalid_interval"], [{ dueAfterDays: 1, startDate: "2026-11-28", interval: 53 }, "schedule_invalid_interval"]] as const)
     assert.equal(code(() => checkInput(bad)), expected)
   assert.equal(code(() => checkInput({ dueAfterDays: 365, startDate: "2026-11-28", count: 31, interval: 52 })), undefined)
+})
+
+test("occurrence label is the due DATE (occurrence date + days), not the date of the due instant; overdue uses the same instant", () => {
+  for (const days of [0, 2]) {
+    const s = mk({ timezone: "Africa/Cairo", startDate: "2026-04-22", frequency: "daily", count: 4, dueAfterDays: days, now: Date.parse("2026-04-01T00:00:00Z") })
+    assert.deepEqual(s.occurrences.map((o) => o.dueDate), occurrenceDates("2026-04-22", "daily", 4).map((d) => { const x = new Date(Date.parse(d + "T00:00:00Z") + days * 86_400_000); return x.toISOString().slice(0, 10) }))
+  }
+  const gap = mk({ timezone: "Africa/Cairo", startDate: "2026-04-23", count: 1, dueAfterDays: 0, now: Date.parse("2026-04-01T00:00:00Z") }).occurrences[0]
+  assert.equal(gap.dueDate, "2026-04-23"); assert.equal(gap.dueAt, "2026-04-23T22:00:00.000Z") // the instant is 01:00 on Apr 24 local
+  assert.equal(isOverdueOccurrence(gap, Date.parse("2026-04-23T21:59:59Z")), false); assert.equal(isOverdueOccurrence(gap, Date.parse("2026-04-23T22:00:01Z")), true)
+})
+test("every error code has EN and AR text (names tied to the DB list)", async () => {
+  const { scheduleError } = await import("./messages.ts")
+  for (const c of SCHEDULE_ERROR_CODES) for (const l of ["en", "ar"] as const) assert.ok(scheduleError(c, l).length > 3, `${c} ${l}`)
 })
