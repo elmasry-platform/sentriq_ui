@@ -61,6 +61,8 @@ export const HIDDEN_EVAL: "single_pass" | "chained" = "single_pass"
 export const EVIDENCE_IMAGE_MAX_MB = 10
 export const EVIDENCE_FILE_MAX_MB = 25
 export const EVIDENCE_TOTAL_MAX_MB = 100
+/** Signed evidence links live 10 minutes (brief EV-5). The server issues and enforces it; this is the number the client message uses. */
+export const EVIDENCE_LINK_MINUTES = 10
 
 /** Allowlist (brief EV-1: JPEG, PNG, HEIC, PDF only; default pending Mohamed (D11). WEBP only if D11 says so: add "webp" to EVIDENCE_PHOTO_EXT, one place). The extension of the cleaned name decides. Server side (M05) checks the real file signature. */
 export const EVIDENCE_PHOTO_EXT = ["jpg", "jpeg", "png", "heic"] as const
