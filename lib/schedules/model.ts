@@ -8,11 +8,12 @@ export type Frequency = typeof FREQUENCIES[number]
 export const DEFAULT_HORIZON_DAYS = 31   // how far ahead the preview lists occurrences
 export const MIN_SCHEDULE_REASON = 5
 
-export type ScheduleErrorCode = "template_not_published" | "template_retired" | "schedule_timezone_invalid" | "reason_too_short" | "schedule_not_found" | "schedule_already_cancelled" | "schedule_start_in_past" | "schedule_invalid_start" | "schedule_invalid_count" | "schedule_invalid_due" | "schedule_invalid_interval" | "schedule_upgrade_not_allowed" | "schedule_already_latest" | "occurrence_not_open"
+export const SCHEDULE_ERROR_CODES = ["template_not_published", "template_retired", "schedule_timezone_invalid", "reason_too_short", "schedule_not_found", "schedule_already_cancelled", "schedule_start_in_past", "schedule_invalid_start", "schedule_invalid_count", "schedule_invalid_due", "schedule_invalid_interval", "schedule_upgrade_not_allowed", "schedule_already_latest", "occurrence_not_open"] as const
+export type ScheduleErrorCode = typeof SCHEDULE_ERROR_CODES[number]
 export class ScheduleError extends Error { readonly code: ScheduleErrorCode; constructor(code: ScheduleErrorCode) { super(code); this.code = code } }
 
 export type TemplateRef = { id: string; version: number; state: "draft" | "in_approval" | "published" | "retired" }
-export type Occurrence = { id: string; scheduleId: string; dueAt: string; assigneeId: string; templateVersion: number; status: "open" | "done" | "cancelled"; assignmentHistory: { assigneeId: string; at: string; by: string }[]; cancelReason?: string }
+export type Occurrence = { id: string; scheduleId: string; dueAt: string; dueDate: string /* local date shown as "due on" = occurrence date + due days. dueAt is the START of the next day, so never derive the label from it */; assigneeId: string; templateVersion: number; status: "open" | "done" | "cancelled"; assignmentHistory: { assigneeId: string; at: string; by: string }[]; cancelReason?: string }
 export type Schedule = {
   id: string; templateId: string; pinnedVersion: number; siteId: string; assigneeId: string; frequency: Frequency
   startDate: string        // YYYY-MM-DD in the schedule timezone
@@ -60,6 +61,7 @@ export function occurrenceDates(startDate: string, frequency: Frequency, count: 
 }
 /** DE rule: due = END of (date + dueAfterDays) in the timezone, that is local midnight at the start of the next day.
  *  A local midnight that does not exist moves forward by the gap (zonedToUtc). */
+export function dueDateFor(date: string, dueAfterDays: number): string { const [y, m, d] = date.split("-").map(Number); const t = ymd(Date.UTC(y, m - 1, d + dueAfterDays)); return `${t.y}-${pad(t.m)}-${pad(t.d)}` }
 export function dueAtFor(date: string, dueAfterDays: number, tz: string): string {
   const [y, m, d] = date.split("-").map(Number)
   const t = ymd(Date.UTC(y, m - 1, d + dueAfterDays + 1))
@@ -92,7 +94,7 @@ export function createSchedule(input: { id: string; template: TemplateRef; siteI
   const now = new Date().toISOString()
   const occurrences = occurrenceDates(input.startDate, input.frequency, input.count ?? 4, input.interval ?? 1).map((date): Occurrence => {
     const dueAt = dueAtFor(date, input.dueAfterDays, timezone)
-    return { id: `${input.id}:${dueAt}`, scheduleId: input.id, dueAt, assigneeId: input.assigneeId, templateVersion: input.template.version, status: "open", assignmentHistory: [{ assigneeId: input.assigneeId, at: now, by: input.actor }] }
+    return { id: `${input.id}:${dueAt}`, scheduleId: input.id, dueAt, dueDate: dueDateFor(date, input.dueAfterDays), assigneeId: input.assigneeId, templateVersion: input.template.version, status: "open", assignmentHistory: [{ assigneeId: input.assigneeId, at: now, by: input.actor }] }
   })
   return { id: input.id, templateId: input.template.id, pinnedVersion: input.template.version, siteId: input.siteId, assigneeId: input.assigneeId, frequency: input.frequency, interval: input.interval ?? 1, startDate: input.startDate, dueAfterDays: input.dueAfterDays, timezone, status: "active", started: false, occurrences, audit: [{ at: now, by: input.actor, type: "created" }] }
 }
@@ -107,7 +109,7 @@ export function generateMore(s: Schedule, count: number, latestVersionPinned = s
   for (const date of occurrenceDates(s.startDate, s.frequency, count, s.interval)) {
     if (date < today) continue
     const dueAt = dueAtFor(date, s.dueAfterDays, s.timezone)
-    if (!have.has(dueAt)) added.push({ id: `${s.id}:${dueAt}`, scheduleId: s.id, dueAt, assigneeId: s.assigneeId, templateVersion: latestVersionPinned, status: "open", assignmentHistory: [{ assigneeId: s.assigneeId, at: new Date().toISOString(), by: "scheduler" }] })
+    if (!have.has(dueAt)) added.push({ id: `${s.id}:${dueAt}`, scheduleId: s.id, dueAt, dueDate: dueDateFor(date, s.dueAfterDays), assigneeId: s.assigneeId, templateVersion: latestVersionPinned, status: "open", assignmentHistory: [{ assigneeId: s.assigneeId, at: new Date().toISOString(), by: "scheduler" }] })
   }
   return { ...s, occurrences: [...s.occurrences, ...added] }
 }
