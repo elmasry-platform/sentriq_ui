@@ -7,7 +7,7 @@ export type Frequency = typeof FREQUENCIES[number]
 export const DEFAULT_HORIZON_DAYS = 31   // how far ahead the preview lists occurrences
 export const MIN_SCHEDULE_REASON = 5
 
-export type ScheduleErrorCode = "schedule_template_not_published" | "schedule_template_retired" | "schedule_invalid_timezone" | "schedule_reason_required" | "schedule_not_found" | "schedule_upgrade_not_allowed" | "schedule_already_latest" | "occurrence_not_open"
+export type ScheduleErrorCode = "schedule_template_not_published" | "schedule_template_retired" | "schedule_invalid_timezone" | "schedule_invalid_offset" | "schedule_reason_required" | "schedule_not_found" | "schedule_upgrade_not_allowed" | "schedule_already_latest" | "occurrence_not_open"
 export class ScheduleError extends Error { readonly code: ScheduleErrorCode; constructor(code: ScheduleErrorCode) { super(code); this.code = code } }
 
 export type TemplateRef = { id: string; version: number; state: "draft" | "in_approval" | "published" | "retired" }
@@ -31,12 +31,16 @@ const parts = (utcMs: number, tz: string) => {
   const o: Record<string, number> = {}; for (const p of f.formatToParts(new Date(utcMs))) if (p.type !== "literal") o[p.type] = Number(p.value)
   return o
 }
-/** Wall clock in a timezone -> UTC instant. Two passes handle DST changes. A wall time inside a skipped hour moves forward. */
+const offsetAt = (utcMs: number, tz: string) => { const p = parts(utcMs, tz); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(utcMs / 1000) * 1000 }
+/** Wall clock in a timezone -> UTC instant. Rule for the two DST edge cases:
+ *  - skipped wall time (spring forward, e.g. Cairo 2026-04-24 00:00 does not exist): move FORWARD by the gap, so 00:00 becomes 01:00 the same local day;
+ *  - repeated wall time (fall back): use the FIRST occurrence. */
 export function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
   const asUtc = Date.UTC(y, mo - 1, d, h, mi)
-  let guess = asUtc
-  for (let i = 0; i < 3; i++) { const p = parts(guess, tz); const shown = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); guess += asUtc - shown }
-  return guess
+  const offsets = [...new Set([offsetAt(asUtc - 36 * 3_600_000, tz), offsetAt(asUtc + 36 * 3_600_000, tz)])]
+  const valid = offsets.map((o) => asUtc - o).filter((utc) => { const p = parts(utc, tz); return p.year === y && p.month === mo && p.day === d && p.hour === h && p.minute === mi })
+  if (valid.length) return Math.min(...valid)
+  return asUtc - Math.min(...offsets) // gap: the offset before the change is the smaller one when clocks go forward
 }
 const pad = (n: number) => String(n).padStart(2, "0")
 const ymd = (ms: number) => { const x = new Date(ms); return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate() } }
@@ -64,9 +68,18 @@ export function localDateOf(iso: string, tz: string): string { const p = parts(D
 export function isOverdueOccurrence(o: Occurrence, now = Date.now()) { return o.status === "open" && Date.parse(o.dueAt) < now }
 export function overdueCount(s: Schedule, now = Date.now()) { return s.occurrences.filter((o) => isOverdueOccurrence(o, now)).length }
 
+export const MAX_OFFSET_HOURS = 48
+/** Plain ScheduleError instead of a raw RangeError for bad numbers or dates. */
+export function checkInput(o: { dueOffsetHours: number; startDate: string; count?: number }) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(o.startDate)
+  const real = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === o.startDate
+  if (!real || !Number.isFinite(o.dueOffsetHours) || o.dueOffsetHours < 0 || o.dueOffsetHours > MAX_OFFSET_HOURS) throw new ScheduleError("schedule_invalid_offset")
+  if (o.count !== undefined && (!Number.isInteger(o.count) || o.count < 1 || o.count > DEFAULT_HORIZON_DAYS)) throw new ScheduleError("schedule_invalid_offset")
+}
 export function createSchedule(input: { id: string; template: TemplateRef; siteId: string; siteTimezone: string; timezone?: string; assigneeId: string; frequency: Frequency; startDate: string; dueOffsetHours: number; actor: string; count?: number }): Schedule {
   if (input.template.state === "retired") throw new ScheduleError("schedule_template_retired")
   if (input.template.state !== "published") throw new ScheduleError("schedule_template_not_published")
+  checkInput(input)
   const timezone = input.timezone ?? input.siteTimezone
   if (!validTimezone(timezone)) throw new ScheduleError("schedule_invalid_timezone")
   const now = new Date().toISOString()
@@ -78,7 +91,10 @@ export function createSchedule(input: { id: string; template: TemplateRef; siteI
 }
 
 /** Idempotent: the unique key is (schedule, due_at). Running it twice adds nothing. */
-export function generateMore(s: Schedule, count: number, latestVersionPinned = s.pinnedVersion): Schedule {
+export function generateMore(s: Schedule, count: number, latestVersionPinned = s.pinnedVersion, template?: TemplateRef): Schedule {
+  // Cancelled is final. A retired template also stops new occurrences (note only: the server decides what happens to open ones).
+  if (s.status === "cancelled" || template?.state === "retired") return s
+  checkInput({ dueOffsetHours: s.dueOffsetHours, startDate: s.startDate, count })
   const have = new Set(s.occurrences.map((o) => o.dueAt)); const added: Occurrence[] = []
   for (const date of occurrenceDates(s.startDate, s.frequency, count)) {
     const dueAt = dueAtFor(date, s.dueOffsetHours, s.timezone)
