@@ -18,7 +18,6 @@ import { words } from "@/lib/sentriq/inspections-i18n"
 import { Dialog } from "@/components/sentriq/dialog"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
 import { SchedulesPanel } from "@/components/sentriq/schedules-panel"
-import { isSelfApproved, selfApprovedText } from "@/lib/inspections/self-approved"
 import { accessFor, getTemplates, isAnswered, mayExecute, people, personName, questionLabel, siteName, siteRows, type Template } from "@/components/sentriq/inspection-shared"
 import { EmptyState, ErrorState, LoadingState, PermissionDenied, PriorityBadge, StatusBadge, Stepper } from "@/components/sentriq/states"
 
@@ -283,7 +282,7 @@ function HistoryTab({ record, template, language }: { record: InspectionRecord; 
   const items: HistoryItem[] = [
     ...record.reviewHistory.map((entry) => ({ rank: 1 + STAGE_ORDER.indexOf(entry.stage as never), id: entry.id, at: entry.at, who: who(entry.actorId),
       title: `${entry.decision === "approved" ? t.evApproved : entry.decision === "reopened" ? t.evReopened : t.evReturned} · ${stageLabel(language, entry.stage)}`,
-      lines: [isSelfApproved(entry, record.inspectorId) ? selfApprovedText(language) : "", entry.reason ?? "", entry.flaggedQuestionIds?.length ? `${t.flaggedLabel}: ${entry.flaggedQuestionIds.map(label).join(", ")}` : "", entry.notified?.length ? entry.notified.map(who).join(", ") : ""].filter(Boolean) })),
+      lines: [entry.reason ?? "", entry.flaggedQuestionIds?.length ? `${t.flaggedLabel}: ${entry.flaggedQuestionIds.map(label).join(", ")}` : "", entry.notified?.length ? entry.notified.map(who).join(", ") : ""].filter(Boolean) })),
     ...(record.submissionHistory ?? []).map((entry) => ({ rank: 0, id: entry.id, at: entry.at, who: who(record.inspectorId),
       title: entry.kind === "submitted" ? t.evSubmitted : entry.kind === "resubmitted_without_change" ? t.evResubmittedSame : t.evResubmitted,
       lines: [

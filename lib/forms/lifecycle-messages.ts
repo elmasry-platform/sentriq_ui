@@ -29,6 +29,7 @@ export const ui = {
   returnBtn: { en: "Return", ar: "أعِد" }, retire: { en: "Retire", ar: "أرشِف" }, clone: { en: "Clone", ar: "انسخ" },
   openPreview: { en: "Open preview", ar: "افتح المعاينة" }, previewNote: { en: "Optional. Opening it is logged and never blocks approval.", ar: "اختيارية. فتحها يُسجَّل ولا يمنع الاعتماد." },
   changeNote: { en: "Change note", ar: "ملاحظة التغيير" }, reason: { en: "Reason", ar: "السبب" }, diffTitle: { en: "What changed", ar: "ما الذي تغير" },
+  selfApproved: { en: "Self-approved", ar: "اعتماد ذاتي" },
   noChange: { en: "No changes from the published version.", ar: "لا تغييرات عن النسخة المنشورة." },
   sectionChanged: { en: "section changed", ar: "تغيّر القسم" }, titleChanged: { en: "Form title changed", ar: "تغيّر عنوان النموذج" }, problems: { en: "Fix before sending", ar: "أصلح قبل الإرسال" },
   newForm: { en: "New form", ar: "نموذج جديد" },

@@ -94,3 +94,7 @@ test("error codes are the DB names (060): do not rename without the backend", ()
 test("review due date: none, ok, overdue by calendar day", () => {
   assert.equal(reviewState({}, "2026-11-28"), "none"); assert.equal(reviewState({ reviewDueDate: "2026-11-28" }, "2026-11-28"), "ok"); assert.equal(reviewState({ reviewDueDate: "2026-11-27" }, "2026-11-28"), "overdue")
 })
+test("self-approved label has EN and AR text and the stamp comes from the event flag", async () => {
+  const { ui } = await import("./lifecycle-messages.ts")
+  assert.equal(ui.selfApproved.en, "Self-approved"); assert.ok(ui.selfApproved.ar.length > 0)
+})

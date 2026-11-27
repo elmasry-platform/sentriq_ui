@@ -18,6 +18,7 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
   return <section className="lc-panel" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={t(stateLabel[rec.state], lang)}>
     <div className="lc-head"><span className={`lc-badge lc-${rec.state}`}>{t(stateLabel[rec.state], lang)}</span><span className="lc-version">v{rec.version}</span></div>
     {banner && <p className="lc-banner" role="status">{t(banner, lang)}</p>}
+    {rec.history.some((e) => e.type === "approved" && e.selfApproved === true) && <p className="lc-banner" role="status">{t(ui.selfApproved, lang)}</p>}
     {can.approveBlockedBecauseAuthor && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_approver_must_differ_from_author", lang)}</p>}
     {(rec.state === "draft" || rec.state === "in_approval") && diff && <div className="lc-diff"><strong>{t(ui.diffTitle, lang)}</strong>
       {diff.same ? <p>{t(rec.hasPublished ? ui.noChange : ui.newForm, lang)}</p> : <ul>

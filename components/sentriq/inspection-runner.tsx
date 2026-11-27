@@ -301,7 +301,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
-    <h1>{t[syncHeadingKey(syncState)]}</h1>
+    <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
     {syncState === "queued" && <p>{t.syncing}</p>}
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
