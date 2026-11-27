@@ -1,5 +1,6 @@
 "use client"
 
+import { SignOutNote } from "./signout-note"
 import { signOutWarning } from "@/lib/inspections/messages"
 import { pendingCount, wipeAllOutboxes } from "@/lib/inspections/outbox"
 import Link from "next/link"
@@ -104,7 +105,7 @@ function PlatformShellInner({
   const [tick, setTick] = useState(0)
   const [mfaPassed, setMfaPassed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [signOutNote, setSignOutNote] = useState("")
+  const [signOutState, setSignOutState] = useState<"idle" | "busy" | "failed">("idle")
   const [collapsed, setCollapsed] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -158,17 +159,22 @@ function PlatformShellInner({
   const handleSignOut = useCallback(async () => {
     const waiting = pendingCount()
     if (waiting > 0 && !window.confirm(signOutWarning(waiting, document.documentElement.lang === "ar" ? "ar" : "en"))) return // never lose answers by accident
-    setSignOutNote(lang === "ar" ? "جارٍ تسجيل الخروج وحذف الملفات المحفوظة على هذا الهاتف..." : "Signing out and removing saved files from this phone...")
+    setSignOutState("busy")
     try {
       await signOut() // wipes the saved photos and files first (one transaction), then ends the session
     } catch (error) {
       console.error("sign out wipe failed", error)
-      setSignOutNote(lang === "ar" ? "تعذر حذف الملفات المحفوظة على هذا الهاتف، لذلك لم يتم تسجيل الخروج. حاول مرة أخرى." : "Could not remove the saved files from this phone, so you are not signed out. Try again.")
+      setSignOutState("failed") // not signed out; the person can try again or choose "Sign out anyway"
       return
     }
     wipeAllOutboxes() // a queued submission must never stay on a shared phone for the next person
     router.replace("/portal/login")
-  }, [signOut, router, lang])
+  }, [signOut, router])
+  const signOutAnyway = useCallback(async () => {
+    await signOut({ anyway: true }) // the next sign-in wipes all saved files first
+    wipeAllOutboxes()
+    router.replace("/portal/login")
+  }, [signOut, router])
 
   if (loading || !session) {
     return <div className="platform-boot"><LoadingState label={tt("shell.boot.session")} /></div>
@@ -191,7 +197,7 @@ function PlatformShellInner({
           backHref="/portal"
           backLabel={tt("shell.wrongRole.back")}
         />
-        <div className="platform-boot-signout"><button type="button" className="button-outline" onClick={handleSignOut}><LogOut size={14} /> {tt("shell.signout")}</button>{signOutNote && <p role="alert">{signOutNote}</p>}</div>
+        <div className="platform-boot-signout"><button type="button" className="button-outline" onClick={handleSignOut}><LogOut size={14} /> {tt("shell.signout")}</button>{signOutState !== "idle" && <SignOutNote state={signOutState} lang={lang} onAnyway={signOutAnyway} />}</div>
       </div>
     )
   }
@@ -246,7 +252,7 @@ function PlatformShellInner({
               <button type="button" ref={profileButtonRef} className="avatar avatar-menu-trigger" aria-haspopup="dialog" aria-expanded={profileOpen} aria-controls="avatar-menu-panel" aria-label={tt("shell.account")} title={session.email} onClick={() => setProfileOpen(!profileOpen)}>{initials(session.email)}</button>
               {profileOpen && <div id="avatar-menu-panel" className="avatar-menu-panel" role="dialog" aria-label={tt("shell.account")}>
                 <div className="avatar-menu-head"><span className="avatar" aria-hidden="true">{initials(session.email)}</span><div><strong>{session.email}</strong><small>{displayLabel}</small></div></div>
-                <button type="button" className="button-outline platform-signout" onClick={handleSignOut}><LogOut size={14} /> {tt("shell.signout")}</button>{signOutNote && <p role="alert" className="platform-signout-note">{signOutNote}</p>}
+                <button type="button" className="button-outline platform-signout" onClick={handleSignOut}><LogOut size={14} /> {tt("shell.signout")}</button>{signOutState !== "idle" && <SignOutNote state={signOutState} lang={lang} onAnyway={signOutAnyway} />}
               </div>}
             </div>
           </div>

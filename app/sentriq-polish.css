@@ -477,3 +477,8 @@
 .runner-flag-photos li.is-blocked { border-color: #b91c1c }
 .runner-flag-photos li.is-blocked .runner-badge { background: #fee2e2; color: #7f1d1d; white-space: normal; flex: 1 1 100% }
 .runner-flag-photos button { min-width: 44px; min-height: 44px }
+
+/* Sign out message and "Sign out anyway" (F9) */
+.platform-signout-note { margin: 8px 0; padding: 10px 12px; border: 1px solid #d9b8a8; border-radius: 8px; background: #fbefe9; color: #5a2a14; display: grid; gap: 8px; font-size: 14px }
+.platform-signout-note p { margin: 0 }
+.platform-signout-note button { min-height: 44px; justify-self: start }

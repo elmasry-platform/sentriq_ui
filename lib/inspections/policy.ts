@@ -79,3 +79,8 @@ export const SERVER_ACCEPTS_REPLY = false
  *  UI preview only: the server decides and enforces it (DE 062). A flag is still a marker: it never creates a corrective action. */
 export const CRITICAL_FLAG_MIN_REVIEW_STAGES = 1
 export const minReviewStages = (templateStages: number, findings: { priority: string }[]): number => (findings.some((f) => f.priority === "critical") ? Math.max(templateStages, CRITICAL_FLAG_MIN_REVIEW_STAGES) : templateStages)
+
+/** The server gets file NAMES only until M05 uploads and confirms each file. Until then the bytes on the device are the only copy: do NOT wipe them after a
+ *  submit. Set true only when M05 confirms every file. Sign out still wipes (and warns when files wait). */
+export const EVIDENCE_UPLOADED_BEFORE_WIPE = false
+export const wipeFilesAfterSubmit = (outcome: string): boolean => outcome === "submitted" && EVIDENCE_UPLOADED_BEFORE_WIPE

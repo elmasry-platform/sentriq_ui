@@ -11,7 +11,7 @@ import { createOutbox } from "@/lib/inspections/outbox"
 import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
 import { blockedReason, blockedReasonText, criticalFlagNote } from "@/lib/inspections/messages"
-import { minReviewStages } from "@/lib/inspections/policy"
+import { minReviewStages, wipeFilesAfterSubmit } from "@/lib/inspections/policy"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { droppedAnswers, effectiveAnswers, hiddenWithFindings, visibilityAnswers } from "@/lib/inspections/hidden"
 import { changedAnswers, charCount, MIN_UNCHANGED_REPLY_LENGTH } from "@/lib/inspections/policy"
@@ -139,7 +139,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, navigator.onLine, current.id)[0]
       if (!result || result.outcome === "offline") setSyncState("queued")
-      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
+      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
     }, 0)
   }
@@ -224,8 +224,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const addFinding = () => {
     if (!flagging || !draftFinding.title.trim()) return
     const findingId = `FND-${Date.now()}`
-    const picked = draftFinding.photos.flatMap((p) => (p.file ? [p.file] : []))
-    if (blobStore && picked.length > 0) persistFiles(blobStore, evidenceScope, `flag:${findingId}`, picked).catch(() => setStorageNote(language === "ar" ? "تعذر حفظ الصور على هذا الهاتف. أبقِ هذه الصفحة مفتوحة." : "Could not save the photos on this phone. Keep this page open."))
+    // Flag photos are NOT saved on the device yet (no restore, no upload). Build save, restore and upload together with M05.
     setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
     setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
   }
@@ -341,7 +340,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       {errors.length > 0 && <div role="alert" className="runner-errors"><strong>{(errors.length === 1 ? t.missingOne : t.missingN).replace("{n}", formatNumber(errors.length, language))}</strong><ul>{errors.map(({ question, message: error }) => <li key={question.id}><button type="button" onClick={() => jumpTo(question)}>{questionLabel(question, language)}</button><span>{error}</span></li>)}</ul></div>}
       {sections.map((section, index) => <section key={section.id} className="ux-review-section"><div className="ux-review-section-head"><h3>{section.title[language] || section.title.en}</h3><button type="button" className="ux-link" onClick={() => goToSection(index)}>{t.editSection}</button></div>
         {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {record.inspectorId}{signedAt[question.id] ? ` ${t.signedOn} ${new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}` : ""}</small></span> : <span>{formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
-      {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{finding.priority}</span><FlagPhotoList language={language} photos={finding.photos ?? []} /></div>)}</section>}
+      {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{finding.priority}</span><FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div>)}</section>}
       <p className="ux-submit-hint" role="status">{errors.length ? t.submitBlocked : ""}</p>
     </div> : <>
       <div className="runner-section-heading"><span>{t.start} {formatNumber(sectionIndex + 1, language)} {t.of} {formatNumber(sections.length, language)}</span><h2>{currentSection?.title[language] || currentSection?.title.en || t.noQuestions}</h2><p>{currentSection?.description[language] || currentSection?.description.en}</p></div>

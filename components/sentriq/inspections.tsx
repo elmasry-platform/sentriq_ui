@@ -365,10 +365,10 @@ function FindingsTab({ record, actions, language, role, canCreate, onCreated }: 
     {findings.length === 0 && <p className="ux-muted">{t.emptyHint}</p>}
     {findings.map((finding) => { const linked = actions.filter((action) => action.findingId === finding.id)
       return <article className="inspection-finding ux-finding" key={finding.id}>
-        <div className="ux-finding-head"><div><strong>{finding.title}</strong>{finding.description && <span>{finding.description}</span>}<FlagPhotoList language={language} photos={finding.photos ?? []} /></div><PriorityBadge priority={finding.priority} label={priorityText(finding.priority, language)} /></div>
+        <div className="ux-finding-head"><div><strong>{finding.title}</strong>{finding.description && <span>{finding.description}</span>}<FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div><PriorityBadge priority={finding.priority} label={priorityText(finding.priority, language)} /></div>
         <div className="ux-finding-actions"><span className="ux-muted">{t.actionsLinked}: {plural(language, "action", linked.length)}</span>
           {linked.map((action) => <Link key={action.id} className="ux-link" href={`/app/actions/${action.id}`}>{action.id}</Link>)}
-          {canCreate && <button type="button" className="button-outline ux-small" onClick={() => setCreatingFor(finding)}><Plus size={14} aria-hidden="true" />{t.createAction}</button>}</div>
+          {/* C2-16: a flag is a marker only. It never creates a corrective action, so there is no "create action" button here (CAPA is out of scope). */}</div>
       </article> })}
     {creatingFor && <CreateActionDialog record={record} finding={creatingFor} language={language} role={role} onClose={() => setCreatingFor(null)} onCreated={() => { setCreatingFor(null); onCreated() }} />}
   </>
