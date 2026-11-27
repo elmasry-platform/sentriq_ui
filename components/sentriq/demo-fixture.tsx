@@ -7,7 +7,8 @@ import { InspectionRunner } from "@/components/sentriq/inspection-runner"
 import { emptyForm, createQuestion } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
 import { createOutbox, BLOCKING_CODES } from "@/lib/inspections/outbox"
-import { resetDemoData } from "@/lib/inspections/demo-reset"
+import { resetDemoData, resetDemoBlobs } from "@/lib/inspections/demo-reset"
+import { createIndexedDbBlobStore } from "@/lib/inspections/blob-store"
 
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
@@ -64,7 +65,7 @@ export function DemoFixture() {
   }, [])
   if (!state) return null
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
-  const reset = () => { resetDemoData(localStorage); location.reload() }
+  const reset = async () => { resetDemoData(localStorage); try { await resetDemoBlobs(createIndexedDbBlobStore()) } catch { /* no IndexedDB: nothing to remove */ } location.reload() }
   return <main className="main-content">
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13, boxSizing: "border-box", maxWidth: "100%", overflowWrap: "anywhere" }}>
       <strong>DEMO ONLY</strong> · mock data in this browser · not a product page

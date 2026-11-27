@@ -1,3 +1,4 @@
+import type { BlobStore } from "./blob-store.ts"
 /** "Reset demo data": removes ONLY demo-scoped data (workspace ids that start with ws_demo_). Real inspections, outbox entries and other keys are never touched. */
 export const DEMO_WORKSPACE_PREFIX = "ws_demo_"
 const REPO_KEY = "sentriq.inspections.repository.v1"
@@ -24,4 +25,12 @@ export function resetDemoData(store: Store): { removedKeys: string[]; removedRec
     } catch { /* unreadable data is left alone */ }
   }
   return { removedKeys, removedRecords }
+}
+
+/** Demo photos and files in IndexedDB live under the demo user (u_demo/...). Only that prefix is removed, never another user's files. Returns how many were removed. */
+export const DEMO_USER_PREFIX = "u_demo/"
+export async function resetDemoBlobs(store: Pick<BlobStore, "keys" | "remove">): Promise<number> {
+  const keys = await store.keys(DEMO_USER_PREFIX)
+  for (const key of keys) await store.remove(key)
+  return keys.length
 }
