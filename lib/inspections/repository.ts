@@ -234,6 +234,9 @@ export class LocalInspectionRepository implements InspectionRepository {
 
   /** Reopen an APPROVED inspection. A separate privileged action: reason required, the approval stays in history, nothing is edited in place.
    *  The record goes back to the inspector as a new revision and re-enters the chain by the same return-path rule. `notified` lists who approved earlier (the server sends the notices). */
+  // CLIENT STAND-IN (mock only). The server must create a NEW revision, keep the approved row immutable,
+  // enforce the hard lock, and send the notices. `notified` here is only a list, nothing is sent.
+  // lockAfterDays: the repository checks it, but NO UI sets it yet (NOT BUILT). The admin setting for N days is not wired.
   reopen(id: string, input: { actorId: string; reason: string; expectedRevision: number; lockAfterDays?: number }) {
     return this.update(id, input.expectedRevision, (record) => {
       if (record.status !== "approved") throw new InspectionError("REOPEN_NOT_APPROVED")

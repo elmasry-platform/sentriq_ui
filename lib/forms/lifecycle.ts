@@ -1,0 +1,112 @@
+// Template lifecycle, UI preview only. The server decides (api.form_* RPCs). Error names match the server's names
+// so the UI can map them to one localized message each. Brief v3.5 C1-1, C1-2, C1-4, C1-5, C1-10, C3-2.
+import { charCount } from "../inspections/policy.ts"
+
+export type LifecycleState = "draft" | "in_approval" | "published" | "retired"
+export type LifecycleEventType = "created" | "edited" | "submitted" | "withdrawn" | "returned" | "approved" | "published" | "retired" | "cloned" | "preview_opened"
+export type LifecycleEvent = { id: string; at: string; actorId: string; type: LifecycleEventType; from: LifecycleState; to: LifecycleState; reason?: string; changeNote?: string; selfApproved?: boolean }
+export type FormLifecycle = {
+  formId: string
+  state: LifecycleState
+  version: number            // next/current version number; edit on a published form starts version + 1
+  createdBy: string
+  lastEditedBy: string
+  submittedBy?: string
+  changeNote?: string
+  hasPublished: boolean      // a version was published before (a change note is then required)
+  history: LifecycleEvent[]  // append-only
+}
+export type LifecycleErrorCode =
+  | "form_locked_in_approval" | "form_status_transition_not_allowed" | "form_return_reason_required" | "form_change_note_required"
+  | "form_approver_must_differ_from_author" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
+export class LifecycleError extends Error {
+  readonly code: LifecycleErrorCode
+  constructor(code: LifecycleErrorCode) { super(code); this.code = code }
+}
+
+export const MIN_LIFECYCLE_REASON = 5
+export const MIN_CHANGE_NOTE = 5
+export type Actor = { id: string; canApprove?: boolean; canRetire?: boolean; canClone?: boolean }
+/** Single approver mode: set by the platform operator only, never by the customer. Active only while fewer than 2 active eligible approvers exist. */
+export type ApprovalContext = { singleApproverModeEnabled?: boolean; activeEligibleApprovers: number }
+
+const ev = (rec: FormLifecycle, actor: Actor, type: LifecycleEventType, to: LifecycleState, extra: Partial<LifecycleEvent> = {}): FormLifecycle => ({
+  ...rec, state: to, history: [...rec.history, { id: `ev_${rec.history.length + 1}`, at: new Date().toISOString(), actorId: actor.id, type, from: rec.state, to, ...extra }],
+})
+
+export function newLifecycle(formId: string, creatorId: string): FormLifecycle {
+  return { formId, state: "draft", version: 1, createdBy: creatorId, lastEditedBy: creatorId, hasPublished: false, history: [{ id: "ev_1", at: new Date().toISOString(), actorId: creatorId, type: "created", from: "draft", to: "draft" }] }
+}
+
+/** Editing: refused in approval and when retired. A published template is a fixed snapshot: an edit opens a NEW draft at the next version. */
+export function recordEdit(rec: FormLifecycle, actor: Actor): FormLifecycle {
+  if (rec.state === "in_approval") throw new LifecycleError("form_locked_in_approval")
+  if (rec.state === "retired") throw new LifecycleError("form_retired")
+  if (rec.state === "published") return { ...ev(rec, actor, "edited", "draft"), version: rec.version + 1, hasPublished: true, lastEditedBy: actor.id, changeNote: undefined, submittedBy: undefined }
+  return { ...rec, lastEditedBy: actor.id }
+}
+
+export function submitForApproval(rec: FormLifecycle, actor: Actor, changeNote: string | undefined, validationErrorCount: number): FormLifecycle {
+  if (rec.state === "in_approval") throw new LifecycleError("form_locked_in_approval")
+  if (rec.state !== "draft") throw new LifecycleError("form_status_transition_not_allowed")
+  if (validationErrorCount > 0) throw new LifecycleError("form_validation_failed")
+  if (rec.hasPublished && charCount(changeNote) < MIN_CHANGE_NOTE) throw new LifecycleError("form_change_note_required")
+  return { ...ev(rec, actor, "submitted", "in_approval", { changeNote: changeNote?.trim() }), submittedBy: actor.id, changeNote: changeNote?.trim() }
+}
+
+/** The author's only action while the template is in approval. Needs a reason. A different event type from a return. */
+export function withdraw(rec: FormLifecycle, actor: Actor, reason: string): FormLifecycle {
+  if (rec.state !== "in_approval") throw new LifecycleError("form_status_transition_not_allowed")
+  if (charCount(reason) < MIN_LIFECYCLE_REASON) throw new LifecycleError("form_return_reason_required")
+  return ev(rec, actor, "withdrawn", "draft", { reason: reason.trim() })
+}
+
+export function returnToDraft(rec: FormLifecycle, approver: Actor, reason: string): FormLifecycle {
+  if (rec.state !== "in_approval") throw new LifecycleError("form_status_transition_not_allowed")
+  if (!approver.canApprove) throw new LifecycleError("no_permission")
+  if (charCount(reason) < MIN_LIFECYCLE_REASON) throw new LifecycleError("form_return_reason_required")
+  return ev(rec, approver, "returned", "draft", { reason: reason.trim() })
+}
+
+/** Creator, last editor and submitter of a TEMPLATE cannot approve it (not for inspections). One exception: single approver mode. */
+export function mustDifferFromAuthor(rec: FormLifecycle, actorId: string) { return [rec.createdBy, rec.lastEditedBy, rec.submittedBy].includes(actorId) }
+export function singleApproverActive(ctx: ApprovalContext) { return !!ctx.singleApproverModeEnabled && ctx.activeEligibleApprovers < 2 }
+export function approvalBlock(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): LifecycleErrorCode | undefined {
+  if (rec.state !== "in_approval") return rec.state === "draft" ? "form_publish_requires_approval" : "form_status_transition_not_allowed"
+  if (!actor.canApprove) return "no_permission"
+  if (mustDifferFromAuthor(rec, actor.id) && !singleApproverActive(ctx)) return "form_approver_must_differ_from_author"
+  return undefined
+}
+export function approveAndPublish(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): FormLifecycle {
+  const block = approvalBlock(rec, actor, ctx); if (block) throw new LifecycleError(block)
+  const selfApproved = mustDifferFromAuthor(rec, actor.id) // only reachable in single approver mode; stamped
+  const approved = ev(rec, actor, "approved", "published", { selfApproved, changeNote: rec.changeNote })
+  return { ...approved, hasPublished: true, history: [...approved.history, { ...approved.history[approved.history.length - 1], id: `ev_${approved.history.length + 1}`, type: "published", from: "in_approval", to: "published" }] }
+}
+
+export function retire(rec: FormLifecycle, actor: Actor): FormLifecycle {
+  if (!actor.canRetire) throw new LifecycleError("no_permission")
+  if (rec.state !== "published") throw new LifecycleError("form_status_transition_not_allowed")
+  return ev(rec, actor, "retired", "retired")
+}
+
+/** Opening the preview is logged as evidence and never blocks approval (decision 3). */
+export function logPreviewOpened(rec: FormLifecycle, actor: Actor): FormLifecycle {
+  if (rec.state !== "in_approval") return rec
+  return { ...rec, history: [...rec.history, { id: `ev_${rec.history.length + 1}`, at: new Date().toISOString(), actorId: actor.id, type: "preview_opened", from: rec.state, to: rec.state }] }
+}
+
+/** What the screen may show for this person right now. Hiding is a courtesy: the server enforces. */
+export function availableActions(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext) {
+  const author = mustDifferFromAuthor(rec, actor.id)
+  return {
+    edit: rec.state === "draft" || rec.state === "published",
+    submit: rec.state === "draft",
+    withdraw: rec.state === "in_approval" && (rec.submittedBy === actor.id || rec.createdBy === actor.id),
+    approve: rec.state === "in_approval" && !approvalBlock(rec, actor, ctx),
+    return: rec.state === "in_approval" && !!actor.canApprove && (!author || singleApproverActive(ctx)),
+    retire: rec.state === "published" && !!actor.canRetire,
+    clone: !!actor.canClone && rec.state !== "draft",
+    approveBlockedBecauseAuthor: rec.state === "in_approval" && !!actor.canApprove && author && !singleApproverActive(ctx),
+  }
+}
