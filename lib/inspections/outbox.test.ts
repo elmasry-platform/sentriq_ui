@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createOutbox, planOps, firstRejection, type BatchOp, type OpResult, pendingCount, wipeAllOutboxes, wipeOtherUsers } from "./outbox.ts"
+import { createOutbox, planOps, opClientId, toServerOp, firstRejection, type BatchOp, type OpResult, pendingCount, wipeAllOutboxes, wipeOtherUsers } from "./outbox.ts"
 import { LocalInspectionRepository, InspectionError } from "./repository.ts"
 
 function memoryStore() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size } } }
@@ -170,4 +170,22 @@ for (const code of ["validation_failed", "site_access_lost", "assignment_revoked
 test("firstRejection ignores previous_op_rejected when an earlier reason exists", () => {
   assert.equal(firstRejection([{ ok: false, code: "previous_op_rejected" }, { ok: false, code: "validation_failed" }]), "validation_failed")
   assert.equal(firstRejection([{ ok: true }, { ok: false, code: "previous_op_rejected" }]), "previous_op_rejected"); assert.equal(firstRejection([{ ok: true }]), undefined)
+})
+
+test("each op has its own client id, stable on retry, different per entry", () => {
+  const { record, outbox } = setup()
+  const e = outbox.enqueue(input(record, "mine"))
+  const [a, b] = planOps(e); const [a2, b2] = planOps(e)
+  assert.notEqual(a.clientId, b.clientId); assert.equal(a.clientId, a2.clientId); assert.equal(b.clientId, b2.clientId)
+  assert.match(a.clientId, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.notEqual(opClientId("one", "answers"), opClientId("two", "answers"))
+})
+test("UI op maps to the server field names; findings and the reply are not sent (no field until DE 062)", () => {
+  const { record, outbox } = setup()
+  const e = outbox.enqueue({ ...input(record, "mine"), findings: [{ id: "F1", questionId: "q", title: "t", description: "", priority: "high" }], meta: { reply: "I checked again and nothing changed." } })
+  const [a, b] = planOps(e).map((o) => toServerOp(o, { tenantId: "ws_1", inspectionId: record.id }))
+  assert.deepEqual(Object.keys(a).sort(), ["answers", "clientOpId", "expectedRevision", "inspectionId", "op", "tenantId"])
+  assert.deepEqual(Object.keys(b).sort(), ["clientOpId", "confirmHiddenQuestionIds", "expectedRevision", "inspectionId", "op", "tenantId"])
+  assert.equal(a.op, "answers"); assert.equal(b.op, "submit"); assert.equal(b.expectedRevision, a.expectedRevision + 1); assert.deepEqual(b.confirmHiddenQuestionIds, [])
+  assert.ok(!JSON.stringify([a, b]).includes("findings") && !JSON.stringify([a, b]).includes("nothing changed"))
 })
