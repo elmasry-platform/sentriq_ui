@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { actionHref, inspectionHref } from "@/lib/sentriq/routes"
 import { ArrowRight, CheckCircle2, ClipboardCheck, Clock3, ListChecks } from "lucide-react"
 import type { DashboardData } from "@/lib/sentriq/dashboard-service"
 import type { DemoRole } from "@/lib/sentriq/dashboard-service"
@@ -19,8 +20,8 @@ export function MyWork({ data, role, language }: Props) {
     return true
   })
   const queues = [
-    { title: rtl ? "الإجراءات المسندة إليّ" : "Actions assigned to me", count: assignedActions.length, href: "/app/actions", icon: ListChecks, items: assignedActions.map((action) => ({ id: action.id, title: action.title, detail: action.status.replaceAll("_", " "), href: `/app/actions/${action.id}` })) },
-    { title: rtl ? "المراجعات المعلقة" : "Pending reviews", count: pendingReviews.length, href: "/app/reviews", icon: ClipboardCheck, items: pendingReviews.map((inspection) => ({ id: inspection.id, title: inspection.title, detail: inspection.id, href: `/app/inspections/${inspection.id}` })) },
+    { title: rtl ? "الإجراءات المسندة إليّ" : "Actions assigned to me", count: assignedActions.length, href: "/app/actions", icon: ListChecks, items: assignedActions.map((action) => ({ id: action.id, title: action.title, detail: action.status.replaceAll("_", " "), href: actionHref(action.id) })) },
+    { title: rtl ? "المراجعات المعلقة" : "Pending reviews", count: pendingReviews.length, href: "/app/reviews", icon: ClipboardCheck, items: pendingReviews.map((inspection) => ({ id: inspection.id, title: inspection.title, detail: inspection.id, href: inspectionHref(inspection.id) })) },
     { title: rtl ? "المتابعات" : "Follow-ups", count: assignedFollowUps.length, href: "/app/follow-ups", icon: Clock3, items: assignedFollowUps.map((followUp) => ({ id: followUp.id, title: followUp.title, detail: followUp.status.replaceAll("_", " "), href: "/app/follow-ups" })) },
   ]
 

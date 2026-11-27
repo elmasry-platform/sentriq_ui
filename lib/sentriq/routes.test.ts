@@ -1,0 +1,15 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { inspectionHref, runHref, reviewHref, actionHref, normalizeDetailRoute, isDetailShell, DETAIL_SHELLS } from "./routes.ts"
+test("links point at the four fixed shell pages with the id in the query", () => {
+  assert.equal(inspectionHref("INS-2026-0148"), "/app/inspections/view?id=INS-2026-0148"); assert.equal(inspectionHref("INS-1", "#findings"), "/app/inspections/view?id=INS-1#findings")
+  assert.equal(runHref("INS-1"), "/app/inspections/run?id=INS-1"); assert.equal(reviewHref("INS-1"), "/app/reviews/view?id=INS-1"); assert.equal(actionHref("ACT-9"), "/app/actions/view?id=ACT-9")
+  assert.equal(inspectionHref("a b/c"), "/app/inspections/view?id=a%20b%2Fc")
+})
+test("shell route plus query gives the internal route; no id or a path trick goes back to the list", () => {
+  assert.equal(normalizeDetailRoute("/app/inspections/view", "?id=INS-1"), "/app/inspections/INS-1"); assert.equal(normalizeDetailRoute("/app/inspections/run", "?id=INS-1"), "/app/inspections/INS-1/run")
+  assert.equal(normalizeDetailRoute("/app/reviews/view", "?id=INS-1"), "/app/reviews/INS-1"); assert.equal(normalizeDetailRoute("/app/actions/view", "?id=ACT-9"), "/app/actions/ACT-9")
+  assert.equal(normalizeDetailRoute("/app/inspections/view", ""), "/app/inspections"); assert.equal(normalizeDetailRoute("/app/inspections/view", "?id=../x"), "/app/inspections")
+  assert.equal(normalizeDetailRoute("/app/inspections", "?id=INS-1"), "/app/inspections"); assert.equal(normalizeDetailRoute("/app/forms", ""), "/app/forms"); assert.ok(!isDetailShell("/app/inspections")); assert.ok(isDetailShell("/app/inspections/run"))
+  assert.equal(DETAIL_SHELLS.length, 4)
+})

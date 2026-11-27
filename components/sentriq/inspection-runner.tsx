@@ -1,5 +1,6 @@
 "use client"
 
+import { inspectionHref } from "@/lib/sentriq/routes"
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, CloudOff, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
@@ -307,7 +308,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     <dl className="ux-success-stats"><div><dt>{t.answered}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
     <div className="ux-success-actions">
       <Link className={syncState === "conflict" ? "button-outline" : "button-primary"} href="/app/inspections">{t.backWork}</Link>
-      {syncState === "submitted" && <Link className="button-outline" href={`/app/inspections/${record.id}`}>{t.viewInspection}</Link>}
+      {syncState === "submitted" && <Link className="button-outline" href={inspectionHref(record.id)}>{t.viewInspection}</Link>}
     </div>
   </section>
 

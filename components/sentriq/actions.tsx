@@ -1,5 +1,6 @@
 "use client"
 
+import { actionHref, inspectionHref } from "@/lib/sentriq/routes"
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowLeft, CalendarClock, Check, FileText, MapPin, Paperclip, Search, UserRound } from "lucide-react"
@@ -92,7 +93,7 @@ function ActionList({ records, language, role }: { records: ActionRecord[]; lang
       <table className="inspection-table"><caption className="sr-only">{t.title}</caption>
         <thead><tr><th scope="col">{t.id}</th><th scope="col">{t.site}</th><th scope="col">{t.owner}</th><th scope="col">{t.priority}</th><th scope="col">{t.due}</th><th scope="col">{t.status}</th></tr></thead>
         <tbody>{visible.map((item) => { const late = isActionOverdue(item); return <tr key={item.id}>
-          <td className="ux-c-title" data-label={t.id}><Link className="inspection-record-title" href={`/app/actions/${item.id}`}>{item.title}</Link><span className="ux-cell-sub">{item.id}</span></td>
+          <td className="ux-c-title" data-label={t.id}><Link className="inspection-record-title" href={actionHref(item.id)}>{item.title}</Link><span className="ux-cell-sub">{item.id}</span></td>
           <td data-label={t.site}>{siteName(item.siteId)}</td><td data-label={t.owner}>{personName(item.ownerId)}</td>
           <td data-label={t.priority}><PriorityBadge priority={item.priority} label={priorityLabel(item.priority, t)} /></td>
           <td data-label={t.due}>{item.closureDueAt ? <span className={late ? "ux-due is-overdue" : "ux-due"}>{formatDate(item.closureDueAt, language)}{late && ` · ${t.overdueBy} ${plural(language, "day", daysOverdue(item))}`}</span> : <span className="ux-muted">{t.noDue}</span>}</td>
@@ -154,7 +155,7 @@ function ActionDetail({ record, language, role, onChange }: { record: ActionReco
       <div className="inspection-panel"><h2>{t.linked}</h2>
         <ul className="ux-links">
           <li><FileText size={15} aria-hidden="true" /><span>{t.finding}</span><strong>{finding?.title ?? record.findingId}</strong></li>
-          <li><FileText size={15} aria-hidden="true" /><span>{t.inspection}</span><Link className="ux-link" href={`/app/inspections/${record.inspectionId}#findings`}>{record.inspectionId}</Link></li></ul>
+          <li><FileText size={15} aria-hidden="true" /><span>{t.inspection}</span><Link className="ux-link" href={inspectionHref(record.inspectionId, "#findings")}>{record.inspectionId}</Link></li></ul>
         <h2 className="ux-sub">{t.evidence}</h2>
         {(record.evidenceNames?.length ?? 0) > 0 ? <ul className="ux-links">{record.evidenceNames?.map((name, index) => <li key={`${name}-${index}`}><Paperclip size={15} aria-hidden="true" /><strong>{name}</strong></li>)}</ul> : <p className="ux-muted">{t.noEvidence}</p>}
         {isOwner && ["open", "in_progress"].includes(record.status) && <label className="runner-file ux-attach"><Paperclip size={16} aria-hidden="true" /><span>{t.attach}</span><input type="file" multiple aria-label={t.attach} onChange={(event) => attach(event.target.files)} /></label>}

@@ -1,5 +1,6 @@
 "use client"
 
+import { actionHref, inspectionHref, reviewHref, runHref } from "@/lib/sentriq/routes"
 import { FlagPhotoList } from "./flag-photo-list"
 import { usePortalSession } from "@/lib/portal/session"
 import Link from "next/link"
@@ -124,8 +125,8 @@ function InspectionList({ records, templates, language, role, workspaceId, revie
       <table className="inspection-table"><caption className="sr-only">{reviewList ? t.reviews : t.inspections}</caption>
         <thead><tr><th scope="col">{t.id}</th><th scope="col">{t.form}</th><th scope="col">{t.inspector}</th><th scope="col">{t.stage}</th><th scope="col">{t.dueDate}</th><th scope="col">{t.updated}</th><th scope="col">{t.status}</th></tr></thead>
         <tbody>{visible.map((item) => <tr key={item.id}>
-          <td className="ux-c-id" data-label={t.id}><Link href={reviewList ? `/app/reviews/${item.id}` : `/app/inspections/${item.id}`} className="inspection-record-id">{item.id}</Link></td>
-          <td className="ux-c-title" data-label={t.form}><Link href={reviewList ? `/app/reviews/${item.id}` : `/app/inspections/${item.id}`} className="inspection-record-title">{item.title}</Link><span className="ux-cell-sub"><MapPin size={12} aria-hidden="true" />{siteName(item.siteId)}</span></td>
+          <td className="ux-c-id" data-label={t.id}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-id">{item.id}</Link></td>
+          <td className="ux-c-title" data-label={t.form}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-title">{item.title}</Link><span className="ux-cell-sub"><MapPin size={12} aria-hidden="true" />{siteName(item.siteId)}</span></td>
           <td data-label={t.inspector}>{personName(item.inspectorId)}</td>
           <td data-label={t.stage}><StageCell record={item} language={language} /></td>
           <td data-label={t.dueDate}>{item.dueAt ? <span className={isOverdue(item) ? "ux-due is-overdue" : "ux-due"}>{formatDate(item.dueAt, language)}</span> : <span className="ux-muted">—</span>}</td>
@@ -159,7 +160,7 @@ function NewInspectionDialog({ templates, language, role, workspaceId, onClose }
     if (!template || !siteId) return
     try {
       const created = inspectionRepository.create({ workspaceId, siteId, templateId: template.id, templateVersion: template.version, title: template.title[language], inspectorId: access.actor.userId, dueAt: dueAt || undefined })
-      window.location.href = `/app/inspections/${created.id}/run`
+      window.location.href = runHref(created.id)
     } catch (caught) { setError(errorMessage(language, caught)) }
   }
   return <Dialog title={t.create} closeLabel={t.cancel} onClose={onClose}>
@@ -215,7 +216,7 @@ export function InspectionDetail({ record, template, language, role, fromReviews
         <h2>{t.details}</h2>
         <Stepper steps={stages.map((stage) => ({ id: stage, label: stageLabel(language, stage) }))} current={record.currentStage} done={doneStages} />
         <dl className="ux-overview-stats"><div><dt>{t.answered}</dt><dd>{formatNumber(answered, language)}/{formatNumber(questions.length, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", record.findings?.length ?? 0)}</dd></div><div><dt>{t.actionsLinked}</dt><dd>{plural(language, "action", actions.length)}</dd></div></dl>
-        {mayExecute(role, record) && <Link className="button-primary" href={`/app/inspections/${record.id}/run`}>{record.status === "draft" && record.answers.length === 0 ? t.run : t.continue}</Link>}
+        {mayExecute(role, record) && <Link className="button-primary" href={runHref(record.id)}>{record.status === "draft" && record.answers.length === 0 ? t.run : t.continue}</Link>}
         <ReviewPanel record={record} questions={questions} language={language} role={role} onChange={onChange} />
         <ReopenMenu record={record} language={language} role={role} onChange={onChange} />
       </>}
@@ -366,7 +367,7 @@ function FindingsTab({ record, actions, language }: { record: InspectionRecord; 
       return <article className="inspection-finding ux-finding" key={finding.id}>
         <div className="ux-finding-head"><div><strong>{finding.title}</strong>{finding.description && <span>{finding.description}</span>}<FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div><PriorityBadge priority={finding.priority} label={priorityText(finding.priority, language)} /></div>
         <div className="ux-finding-actions"><span className="ux-muted">{t.actionsLinked}: {plural(language, "action", linked.length)}</span>
-          {linked.map((action) => <Link key={action.id} className="ux-link" href={`/app/actions/${action.id}`}>{action.id}</Link>)}
+          {linked.map((action) => <Link key={action.id} className="ux-link" href={actionHref(action.id)}>{action.id}</Link>)}
           {/* C2-16: a flag is a marker only. It never creates a corrective action, so there is no "create action" button here (CAPA is out of scope). */}</div>
       </article> })}
   </>
