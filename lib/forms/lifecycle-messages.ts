@@ -34,6 +34,7 @@ export const ui = {
   newForm: { en: "New form", ar: "نموذج جديد" },
   authoring: { en: "Reusable template authoring · local browser storage", ar: "إنشاء نموذج قابل لإعادة الاستخدام · تخزين محلي في المتصفح" },
   sectionSettings: { en: "Section settings", ar: "إعدادات القسم" },
+  compareBtn: { en: "Compare versions", ar: "قارن الإصدارات" }, compareNeedTwo: { en: "Needs two published versions", ar: "تحتاج إصدارين منشورين" }, compareFrom: { en: "From", ar: "من" }, compareTo: { en: "To", ar: "إلى" }, compareClose: { en: "Close", ar: "إغلاق" }, compareSame: { en: "No differences between these versions.", ar: "لا فروقات بين هذين الإصدارين." }, compareSameVersion: { en: "Pick two different versions.", ar: "اختر إصدارين مختلفين." }, compareNote: { en: "Shows differences only. Question order is not a difference.", ar: "تظهر الفروقات فقط. ترتيب الأسئلة ليس فرقاً." },
   added: { en: "added", ar: "أُضيف" }, removed: { en: "removed", ar: "حُذف" }, changed: { en: "changed", ar: "تغيّر" },
   fields: { label: { en: "label", ar: "النص" }, type: { en: "type", ar: "النوع" }, options: { en: "options", ar: "الخيارات" }, score: { en: "score", ar: "الدرجة" }, rules: { en: "rules", ar: "القواعد" }, required: { en: "required", ar: "إلزامي" } },
 }
