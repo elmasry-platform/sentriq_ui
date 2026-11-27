@@ -46,7 +46,8 @@ export const MIN_RETURN_REASON_LENGTH = 5
 export const OUTBOX_MAX_AGE_DAYS = 14
 
 /** Length of a written reply in characters a person sees (code points, trimmed). Not UTF-16 units: an emoji counts 1. The server must count the same way. */
-export const charCount = (text: string | undefined) => [...(text ?? "").trim()].length
+/** Same rule as the DB: code points after removing ALL whitespace (tabs, NBSP, newlines) and zero-width characters (U+200B-200D, U+2060, U+FEFF). "a b c" = 3. One rule for reasons, change notes and the unchanged reply. */
+export const charCount = (text: string | undefined) => [...(text ?? "").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "")].length
 
 /** Same value as MIN_UNCHANGED_REPLY in repository.ts (kept apart so policy.ts has no imports). */
 export const MIN_UNCHANGED_REPLY_LENGTH = 10

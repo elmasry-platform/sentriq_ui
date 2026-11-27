@@ -241,7 +241,7 @@ export class LocalInspectionRepository implements InspectionRepository {
     return this.update(id, input.expectedRevision, (record) => {
       if (record.status !== "approved") throw new InspectionError("REOPEN_NOT_APPROVED")
       const reason = input.reason?.trim()
-      if (!reason || reason.length < MIN_RETURN_REASON) throw new InspectionError("REASON_REQUIRED")
+      if (!reason || charCount(reason) < MIN_RETURN_REASON) throw new InspectionError("REASON_REQUIRED")
       const cycle = record.cycle ?? 0
       const approvals = record.reviewHistory.filter((entry) => entry.decision === "approved" && (entry.cycle ?? 0) === cycle)
       const lastApproval = approvals[approvals.length - 1]
@@ -260,7 +260,7 @@ export class LocalInspectionRepository implements InspectionRepository {
       if (decision.stage && decision.stage !== stage) throw new InspectionError("WRONG_STAGE")
       if (decision.actorId === record.inspectorId) throw new InspectionError("SELF_REVIEW")
       const reason = decision.reason?.trim()
-      if (decision.decision === "returned" && (!reason || reason.length < MIN_RETURN_REASON)) throw new InspectionError("REASON_REQUIRED")
+      if (decision.decision === "returned" && (!reason || charCount(reason) < MIN_RETURN_REASON)) throw new InspectionError("REASON_REQUIRED")
       const cycle = record.cycle ?? 0
       const approvedEarlier = record.reviewHistory.some((entry) => (entry.cycle ?? 0) === cycle && entry.decision === "approved" && entry.actorId === decision.actorId)
       if (decision.decision === "approved" && approvedEarlier) throw new InspectionError("ALREADY_REVIEWED")
