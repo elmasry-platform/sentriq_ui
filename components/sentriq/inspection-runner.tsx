@@ -8,6 +8,7 @@ import { inspectionRepository, type InspectionAnswer, type InspectionFinding, ty
 import { purgedNotice } from "@/lib/inspections/messages"
 import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
+import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
 import { blockedReason, blockedReasonText } from "@/lib/inspections/messages"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
@@ -29,12 +30,17 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const rtl = language === "ar"
   const t = words[language]
   const form = template?.snapshot
+  // Picked photos and files live in IndexedDB so a refresh or a closed tab does not lose them (G-3).
+  const blobStore = useMemo<BlobStore | undefined>(() => { try { return typeof indexedDB === "undefined" ? undefined : createIndexedDbBlobStore() } catch { return undefined } }, [])
+  const evidenceScope = evidenceBase({ userId, workspaceId: initial.workspaceId }, initial.id)
+  const [storageNote, setStorageNote] = useState("")
   // One queue per user and company. Another person on the same phone never sees or sends it.
   const outbox = useMemo(() => createOutbox({ userId: userId, workspaceId: initial.workspaceId }), [userId, initial.inspectorId, initial.workspaceId])
   const [record, setRecord] = useState(initial)
   const [purged, setPurged] = useState(0)
   useEffect(() => { setPurged(outbox.takePurged()) }, [outbox])
-  const purgeNote = purged > 0 ? <p className="inspection-offline" role="status">{purgedNotice(OUTBOX_MAX_AGE_DAYS, language)}</p> : null
+  const purgeNote0 = purged > 0 ? <p className="inspection-offline" role="status">{purgedNotice(OUTBOX_MAX_AGE_DAYS, language)}</p> : null
+  const purgeNote = <>{purgeNote0}{storageNote && <p className="inspection-offline" role="alert">{storageNote}</p>}</>
   const [sectionIndex, setSectionIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => Object.fromEntries(initial.answers.map((item) => [item.questionId, item.value])))
   const [touched, setTouched] = useState<Set<string>>(new Set())
@@ -47,7 +53,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})
   const [flagPhotoError, setFlagPhotoError] = useState("")
-  const [draftFinding, setDraftFinding] = useState({ title: "", description: "", priority: "medium" as InspectionFinding["priority"], photos: [] as { name: string; size: number }[] })
+  const [draftFinding, setDraftFinding] = useState({ title: "", description: "", priority: "medium" as InspectionFinding["priority"], photos: [] as { name: string; size: number; file?: File }[] })
   const [showReview, setShowReview] = useState(false)
   const [syncState, setSyncState] = useState<SyncState>(() => { if (initial.status === "submitted") return "submitted"; const entry = createOutbox({ userId: userId, workspaceId: initial.workspaceId }).entry(initial.id); return entry ? (entry.state === "conflict" ? "conflict" : entry.state === "blocked" ? "blocked" : "queued") : "draft" })
   const [conflictItems, setConflictItems] = useState<ConflictItem[] | null>(null)
@@ -164,7 +170,28 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const updateEvidence = (question: Question, files: File[]) => {
     setEvidenceUrls((current) => { current[question.id]?.forEach((url) => URL.revokeObjectURL(url)); return { ...current, [question.id]: files.map((file) => URL.createObjectURL(file)) } })
     setAnswer(question, files)
+    if (blobStore) persistFiles(blobStore, evidenceScope, question.id, files).catch(() => setStorageNote(language === "ar" ? "تعذر حفظ الصور على هذا الهاتف. أبقِ هذه الصفحة مفتوحة." : "Could not save the photos on this phone. Keep this page open."))
   }
+  // After a refresh the answers hold file names only. Bring the files back from the device; a name with no stored file is said, not invented.
+  useEffect(() => {
+    if (!blobStore || !form) return
+    let cancelled = false
+    ;(async () => {
+      let lost = 0
+      for (const question of form.questions) {
+        if (question.type !== "photo" && question.type !== "file") continue
+        const names = (answers[question.id] as unknown[] | undefined)?.filter((v): v is string => typeof v === "string") ?? []
+        if (names.length === 0) continue
+        const { files, missing } = await restoreFiles(blobStore, evidenceScope, question.id, names); lost += missing.length
+        if (cancelled || files.length === 0) continue
+        setEvidenceUrls((current) => ({ ...current, [question.id]: files.map((file) => URL.createObjectURL(file)) }))
+        setAnswers((current) => ({ ...current, [question.id]: files }))
+      }
+      if (!cancelled && lost > 0) setStorageNote(language === "ar" ? `${lost} من الملفات لم تعد على هذا الهاتف. أضفها مرة أخرى.` : `${lost} file(s) are no longer on this phone. Add them again.`)
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blobStore, evidenceScope])
   useEffect(() => () => Object.values(evidenceUrls).flat().forEach((url) => URL.revokeObjectURL(url)), [evidenceUrls])
 
   const goToSection = (index: number) => { setShowReview(false); setSectionIndex(index); topRef.current?.scrollIntoView({ block: "start" }) }
@@ -195,8 +222,11 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
   const addFinding = () => {
     if (!flagging || !draftFinding.title.trim()) return
-    setFindings((current) => [...current, { id: `FND-${Date.now()}`, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const })) }])
-    setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number }[] })
+    const findingId = `FND-${Date.now()}`
+    const picked = draftFinding.photos.flatMap((p) => (p.file ? [p.file] : []))
+    if (blobStore && picked.length > 0) persistFiles(blobStore, evidenceScope, `flag:${findingId}`, picked).catch(() => setStorageNote(language === "ar" ? "تعذر حفظ الصور على هذا الهاتف. أبقِ هذه الصفحة مفتوحة." : "Could not save the photos on this phone. Keep this page open."))
+    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
+    setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
   }
 
   const [locating, setLocating] = useState("")
@@ -320,7 +350,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
         const flagged = findings.filter((finding) => finding.questionId === question.id).length
         return <article className={`runner-question${show ? " has-error" : ""}`} id={`question-${question.id}`} key={question.id}>
           <div className="runner-question-title"><span className="ux-qnum">{localDigits(String(visibleQuestions.filter((item) => item.type !== "instruction").indexOf(question) + 1).padStart(2, "0"), language)}</span><label htmlFor={`input-${question.id}`}>{questionLabel(question, language)}{runtime[question.id]?.required && <b aria-label={t.required}> *</b>}</label>
-            <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: questionLabel(question, language), description: "", priority: "medium", photos: [] as { name: string; size: number }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button></div>
+            <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: questionLabel(question, language), description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button></div>
           {question.help[language] && <p className="ux-help">{question.help[language]}</p>}
           {flaggedIds.has(question.id) && <p className="runner-flagged-chip">{t.flaggedByReviewer}</p>}
           {lockedQuestion(question.id) ? <fieldset disabled className="runner-locked"><legend className="sr-only">{t.lockedNotFlagged}</legend>{field(question)}<small>{t.lockedNotFlagged}</small></fieldset> : field(question)}
@@ -346,7 +376,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <label>{t.title}<input data-autofocus value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
       <label>{t.description}<textarea value={draftFinding.description} onChange={(event) => setDraftFinding({ ...draftFinding, description: event.target.value })} /></label>
       <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{language === "ar" ? "منخفضة" : "Low"}</option><option value="medium">{language === "ar" ? "متوسطة" : "Medium"}</option><option value="high">{language === "ar" ? "عالية" : "High"}</option></select></label>
-      <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size }))] }); event.target.value = "" }} /></label>
+      <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size, file: f as File }))] }); event.target.value = "" }} /></label>
       {flagPhotoError && <p className="lc-error" role="alert">{flagPhotoError}</p>}
       <FlagPhotoList language={language} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
       <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setFlagging(null)}>{t.cancel}</button><button type="button" className="button-primary" disabled={!draftFinding.title.trim()} onClick={addFinding}>{t.saveFinding}</button></div>

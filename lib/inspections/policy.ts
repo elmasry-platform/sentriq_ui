@@ -68,3 +68,6 @@ export const EVIDENCE_FILE_EXT = ["pdf"] as const
 /** Archives (zip, 7z) are refused in the UI for now. Server decision in M05. */
 export const EVIDENCE_ARCHIVES_ALLOWED = false
 export const EVIDENCE_ARCHIVE_EXT = ["zip", "7z"] as const
+
+/** False until DE's 062: the server has no field for findings (flags) or the 10-character "nothing changed" reply. While false, the outbox holds such an entry instead of sending it. */
+export const SERVER_ACCEPTS_FINDINGS_AND_REPLY = false
