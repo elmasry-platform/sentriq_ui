@@ -1,12 +1,14 @@
 import type { FormDefinition, Question } from "./domain.ts"
 
-export type QuestionChange = { id: string; fields: ("label" | "type" | "options" | "score" | "rules" | "required")[] }
+export type QuestionChange = { id: string; fields: ("label" | "type" | "options" | "score" | "rules" | "required" | "settings")[] }
 export type FormDiff = { added: string[]; removed: string[]; changed: QuestionChange[]; sectionsChanged: string[]; titleChanged: boolean; same: boolean }
-// Covered: questions (label, type, options, score, rules, required), section titles and which questions sit in which section, the form title.
+// Covered: questions (label, type, options, score, rules incl. show/hide, required, settings = other config and help text), section titles and which questions sit in which section, the form title.
 // NOT covered: repeat-group settings (the repeat group does not exist yet) and the languages list (no such field in the local model, the server read view will carry it).
 type Snap = Pick<FormDefinition, "questions"> & Partial<Pick<FormDefinition, "sections" | "title">>
 
 const opts = (q: Question) => JSON.stringify((q.config.choices ?? []).map((c) => [c.id, c.label.en, c.label.ar]))
+/** Everything else a reviewer could rely on: all choice fields (values, scores), the other settings (limits, min/max, content) and the help text. */
+const settings = (q: Question) => JSON.stringify([(q.config.choices ?? []).map((c) => c), { ...q.config, choices: undefined }, q.help])
 const rules = (q: Question) => JSON.stringify(q.conditions.map((c) => [c.id, c.sourceQuestionId, c.operator, c.value, c.targetQuestionId, c.effect]).sort())
 
 /** Compare two versions by question key. Names the changed fields exactly (C1-7). Order of questions is not a change. */
@@ -23,6 +25,7 @@ export function compareVersions(before: Snap | undefined, after: Snap): FormDiff
     if (JSON.stringify(p.scoring) !== JSON.stringify(q.scoring)) fields.push("score")
     if (rules(p) !== rules(q)) fields.push("rules")
     if (p.required !== q.required) fields.push("required")
+    if (settings(p) !== settings(q)) fields.push("settings")
     if (fields.length) changed.push({ id, fields })
   }
   const sa = new Map((before?.sections ?? []).map((x) => [x.id, x])), sectionsChanged: string[] = []
