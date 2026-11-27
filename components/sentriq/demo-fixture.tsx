@@ -1,8 +1,10 @@
 "use client"
 // DEMO ONLY. Mock data in this browser (localStorage). Not a product page. Lets QA reach states that are hard to reach by hand:
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
-// Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
+// Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
+import { InspectionDetail } from "@/components/sentriq/inspections"
+import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
 import { emptyForm, createQuestion } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
@@ -15,6 +17,8 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
+  { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
+  { id: "compare", label: "Form with 2 published versions: Compare versions" },
   { id: "empty", label: "Form with no questions" },
   ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
 ]
@@ -32,11 +36,13 @@ function buildForm(empty: boolean) {
     mk("gps", "q6", "Location", "الموقع"),
     mk("attestation", "q7", "I confirm the checks were done", "أؤكد إجراء الفحوصات"),
   ]
+  const q1 = qs[0].config.choices; if (q1) q1.forEach((c, i) => { c.id = `q1_choice_${i + 1}` })
   form.questions = qs; sec.questionIds = qs.map((q) => q.id)
   return form
 }
 
 export function DemoFixture() {
+  const [showCompare, setShowCompare] = useState(false)
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
   useEffect(() => {
     const p = new URLSearchParams(location.search)
@@ -54,6 +60,11 @@ export function DemoFixture() {
       x = inspectionRepository.review(r.id, { decision: "returned", actorId: "rev_demo", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
       r = x
     }
+    if (scenario === "approved" && r.status === "draft") {
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[0]?.id ?? "" }], r.revision, [], undefined, { deviceAt: new Date(Date.now() - 20 * 60000).toISOString() })
+      for (const stage of ["reviewer_1", "reviewer_2", "final_reviewer"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: `rev_${stage}`, expectedRevision: x.revision, stage } as never)
+      r = x
+    }
     const ob = createOutbox({ userId, workspaceId: ws })
     const queuedLike = scenario === "queued" || scenario === "conflict" || scenario.startsWith("blocked:")
     if (queuedLike && !ob.entry(r.id)) {
@@ -65,6 +76,12 @@ export function DemoFixture() {
   }, [])
   if (!state) return null
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
+  const compareForm = (() => {
+    if (state.scenario !== "compare") return null
+    const f = buildForm(false); const { publishedVersions: _omit, ...snap1 } = structuredClone(f)
+    const snap2 = structuredClone(snap1); snap2.questions[0].title.en = "Is the whole area safe?"; snap2.questions[3].required = true; snap2.questions.splice(6, 1); snap2.sections[0].questionIds = snap2.questions.map((q) => q.id)
+    return { ...f, status: "Published" as const, publishedVersions: [{ id: "v1", version: 1, publishedAt: "2026-01-01T00:00:00.000Z", snapshot: snap1 }, { id: "v2", version: 2, publishedAt: "2026-02-01T00:00:00.000Z", snapshot: snap2 }] } as never
+  })()
   const reset = async () => { resetDemoData(localStorage); try { await resetDemoBlobs(createIndexedDbBlobStore()) } catch { /* no IndexedDB: nothing to remove */ } location.reload() }
   return <main className="main-content">
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13, boxSizing: "border-box", maxWidth: "100%", overflowWrap: "anywhere" }}>
@@ -75,6 +92,8 @@ export function DemoFixture() {
       <div style={{ marginTop: 6, display: "flex", gap: 8 }}><button type="button" onClick={() => setLang("en")}>EN</button><button type="button" onClick={() => setLang("ar")}>AR</button><button type="button" onClick={reset}>Reset demo data</button></div>
       {state.scenario === "returned" && <p style={{ margin: "6px 0 0" }}>No-change resubmit box: leave the answers as they are and press Submit.</p>}
     </div>
-    <InspectionRunner userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />
+    {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
+    {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
