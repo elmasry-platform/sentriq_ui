@@ -8,7 +8,7 @@ export type ReviewStageId = Exclude<InspectionStage, null>
 export type InspectionAnswer = { questionId: string; value: unknown }
 export type ReviewEntry = { id: string; stage: string; decision: "approved" | "returned" | "reopened"; actorId: string; at: string; reason?: string; revision: number; cycle?: number; flaggedQuestionIds?: string[]; answersAtReturn?: InspectionAnswer[]; notified?: string[] }
 export type SubmissionEvent = { id: string; at: string; cycle: number; kind: "submitted" | "resubmitted" | "resubmitted_without_change"; changedQuestionIds: string[]; path?: "resume" | "restart"; stage?: string; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
-export type SubmitMeta = { reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
+export type SubmitMeta = { confirmHiddenQuestionIds?: string[]; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
 export type InspectionFinding = {
   id: string
   questionId: string

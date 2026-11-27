@@ -16,10 +16,25 @@ export const BLOCKING_CODES = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_M
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
 export type BatchOp = { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
+/** The server keeps one row per (tenant, clientOpId): two ops must NOT share an id. Each op gets its own id derived from the entry's clientId and the op
+ *  name, so a retry sends the same ids. Name-based and shaped like a UUID (version 5 layout); a 4 x 32-bit FNV hash, not a cryptographic one. */
+export function opClientId(clientId: string, kind: "answers" | "submit"): string {
+  const words = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b].map((seed) => { let h = seed >>> 0; for (const ch of `${clientId}|${kind}|${seed}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 } return h })
+  const hex = words.map((w) => w.toString(16).padStart(8, "0")).join("")
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
 export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId">): BatchOp[] => [
-  { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: e.clientId },
-  { kind: "submit", expectedRevision: e.expectedRevision + 1, meta: e.meta, clientId: e.clientId },
+  { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: opClientId(e.clientId, "answers") },
+  { kind: "submit", expectedRevision: e.expectedRevision + 1, meta: e.meta, clientId: opClientId(e.clientId, "submit") },
 ]
+/** The ONE place that maps a UI op to the real server fields (061 amend): op, tenantId, inspectionId, clientOpId, expectedRevision, answers, confirmHiddenQuestionIds.
+ *  The server ops are start, answers, submit; the UI plans answers and submit (a start op is not planned here yet).
+ *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
+ *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it. */
+export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string }) {
+  const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision }
+  return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
+}
 export type OpResult = { ok: true; record?: InspectionRecord } | { ok: false; code: string }
 /** A server that takes the whole batch. Returns one result per op, in order. */
 export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): OpResult[] }
