@@ -122,3 +122,12 @@ test("purge is never silent: takePurged reports how many were removed once, then
   assert.equal(outbox.takePurged(), 0)
 })
 test("nothing purged: no message", () => { const { record, outbox } = setup(); outbox.enqueue(input(record, "yes")); assert.equal(outbox.takePurged(), 0) })
+
+for (const code of ["revision_conflict", "previous_op_rejected"]) test(`server code ${code} is "needs refresh": answers kept, not dropped, not retried`, () => {
+  const { repository, record, outbox } = setup()
+  outbox.enqueue(input(record, "mine"))
+  const failing = { submit: () => { throw Object.assign(new Error(code), { code }) } } as unknown as typeof repository
+  assert.equal(outbox.flush(failing, true)[0].outcome, "conflict")
+  assert.equal(outbox.entry(record.id)?.state, "conflict"); assert.deepEqual(outbox.entry(record.id)?.answers, rows("mine"))
+  assert.equal(outbox.flush(failing, true).length, 0)
+})

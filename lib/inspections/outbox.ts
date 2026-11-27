@@ -7,6 +7,8 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
 //
 // Real build: this must move to IndexedDB (with a persistent-storage request) and carry photo blobs with their own
 // upload status. Server contract: the payload fingerprint must be SHA-256 of the canonical answers, not this 32-bit hash.
+/** Server names for "someone else wrote first": local STALE_REVISION, DB revision_conflict (first op) and previous_op_rejected (later ops of the same batch). All mean "needs refresh": keep the answers, re-base, never drop. */
+export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "previous_op_rejected"]
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
 export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline"; record?: InspectionRecord; code?: string }
@@ -88,7 +90,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
         const code = (error as { code?: string }).code ?? "UNKNOWN"
-        const conflict = code === "STALE_REVISION"
+        const conflict = CONFLICT_CODES.includes(code)
         const blocked = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED"].includes(code)
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : "offline", code })
