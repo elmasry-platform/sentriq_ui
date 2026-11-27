@@ -8,7 +8,7 @@ import { inspectionRepository, type InspectionAnswer, type InspectionFinding, ty
 import { purgedNotice } from "@/lib/inspections/messages"
 import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
-import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, type BlobStore } from "@/lib/inspections/blob-store"
+import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
 import { blockedReason, blockedReasonText, criticalFlagNote } from "@/lib/inspections/messages"
 import { minReviewStages } from "@/lib/inspections/policy"
@@ -139,7 +139,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, navigator.onLine, current.id)[0]
       if (!result || result.outcome === "offline") setSyncState("queued")
-      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted") }
+      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
     }, 0)
   }
@@ -185,7 +185,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
         if (names.length === 0) continue
         const { files, missing } = await restoreFiles(blobStore, evidenceScope, question.id, names); lost += missing.length
         if (cancelled || files.length === 0) continue
-        setEvidenceUrls((current) => ({ ...current, [question.id]: files.map((file) => URL.createObjectURL(file)) }))
+        setEvidenceUrls((current) => { current[question.id]?.forEach((url) => URL.revokeObjectURL(url)); return { ...current, [question.id]: files.map((file) => URL.createObjectURL(file)) } })
         setAnswers((current) => ({ ...current, [question.id]: files }))
       }
       if (!cancelled && lost > 0) setStorageNote(language === "ar" ? `${lost} من الملفات لم تعد على هذا الهاتف. أضفها مرة أخرى.` : `${lost} file(s) are no longer on this phone. Add them again.`)

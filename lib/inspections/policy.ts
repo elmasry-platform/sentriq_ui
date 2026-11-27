@@ -69,8 +69,11 @@ export const EVIDENCE_FILE_EXT = ["pdf"] as const
 export const EVIDENCE_ARCHIVES_ALLOWED = false
 export const EVIDENCE_ARCHIVE_EXT = ["zip", "7z"] as const
 
-/** False until DE's 062: the server has no field for findings (flags) or the 10-character "nothing changed" reply. While false, the outbox holds such an entry instead of sending it. */
-export const SERVER_ACCEPTS_FINDINGS_AND_REPLY = false
+/** The server has no field for findings (flags) until DE builds one, and after 062 findings still have no sync path: keep false.
+ *  The outbox holds an entry with findings instead of sending it (it would be dropped silently). */
+export const SERVER_ACCEPTS_FINDINGS = false
+/** The 10-character "nothing changed" reply: set true once DE's 062 is applied. While false, the outbox holds an entry with a reply. */
+export const SERVER_ACCEPTS_REPLY = false
 
 /** A flag with severity "critical" forces at least one review stage for that record, whatever the template chain says (C2-16, C3-1).
  *  UI preview only: the server decides and enforces it (DE 062). A flag is still a marker: it never creates a corrective action. */

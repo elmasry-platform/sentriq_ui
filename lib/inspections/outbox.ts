@@ -1,4 +1,4 @@
-import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS_AND_REPLY } from "./policy.ts"
+import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -121,7 +121,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         let record: InspectionRecord | undefined
         if ("applyOps" in repository) {
           // The server cannot take findings or the reply yet: sending would drop them silently. Hold the whole entry, keep it queued, send nothing.
-          if (!SERVER_ACCEPTS_FINDINGS_AND_REPLY && (item.findings.length > 0 || item.meta?.reply)) {
+          if ((!SERVER_ACCEPTS_FINDINGS && item.findings.length > 0) || (!SERVER_ACCEPTS_REPLY && item.meta?.reply)) {
             write(read().map((row) => row.clientId === item.clientId ? { ...row, state: "queued" as const, attempts: row.attempts - 1, lastError: WAITING_FOR_SERVER } : row))
             results.push({ inspectionId: item.inspectionId, outcome: "offline", code: WAITING_FOR_SERVER }); continue
           }
