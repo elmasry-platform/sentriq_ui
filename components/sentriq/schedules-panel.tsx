@@ -1,6 +1,6 @@
 "use client"
 // M07 schedules screens. UI only, mock only: the server generates occurrences, dates and audit. Not mounted on any route yet.
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { cancel, createSchedule, FREQUENCIES, localDateOf, overdueCount, reassign, ScheduleError, upgradeToLatest, isOverdueOccurrence, type Frequency, type Schedule, type TemplateRef } from "@/lib/schedules/model"
 import { S, scheduleError, t, type Lang } from "@/lib/schedules/messages"
 import { localDigits } from "@/lib/sentriq/format"
@@ -12,8 +12,10 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
   const [list, setList] = useState<Schedule[]>(initial)
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
-  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: "2026-12-01", due: 17, timezone: "" })
+  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), due: 17, timezone: "" })
   const [reason, setReason] = useState("")
+  const [confirmSeries, setConfirmSeries] = useState(false)
+  const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone") } catch { return ["Africa/Cairo", "UTC"] } }, [])
   const run = (fn: () => void) => { try { fn(); setError("") } catch (e) { setError(e instanceof ScheduleError ? scheduleError(e.code, lang) : String(e)) } }
   const update = (s: Schedule) => setList((cur) => cur.map((x) => x.id === s.id ? s : x))
   const name = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? id
@@ -30,7 +32,8 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label>{t(S.start, lang)}<input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></label>
       {form.startDate && form.startDate < new Date().toISOString().slice(0, 10) && <p className="lc-banner lc-warn" role="status">{t(S.pastStart, lang)}</p>}
       <label>{t(S.due, lang)}<input type="number" min={0} max={48} step="0.5" value={form.due} onChange={(e) => setForm({ ...form, due: Number(e.target.value) })} /></label>
-      <label>{t(S.timezone, lang)}<input dir="ltr" value={form.timezone} placeholder={sites.find((x) => x.id === form.siteId)?.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></label>
+      <label>{t(S.timezone, lang)}<input dir="ltr" list="sch-zones" aria-describedby="sch-tz-hint" value={form.timezone} placeholder={sites.find((x) => x.id === form.siteId)?.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></label>
+      <datalist id="sch-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist><small id="sch-tz-hint" className="ux-muted">{t(S.tzHint, lang)}</small>
       <button type="button" className="ib-primary" onClick={() => run(() => { const tpl = templates.find((x) => x.id === form.templateId)!; const site = sites.find((x) => x.id === form.siteId)!
         const s = createSchedule({ id: `sch_${list.length + 1}`, template: tpl, siteId: site.id, siteTimezone: site.timezone, timezone: form.timezone || undefined, assigneeId: form.assigneeId, frequency: form.frequency, startDate: form.startDate, dueOffsetHours: form.due, actor })
         setList([...list, s]); setOpenId(s.id) })}>{t(S.save, lang)}</button>
@@ -43,13 +46,13 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       {(latest(open)?.version ?? 0) > open.pinnedVersion && <div className="sch-upgrade"><button type="button" className="ib-secondary" onClick={() => run(() => update(upgradeToLatest(open, latest(open)!, actor)))}>{t(S.useLatest, lang)}</button>
         {!open.started && <><button type="button" className="ib-secondary" onClick={() => run(() => update(upgradeToLatest(open, latest(open)!, actor, { mandatory: true })))}>{t(S.mandatory, lang)}</button><small>{t(S.mandatoryNote, lang)}</small></>}</div>}
       <label className="lc-field">{t(S.reason, lang)}<textarea dir="auto" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-      <button type="button" className="ib-secondary" onClick={() => run(() => update(cancel(open, "series", reason, actor)))}>{t(S.cancelSeries, lang)}</button>
+      <button type="button" className="ib-secondary" onClick={() => { if (!confirmSeries) { setConfirmSeries(true); return } setConfirmSeries(false); run(() => { update(cancel(open, "series", reason, actor)); setReason("") }) }}>{confirmSeries ? t(S.confirmSeries, lang) : t(S.cancelSeries, lang)}</button>
       <h3>{t(S.occurrences, lang)}</h3>
       <ol className="sch-occ">{open.occurrences.map((o) => <li key={o.id} className={isOverdueOccurrence(o) ? "is-overdue" : ""}>
         <strong>{when(o.dueAt, open.timezone)}</strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>
         <span>{t(S.history, lang)}: {o.assignmentHistory.map((h) => name(people, h.assigneeId)).join(" → ")}</span>
         {o.status === "open" && <div className="sch-actions"><select aria-label={t(S.reassign, lang)} value={o.assigneeId} onChange={(e) => run(() => update(reassign(open, o.id, e.target.value, actor)))}>{people.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-          <button type="button" className="ib-secondary" onClick={() => run(() => update(cancel(open, { occurrenceId: o.id }, reason, actor)))}>{t(S.cancelOne, lang)}</button></div>}</li>)}</ol>
+          <button type="button" className="ib-secondary" onClick={() => run(() => { update(cancel(open, { occurrenceId: o.id }, reason, actor)); setReason("") })}>{t(S.cancelOne, lang)}</button></div>}</li>)}</ol>
     </div>}
     <p className="ux-muted">{t(S.note, lang)}</p>
   </section>

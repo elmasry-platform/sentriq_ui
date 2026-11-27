@@ -87,7 +87,7 @@ test("cancelled series and retired template do not generate", () => {
   assert.equal(generateMore(s, 6, s.pinnedVersion, { ...tpl, state: "retired" }), s)
 })
 test("bad numbers and dates give ScheduleError, not RangeError", () => {
-  for (const bad of [{ dueOffsetHours: -1, startDate: "2026-11-28" }, { dueOffsetHours: 49, startDate: "2026-11-28" }, { dueOffsetHours: NaN, startDate: "2026-11-28" }, { dueOffsetHours: 5, startDate: "2026-02-30" }, { dueOffsetHours: 5, startDate: "28/11/2026" }, { dueOffsetHours: 5, startDate: "2026-11-28", count: 0 }, { dueOffsetHours: 5, startDate: "2026-11-28", count: 32 }])
-    assert.equal(code(() => checkInput(bad)), "schedule_invalid_offset")
+  for (const [bad, expected] of [[{ dueOffsetHours: -1, startDate: "2026-11-28" }, "schedule_invalid_offset"], [{ dueOffsetHours: 49, startDate: "2026-11-28" }, "schedule_invalid_offset"], [{ dueOffsetHours: NaN, startDate: "2026-11-28" }, "schedule_invalid_offset"], [{ dueOffsetHours: 5, startDate: "2026-02-30" }, "schedule_invalid_start"], [{ dueOffsetHours: 5, startDate: "28/11/2026" }, "schedule_invalid_start"], [{ dueOffsetHours: 5, startDate: "2026-11-28", count: 0 }, "schedule_invalid_count"], [{ dueOffsetHours: 5, startDate: "2026-11-28", count: 32 }, "schedule_invalid_count"]] as const)
+    assert.equal(code(() => checkInput(bad)), expected)
   assert.equal(code(() => mk({ dueOffsetHours: 50 })), "schedule_invalid_offset"); assert.equal(code(() => checkInput({ dueOffsetHours: 48, startDate: "2026-11-28", count: 31 })), undefined)
 })
