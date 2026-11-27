@@ -5,8 +5,10 @@ import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Check, ClipboardCheck, Clock3, FilePlus2, MapPin, Plus, Search, ShieldCheck, UserRound } from "lucide-react"
 import { actionRepository, type ActionRecord } from "@/lib/actions/repository"
+import type { Question } from "@/lib/forms/domain"
+import { sinceReturn, type SinceReturn } from "@/lib/inspections/since-return"
 import { inspectionRepository, isOverdue, reviewStagesOf, type InspectionFinding, type InspectionRecord, type InspectionStatus } from "@/lib/inspections/repository"
-import { can, demoActor, reviewStagesFor } from "@/lib/sentriq/demo-permissions"
+import { can, canReviewAnyStage, demoActor, reviewStagesFor } from "@/lib/sentriq/demo-permissions"
 import { completedLabel, errorMessage, formatDate, formatDateTime, formatNumber, plural, stageLabel, type Language } from "@/lib/sentriq/format"
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { Dialog } from "@/components/sentriq/dialog"
@@ -170,9 +172,9 @@ function NewInspectionDialog({ templates, language, role, workspaceId, onClose }
 
 /* ---------------------------------------------------------------- detail */
 
-type Tab = "overview" | "answers" | "findings" | "history" | "audit"
+type Tab = "overview" | "since" | "answers" | "findings" | "history" | "audit"
 
-function InspectionDetail({ record, template, language, role, fromReviews, onChange }: { record: InspectionRecord; template?: Template; language: Language; role: string; fromReviews: boolean; onChange: (record: InspectionRecord) => void }) {
+export function InspectionDetail({ record, template, language, role, fromReviews, onChange }: { record: InspectionRecord; template?: Template; language: Language; role: string; fromReviews: boolean; onChange: (record: InspectionRecord) => void }) {
   const t = words[language]
   const rtl = language === "ar"
   const access = accessFor(role)
@@ -192,7 +194,8 @@ function InspectionDetail({ record, template, language, role, fromReviews, onCha
   const doneStages = record.status === "approved" ? stages : record.reviewHistory.filter((entry) => entry.decision === "approved" && (entry.cycle ?? 0) === cycle).map((entry) => entry.stage)
   const questions = template?.snapshot.questions.filter((question) => question.type !== "instruction") ?? []
   const answered = questions.filter((question) => isAnswered(record.answers.find((answer) => answer.questionId === question.id)?.value)).length
-  const tabs: { key: Tab; text: string }[] = [{ key: "overview", text: t.details }, { key: "answers", text: t.answers }, { key: "findings", text: t.findings }, { key: "history", text: t.history }, { key: "audit", text: t.audit }]
+  const since = canReviewAnyStage(role) ? sinceReturn(record) : null
+  const tabs: { key: Tab; text: string }[] = [{ key: "overview", text: t.details }, ...(since ? [{ key: "since" as Tab, text: t.sinceReturn }] : []), { key: "answers", text: t.answers }, { key: "findings", text: t.findings }, { key: "history", text: t.history }, { key: "audit", text: t.audit }]
 
   return <section className="inspection-page" dir={rtl ? "rtl" : "ltr"}>
     <Link href={fromReviews ? "/app/reviews" : "/app/inspections"} className="inspection-back"><ArrowLeft size={16} aria-hidden="true" />{fromReviews ? t.reviews : t.inspections}</Link>
@@ -214,6 +217,7 @@ function InspectionDetail({ record, template, language, role, fromReviews, onCha
         <ReviewPanel record={record} questions={questions} language={language} role={role} onChange={onChange} />
         <ReopenMenu record={record} language={language} role={role} onChange={onChange} />
       </>}
+      {tab === "since" && since && <SinceTab since={since} questions={questions} language={language} />}
       {tab === "answers" && <><h2>{t.answers}</h2>{questions.length ? questions.map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong><span>{formatAnswer(question, record.answers.find((answer) => answer.questionId === question.id)?.value, language)}</span></div>) : <p>{t.noQuestions}</p>}</>}
       {tab === "findings" && <FindingsTab record={record} actions={actions} language={language} role={role} canCreate={can(role, "actions.create") && access.siteIds.includes(record.siteId)} onCreated={loadActions} />}
       {tab === "history" && <HistoryTab record={record} template={template} language={language} />}
@@ -246,6 +250,18 @@ function AuditTab({ record, language }: { record: InspectionRecord; language: La
     ...record.reviewHistory.map((entry) => ({ id: entry.id, at: entry.at, text: `${entry.decision === "approved" ? t.timelineApproved : t.timelineReturned} · ${stageLabel(language, entry.stage)}`, actor: personName(entry.actorId) !== "—" ? personName(entry.actorId) : demoActorLabel(entry.actorId) })),
   ].sort((a, b) => a.at.localeCompare(b.at))
   return <><h2>{t.audit}</h2><p className="ux-muted">{t.auditHint}</p><ol className="inspection-history">{events.map((event) => <li key={event.id}><strong>{event.text}</strong><span>{event.actor}</span><time dateTime={event.at}>{formatDateTime(event.at, language)}</time></li>)}<li><strong>Revision {record.revision}</strong><span>{t.updated}</span><time dateTime={record.updatedAt}>{formatDateTime(record.updatedAt, language)}</time></li></ol></>
+}
+
+/* ---------------------------------------------------------------- since my return */
+function SinceTab({ since, questions, language }: { since: SinceReturn; questions: Question[]; language: Language }) {
+  const t = words[language]
+  return <><h2>{t.sinceTitle}</h2><p className="ux-muted">{t.sinceFirst} {t.sinceUnchanged}: {formatNumber(since.unchangedCount, language)}</p>
+    {since.reply && <p className="inspection-since-reply" dir="auto"><strong>{t.sinceReply}:</strong> {since.reply}</p>}
+    {since.withoutChange && <p className="forms-notice">{t.sinceNone}</p>}
+    <ol className="inspection-since">{since.rows.map((row) => { const q = questions.find((item) => item.id === row.questionId)
+      return <li key={row.questionId} className={row.flagged ? "is-flagged" : ""}><strong>{q ? questionLabel(q, language) : row.questionId}</strong>
+        {row.flagged && <span className="since-tag">{row.changed ? t.sinceFlag : t.sinceFlaggedUnchanged}</span>}
+        {row.changed && q && <><span dir="auto"><em>{t.sinceBefore}:</em> {formatAnswer(q, row.before, language)}</span><span dir="auto"><em>{t.sinceAfter}:</em> {formatAnswer(q, row.after, language)}</span></>}</li> })}</ol></>
 }
 
 /* ---------------------------------------------------------------- history */
