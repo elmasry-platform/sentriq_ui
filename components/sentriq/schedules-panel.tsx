@@ -12,7 +12,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
   const [list, setList] = useState<Schedule[]>(initial)
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string>("")
-  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: localDateOf(new Date(Date.now() + 86_400_000).toISOString(), sites[0]?.timezone ?? "UTC"), due: 17, timezone: "" })
+  const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: localDateOf(new Date(Date.now() + 86_400_000).toISOString(), sites[0]?.timezone ?? "UTC"), due: 0, interval: 1, timezone: "" })
   const [reason, setReason] = useState("")
   const [confirmSeries, setConfirmSeries] = useState(false)
   const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone") } catch { return ["Africa/Cairo", "UTC"] } }, [])
@@ -30,12 +30,12 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label>{t(S.assignee, lang)}<select value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>{people.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
       <label>{t(S.frequency, lang)}<select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>{FREQUENCIES.map((f) => <option key={f} value={f}>{t(S[f], lang)}</option>)}</select></label>
       <label>{t(S.start, lang)}<input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></label>
-      {form.startDate && form.startDate < localDateOf(new Date().toISOString(), sites.find((x) => x.id === form.siteId)?.timezone ?? "UTC") && <p className="lc-banner lc-warn" role="status">{t(S.pastStart, lang)}</p>}
-      <label>{t(S.due, lang)}<input type="number" min={0} max={48} step="0.5" value={form.due} onChange={(e) => setForm({ ...form, due: Number(e.target.value) })} /></label>
+      <label>{t(S.interval, lang)}<input type="number" min={1} max={52} step="1" value={form.interval} onChange={(e) => setForm({ ...form, interval: Number(e.target.value) })} /></label>
+      <label>{t(S.due, lang)}<input type="number" min={0} max={365} step="1" value={form.due} onChange={(e) => setForm({ ...form, due: Number(e.target.value) })} /></label>
       <label>{t(S.timezone, lang)}<input dir="ltr" list="sch-zones" aria-describedby="sch-tz-hint" value={form.timezone} placeholder={sites.find((x) => x.id === form.siteId)?.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} /></label>
       <datalist id="sch-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist><small id="sch-tz-hint" className="ux-muted">{t(S.tzHint, lang)}</small>
       <button type="button" className="ib-primary" onClick={() => run(() => { const tpl = templates.find((x) => x.id === form.templateId)!; const site = sites.find((x) => x.id === form.siteId)!
-        const s = createSchedule({ id: `sch_${list.length + 1}`, template: tpl, siteId: site.id, siteTimezone: site.timezone, timezone: form.timezone || undefined, assigneeId: form.assigneeId, frequency: form.frequency, startDate: form.startDate, dueOffsetHours: form.due, actor })
+        const s = createSchedule({ id: `sch_${list.length + 1}`, template: tpl, siteId: site.id, siteTimezone: site.timezone, timezone: form.timezone || undefined, assigneeId: form.assigneeId, frequency: form.frequency, startDate: form.startDate, dueAfterDays: form.due, interval: form.interval, actor })
         setList([...list, s]); setOpenId(s.id) })}>{t(S.save, lang)}</button>
     </fieldset>
     {error && <p className="lc-error" role="alert">{error}</p>}
