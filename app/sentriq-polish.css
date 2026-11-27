@@ -482,3 +482,7 @@
 .platform-signout-note { margin: 8px 0; padding: 10px 12px; border: 1px solid #d9b8a8; border-radius: 8px; background: #fbefe9; color: #5a2a14; display: grid; gap: 8px; font-size: 14px }
 .platform-signout-note p { margin: 0 }
 .platform-signout-note button { min-height: 44px; justify-self: start }
+
+/* History row with two times: label above value, so it does not wrap into 4 lines at 390px (REVIEW 130) */
+.inspection-history .history-times { display: block; }
+.inspection-history .history-times time { display: block; margin-top: 2px; overflow-wrap: anywhere; }
