@@ -467,3 +467,13 @@
 .sch-list,.sch-occ { display:flex; flex-direction:column; gap:8px; margin:0; padding:0; list-style:none; }.sch-row { width:100%; display:flex; flex-direction:column; gap:3px; padding:10px 12px; border:1px solid var(--border); border-radius:5px; background:#fff; text-align:start; font:inherit; cursor:pointer; overflow-wrap:anywhere; }.sch-od { color:var(--danger); font-weight:700; }
 .sch-detail { display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--border); border-radius:5px; background:#fff; }.sch-occ li { display:flex; flex-direction:column; gap:3px; padding:9px 10px; border:1px solid var(--border); border-radius:4px; overflow-wrap:anywhere; }.sch-occ li.is-overdue { border-inline-start:4px solid var(--danger); }.sch-actions { display:flex; flex-wrap:wrap; gap:8px; }.sch-upgrade { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
 .form-review-overdue { color:var(--danger); font-weight:700; }
+
+/* Photos of one finding (F3) */
+.runner-flag-photos { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px }
+.runner-flag-photos li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line, #d9dee5); border-radius: 8px }
+.runner-flag-photos .runner-photo-name { flex: 1 1 80px; min-width: 0; overflow-wrap: anywhere }
+.runner-flag-photos .runner-badge { white-space: nowrap; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2f7; color: #1f2937 }
+.runner-flag-photos li.is-ready .runner-badge { background: #dcfce7; color: #14532d }
+.runner-flag-photos li.is-blocked { border-color: #b91c1c }
+.runner-flag-photos li.is-blocked .runner-badge { background: #fee2e2; color: #7f1d1d; white-space: normal; flex: 1 1 100% }
+.runner-flag-photos button { min-width: 44px; min-height: 44px }

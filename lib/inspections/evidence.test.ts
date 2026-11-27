@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { checkEvidence, evidenceMessage } from "./evidence.ts"
+import { checkEvidence, evidenceMessage, usedEvidenceBytes, filterEvidence } from "./evidence.ts"
 const MB = 1024 * 1024
 test("exactly at the limit is accepted, one byte over is rejected (image 10, file 25)", () => {
   assert.equal(checkEvidence({ name: "a.jpg", type: "image/jpeg", size: 10 * MB }), undefined); assert.equal(checkEvidence({ name: "a.jpg", type: "image/jpeg", size: 10 * MB + 1 }), "evidence_too_large")
@@ -20,6 +20,24 @@ test("extension tricks and extra types (name/type check only)", () => {
   for (const n of ["a.lnk", "a.reg", "a.vbe", "a.wsf", "a.hta", "a.cpl", "a.pif", "a.bin", "a.run", "a.dmg", "a.pkg", "a.deb", "a.rpm", "a.iso", "a.py", "a.php", "a.pl", "a.rb", "a.html", "a.htm", "a.svg", "a.xhtml", "a.docm", "a.xlsm", "a.pptm"]) assert.equal(b(n), "evidence_executable_blocked", n)
   assert.equal(b("a.png", "image/svg+xml"), "evidence_executable_blocked")
   for (const n of ["a.m4v", "a.3gp", "a.wmv", "a.flv", "a.mpg", "a.mpeg", "a.mp4."]) assert.equal(b(n), "evidence_video_not_allowed", n)
-  assert.equal(checkEvidence({ name: "noext", type: "", size: 10 * 1024 * 1024 + 1 }), undefined) // empty MIME = file (25 MB limit)
+  assert.equal(checkEvidence({ name: "notes.txt", type: "", size: 10 * 1024 * 1024 + 1 }), undefined) // empty MIME = file (25 MB limit)
   assert.equal(b("a.jpg", "image/jpeg"), undefined)
+})
+test("allowlist: only listed photo and file types, judged on the cleaned name", () => {
+  const b = (name: string, type = "") => checkEvidence({ name, type, size: 1 })
+  for (const n of ["a.jpg", "a.JPEG", "a.png", "a.webp", "a.heic", "a.pdf", "a.txt", "a.csv", "a.docx", "a.xlsx", "a.pptx"]) assert.equal(b(n), undefined, n)
+  for (const n of ["noext", "a.doc", "a.gif", "a.json", "a.rtf", "a.zip", "a.7z"]) assert.equal(b(n), "evidence_type_not_allowed", n)
+  assert.equal(b("a.exe\u200b"), "evidence_executable_blocked"); assert.equal(b("a.ex\u200be"), "evidence_executable_blocked"); assert.equal(b("a.exe\u202f"), "evidence_executable_blocked")
+  assert.equal(b("a.exe::$DATA"), "evidence_executable_blocked"); assert.equal(b("a.exe::$data."), "evidence_executable_blocked")
+  assert.equal(b("a.exe\0.jpg"), "evidence_type_not_allowed"); assert.equal(b("a.jpg\0"), "evidence_type_not_allowed")
+  assert.equal(b("a.mjs"), "evidence_executable_blocked"); assert.equal(b("a.ps1xml"), "evidence_executable_blocked")
+  assert.equal(b("evil.exe.jpg"), undefined) // last extension decides; the server checks the real file
+})
+test("used bytes come from saved evidence of the inspection, not only the open modal", () => {
+  const MBv = 1024 * 1024
+  const used = usedEvidenceBytes({ q1: [{ size: 60 * MBv }], q2: "text", q3: [{ size: 10 * MBv }] }, [{ photos: [{ size: 20 * MBv }] }])
+  assert.equal(used, 90 * MBv)
+  assert.equal(usedEvidenceBytes({ q1: [{ size: 60 * MBv }], q3: [{ size: 10 * MBv }] }, [], "q1"), 10 * MBv)
+  const r = filterEvidence([{ name: "a.pdf", type: "application/pdf", size: 5 * MBv }, { name: "b.pdf", type: "application/pdf", size: 6 * MBv }], used, "en")
+  assert.equal(r.kept.length, 1); assert.ok(r.problem.includes("100 MB"))
 })

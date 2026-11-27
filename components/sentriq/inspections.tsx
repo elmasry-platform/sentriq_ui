@@ -1,5 +1,6 @@
 "use client"
 
+import { FlagPhotoList } from "./flag-photo-list"
 import { usePortalSession } from "@/lib/portal/session"
 import Link from "next/link"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -364,7 +365,7 @@ function FindingsTab({ record, actions, language, role, canCreate, onCreated }: 
     {findings.length === 0 && <p className="ux-muted">{t.emptyHint}</p>}
     {findings.map((finding) => { const linked = actions.filter((action) => action.findingId === finding.id)
       return <article className="inspection-finding ux-finding" key={finding.id}>
-        <div className="ux-finding-head"><div><strong>{finding.title}</strong>{finding.description && <span>{finding.description}</span>}{(finding.photos?.length ?? 0) > 0 && <small dir="auto">{language === "ar" ? "صور الملاحظة" : "Photos of this finding"}: {finding.photos!.map((p) => p.name).join(", ")}</small>}</div><PriorityBadge priority={finding.priority} label={priorityText(finding.priority, language)} /></div>
+        <div className="ux-finding-head"><div><strong>{finding.title}</strong>{finding.description && <span>{finding.description}</span>}<FlagPhotoList language={language} photos={finding.photos ?? []} /></div><PriorityBadge priority={finding.priority} label={priorityText(finding.priority, language)} /></div>
         <div className="ux-finding-actions"><span className="ux-muted">{t.actionsLinked}: {plural(language, "action", linked.length)}</span>
           {linked.map((action) => <Link key={action.id} className="ux-link" href={`/app/actions/${action.id}`}>{action.id}</Link>)}
           {canCreate && <button type="button" className="button-outline ux-small" onClick={() => setCreatingFor(finding)}><Plus size={14} aria-hidden="true" />{t.createAction}</button>}</div>
