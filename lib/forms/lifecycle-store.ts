@@ -30,3 +30,6 @@ export function publishRequest(rec: FormLifecycle, actor: Actor, validationError
     return code === "form_change_note_required" ? { kind: "needs_note" } : { kind: "error", code }
   }
 }
+
+/** A typed change note belongs to one send. When the state changes (sent, returned, withdrawn, approved) the note is cleared. */
+export function noteAfterStateChange(prevState: string, nextState: string, note: string): string { return prevState === nextState ? note : "" }
