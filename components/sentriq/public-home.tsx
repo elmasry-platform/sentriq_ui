@@ -91,7 +91,7 @@ export function PublicHome() {
       <header className="public-header">
         <Link className="public-brand" href="/" aria-label="SENTRIQ"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link>
         <nav className="public-nav" aria-label={rtl ? "التنقل الرئيسي" : "Main navigation"}>{t.nav.map((label, index) => <a key={label} href={index === 2 ? "#modules" : index === 1 ? "#platform" : "#about"}>{label}</a>)}</nav>
-        <div className="public-actions"><button className="language-switch" onClick={() => setLanguage(rtl ? "en" : "ar")} aria-label={rtl ? "Switch to English" : "التغيير إلى العربية"}>{rtl ? "EN" : "عربي"}</button><Link className="public-signin" href="/login">{t.signIn}</Link><Link className="public-enter" href="/login">{t.enter}<ArrowUpRight size={15} /></Link></div>
+        <div className="public-actions"><button className="language-switch" onClick={() => setLanguage(rtl ? "en" : "ar")} aria-label={rtl ? "التبديل إلى الإنجليزية" : "Switch to Arabic"}>{rtl ? "EN" : "عربي"}</button><Link className="public-signin" href="/login">{t.signIn}</Link><Link className="public-enter" href="/login">{t.enter}<ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="public-hero">
         <div className="hero-copy">
@@ -99,7 +99,7 @@ export function PublicHome() {
           <h1>{t.title}</h1>
           <p className="public-lede">{t.subtitle}</p>
           <div className="hero-ctas"><a className="public-enter" href="#platform">{t.explore}<ArrowRight size={16} /></a><Link className="hero-text-link" href="/login">{t.enter}<ArrowUpRight size={15} /></Link></div>
-          <div className="hero-note"><span className="note-rule" />QHSE · RISK · COMPLIANCE · OPERATIONS</div>
+          <div className="hero-note"><span className="note-rule" />{rtl ? "الجودة · المخاطر · الامتثال · العمليات" : "QHSE · RISK · COMPLIANCE · OPERATIONS"}</div>
         </div>
         <div className="hero-product" aria-label={rtl ? "معاينة حية لمساحة عمل SENTRIQ" : "Live preview of the SENTRIQ workspace"}>
           <div className="hero-product-top"><span className="hero-product-dots"><i /><i /><i /></span><span className="hero-product-url">app.sentriq.com/overview</span><span className="hero-product-live">{t.liveWorkspace}</span></div>
@@ -108,14 +108,14 @@ export function PublicHome() {
               <OverviewDashboard data={data} language={language} search="" role="company_superadmin" workspaceId="ws_northstar" />
             </div>
           </div>
-          <div className="hero-product-foot"><span>ONE RECORD · SHARED CONTEXT</span><span>{t.connectionFoot}<ArrowDownRight size={13} /></span></div>
+          <div className="hero-product-foot"><span>{rtl ? "سجل واحد · سياق مشترك" : "ONE RECORD · SHARED CONTEXT"}</span><span>{t.connectionFoot}<ArrowDownRight size={13} /></span></div>
         </div>
       </section>
     </div>
 
     <section id="platform" className="lifecycle-section">
       <div className="section-heading lifecycle-top">
-        <p className="public-eyebrow">01 / PLATFORM</p>
+        <p className="public-eyebrow">{rtl ? "٠١ / المنصة" : "01 / PLATFORM"}</p>
         <h2>{t.lifecycle}</h2>
         <p>{t.lifecycleText}</p>
       </div>
@@ -131,7 +131,7 @@ export function PublicHome() {
 
     <section id="modules" className="modules-section">
       <div className="section-heading modules-intro">
-        <p className="public-eyebrow">02 / MODULE ECOSYSTEM</p>
+        <p className="public-eyebrow">{rtl ? "٠٢ / منظومة الوحدات" : "02 / MODULE ECOSYSTEM"}</p>
         <h2>{t.ecosystem}</h2>
         <p>{t.ecosystemText}</p>
         <Link href="/app/modules" className="module-link">{t.exploreModules} <ArrowUpRight size={15} /></Link>
@@ -148,21 +148,21 @@ export function PublicHome() {
 
     <section id="about" className="capabilities-section">
       <div className="section-heading">
-        <p className="public-eyebrow">03 / ENTERPRISE CAPABILITIES</p>
+        <p className="public-eyebrow">{rtl ? "٠٣ / قدرات المؤسسات" : "03 / ENTERPRISE CAPABILITIES"}</p>
         <h2>{t.capabilities}</h2>
       </div>
       <div className="capability-strip">{t.caps.map((cap) => <div className="capability-cell" key={cap.label}><span>{cap.label}</span><strong>{cap.text}</strong></div>)}</div>
     </section>
 
     <section className="closing-section">
-      <div><p className="public-eyebrow hero-eyebrow">SENTRIQ WORKSPACE</p><h2>{t.cta}</h2><p>{t.ctaText}</p></div>
+      <div><p className="public-eyebrow hero-eyebrow">{rtl ? "مساحة عمل SENTRIQ" : "SENTRIQ WORKSPACE"}</p><h2>{t.cta}</h2><p>{t.ctaText}</p></div>
       <Link className="public-enter" href="/login">{t.enter}<ArrowUpRight size={16} /></Link>
     </section>
 
     <footer className="public-footer">
       <Link className="public-brand" href="/"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link>
       <span>{t.footer}</span>
-      <div><Link href="#modules">Modules</Link><Link href="/login">Sign in</Link><button className="footer-language" onClick={() => setLanguage(rtl ? "en" : "ar")}>{rtl ? "English" : "العربية"}</button></div>
+      <div><Link href="#modules">{rtl ? "الوحدات" : "Modules"}</Link><Link href="/login">{t.signIn}</Link><button className="footer-language" onClick={() => setLanguage(rtl ? "en" : "ar")}>{rtl ? "English" : "العربية"}</button></div>
       <small>{t.copyright}</small>
     </footer>
   </main>
