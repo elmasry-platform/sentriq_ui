@@ -15,7 +15,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
   const [form, setForm] = useState({ templateId: templates[0]?.id ?? "", siteId: sites[0]?.id ?? "", assigneeId: people[0]?.id ?? "", frequency: "weekly" as Frequency, startDate: localDateOf(new Date(Date.now() + 86_400_000).toISOString(), sites[0]?.timezone ?? "UTC"), due: 0, interval: 1, timezone: "", title: "", endDate: "", reviewerId: "" })
   const [reason, setReason] = useState("")
   const [confirmSeries, setConfirmSeries] = useState(false)
-  const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone") } catch { return ["Africa/Cairo", "UTC"] } }, [])
+  const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone") } catch { return ["UTC"] } }, [])
   const run = (fn: () => void) => { try { fn(); setError("") } catch (e) { setError(e instanceof ScheduleError ? scheduleError(e.code, lang) : String(e)) } }
   const update = (s: Schedule) => setList((cur) => cur.map((x) => x.id === s.id ? s : x))
   const name = (opts: Option[], id: string) => opts.find((o) => o.id === id)?.label ?? id
