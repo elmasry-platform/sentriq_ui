@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, CloudOff, RefreshCw, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
 import { evaluateFormula, getQuestionRuntimeStates, roundCalculated, RUNNER_FIELD_TYPES, validateAnswer, type Question } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionAnswer, type InspectionFinding, type InspectionRecord } from "@/lib/inspections/repository"
-import { purgedNotice } from "@/lib/inspections/messages"
+import { expiringNotice, purgedNotice } from "@/lib/inspections/messages"
 import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
 import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
@@ -52,7 +52,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [purged, setPurged] = useState(0)
   useEffect(() => { setPurged(outbox.takePurged()) }, [outbox])
   const purgeNote0 = purged > 0 ? <p className="inspection-offline" role="status">{purgedNotice(OUTBOX_MAX_AGE_DAYS, language)}</p> : null
-  const purgeNote = <>{purgeNote0}{storageNote && <p className="inspection-offline" role="alert">{storageNote}</p>}</>
+  const expiring = useMemo(() => outbox.expiring().find((x) => x.inspectionId === initial.id), [outbox, initial.id])
+  const expiringNote = expiring ? <p className="inspection-offline" role="status">{expiringNotice(expiring.daysLeft, language)}</p> : null
+  const purgeNote = <>{purgeNote0}{expiringNote}{storageNote && <p className="inspection-offline" role="alert">{storageNote}</p>}</>
   const [sectionIndex, setSectionIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, unknown>>(() => Object.fromEntries(initial.answers.map((item) => [item.questionId, item.value])))
   const [touched, setTouched] = useState<Set<string>>(new Set())

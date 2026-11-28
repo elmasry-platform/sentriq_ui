@@ -13,6 +13,13 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
     : `Queued answers older than ${days} days were removed from this phone. Your draft is kept.`
 }
 
+/** Shown BEFORE the 14-day purge removes a queued submit that is still waiting to be sent. Arabic is a draft for native review. */
+export function expiringNotice(daysLeft: number, language: "en" | "ar"): string {
+  return language === "ar"
+    ? `لم يُرسل هذا التفتيش بعد وسيُزال من هذا الهاتف خلال ${arDays(daysLeft)} إن لم يُرسل. أرسله قبل ذلك.`
+    : `This inspection has not been sent. It will be removed from this phone in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} if it is not sent. Send it before then.`
+}
+
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed with DE yet. Keep the mapping in one place. */
 export type BlockedReason = "hidden_finding" | "needs_reply" | "reply_required_when_unchanged" | "reply_invalid" | "duplicate_op" | "invalid_uuid" | "wait_rate" | "held_behind" | "already_submitted" | "too_large" | "access_revoked" | "task_gone" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"

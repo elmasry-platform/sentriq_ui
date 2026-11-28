@@ -44,6 +44,8 @@ export const MIN_RETURN_REASON_LENGTH = 5
 
 /** A queued submission older than this is dropped from the device queue (answers stay in the draft). Covers a session that ended without a sign out. */
 export const OUTBOX_MAX_AGE_DAYS = 14
+/** Mohamed 28 Nov: anything that expires is WARNED BEFORE it is deleted. The warning starts this many days before. Blocked, held and conflict entries are never purged. */
+export const OUTBOX_WARN_DAYS = 3
 
 /** Length of a written reply in characters a person sees (code points, trimmed). Not UTF-16 units: an emoji counts 1. The server must count the same way. */
 /** Same rule as the DB: code points after removing ALL whitespace (tabs, NBSP, newlines) and zero-width characters (U+200B-200D, U+2060, U+FEFF). "a b c" = 3. One rule for reasons, change notes and the unchanged reply. */

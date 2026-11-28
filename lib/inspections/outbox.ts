@@ -1,4 +1,4 @@
-import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY, clampReply } from "./policy.ts"
+import { OUTBOX_MAX_AGE_DAYS, OUTBOX_WARN_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY, clampReply } from "./policy.ts"
 import { countsAsStuck, isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
@@ -14,6 +14,15 @@ export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspectio
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
 /** The reply that is stored and sent never holds a lone surrogate (clampReply). */
 export const cleanMeta = <T extends { reply?: string } | undefined>(meta: T): T => (meta && typeof meta.reply === "string" ? { ...meta, reply: clampReply(meta.reply) } : meta)
+/** Never auto-deleted (Mohamed 28 Nov): blocked entries, held entries (waiting for server support, or holding flags/reply while the server flags are off) and conflicts. */
+export const isProtectedFromPurge = (row: Pick<OutboxEntry, "state" | "lastError" | "findings" | "meta">): boolean =>
+  row.state === "blocked" || row.state === "conflict" || row.lastError === WAITING_FOR_SERVER || (!SERVER_ACCEPTS_FINDINGS && (row.findings?.length ?? 0) > 0) || (!SERVER_ACCEPTS_REPLY && !!row.meta?.reply)
+/** Entries that will be purged soon: whole days left (at least 1) when they are within OUTBOX_WARN_DAYS of the limit. Protected entries never appear. */
+export function expiringSoon(rows: OutboxEntry[], now = Date.now()): Array<{ inspectionId: string; daysLeft: number }> {
+  const day = 86_400_000
+  return rows.filter((row) => !isProtectedFromPurge(row)).map((row) => ({ inspectionId: row.inspectionId, daysLeft: Math.max(1, Math.ceil((Date.parse(row.queuedAt) + OUTBOX_MAX_AGE_DAYS * day - now) / day)), age: now - Date.parse(row.queuedAt) }))
+    .filter((x) => x.age >= (OUTBOX_MAX_AGE_DAYS - OUTBOX_WARN_DAYS) * day).map(({ inspectionId, daysLeft }) => ({ inspectionId, daysLeft }))
+}
 export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "reply_invalid", "duplicate_client_op_id", "invalid_uuid", "tenant_mismatch", "not_permitted", "inspection_already_submitted", "inspection_already_exists", "template_version_retired_or_missing", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
@@ -106,7 +115,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
     try {
       const parsed = JSON.parse(store.getItem(key) ?? "[]"); if (!Array.isArray(parsed)) return []
       const oldest = Date.now() - OUTBOX_MAX_AGE_DAYS * 86_400_000
-      const fresh = (parsed as OutboxEntry[]).filter((row) => !(Date.parse(row.queuedAt) < oldest))
+      const fresh = (parsed as OutboxEntry[]).filter((row) => isProtectedFromPurge(row) || !(Date.parse(row.queuedAt) < oldest))
       if (fresh.length !== parsed.length) {
         store.setItem(key, JSON.stringify(fresh))
         // Remember that answers were removed, so the person is told (never a silent loss). The draft record stays.
@@ -170,6 +179,8 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
   }
   /** How many queued submissions the purge removed since the person last saw the message. Reading clears it. */
   const takePurged = (): number => { if (!store) return 0; read(); const n = Number(store.getItem(noticeKey) ?? 0); if (n > 0) store.setItem(noticeKey, "0"); return n }
-  return { takePurged, read, entry, enqueue, discard, exportBlocked, flush }
+  /** Warn before deletion: entries of this person that the purge will remove within OUTBOX_WARN_DAYS. */
+  const expiring = (): Array<{ inspectionId: string; daysLeft: number }> => expiringSoon(read())
+  return { takePurged, read, entry, enqueue, discard, exportBlocked, flush, expiring }
 }
 export type Outbox = ReturnType<typeof createOutbox>
