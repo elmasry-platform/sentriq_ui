@@ -1,5 +1,5 @@
 import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
-import { isRetryable, normalizeServerCode } from "./server-contract.ts"
+import { isRetryable, normalizeServerCode, planFindings } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -10,26 +10,30 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
 // upload status. Server contract: the payload fingerprint must be SHA-256 of the canonical answers, not this 32-bit hash.
 /** Only revision_conflict (and the local STALE_REVISION) means "someone else wrote first" = needs refresh.
  *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
-export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "P0409"]
+export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspection_revision_conflict", "P0409"]
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
 export const BLOCKING_CODES = ["23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
 export type StartInput = { templateId: string; siteId: string; title: string }
-export type BatchOp = { kind: "start"; clientId: string; start: StartInput; expectedRevision?: undefined } | { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
+export type BatchOp = { kind: "start"; clientId: string; start: StartInput; expectedRevision?: undefined } | { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "findings"; expectedRevision: number; findings: InspectionFinding[]; removeFindingIds: string[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
 /** The server keeps one row per (tenant, clientOpId): two ops must NOT share an id. Each op gets its own id derived from the entry's clientId and the op
  *  name, so a retry sends the same ids. It is a "stable id": name-based, UUID-shaped, made with a 4 x 32-bit FNV hash. It is not a UUID v5 and not cryptographic. */
-export function opClientId(clientId: string, kind: "start" | "answers" | "submit"): string {
+export function opClientId(clientId: string, kind: "start" | "answers" | "findings" | "submit"): string {
   const words = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b].map((seed) => { let h = seed >>> 0; for (const ch of `${clientId}|${kind}|${seed}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 } return h })
   const hex = words.map((w) => w.toString(16).padStart(8, "0")).join("")
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
-export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId"> & { start?: StartInput }): BatchOp[] => [
+export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId"> & { start?: StartInput; serverFindingIds?: string[] }, sendFindings: boolean = SERVER_ACCEPTS_FINDINGS): BatchOp[] => {
+  const withFindings = sendFindings && (e.findings.length > 0 || (e.serverFindingIds?.length ?? 0) > 0)
+  return [
   ...(e.start ? [{ kind: "start" as const, clientId: opClientId(e.clientId, "start"), start: e.start }] : []),
   { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: opClientId(e.clientId, "answers") },
-  { kind: "submit", expectedRevision: e.expectedRevision + 1, meta: e.meta, clientId: opClientId(e.clientId, "submit") },
-]
+  ...(withFindings ? [{ kind: "findings" as const, expectedRevision: e.expectedRevision + 1, findings: e.findings, removeFindingIds: e.serverFindingIds ?? [], clientId: opClientId(e.clientId, "findings") }] : []),
+  { kind: "submit", expectedRevision: e.expectedRevision + 1 + (withFindings ? 1 : 0), meta: e.meta, clientId: opClientId(e.clientId, "submit") },
+  ]
+}
 /** The ONE place that maps a UI op to the real server fields (061 amend): op, tenantId, inspectionId, clientOpId, expectedRevision, answers, confirmHiddenQuestionIds.
  *  The server ops are start, answers, submit; the UI plans answers and submit (a start op is not planned here yet).
  *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
@@ -40,13 +44,15 @@ export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: s
   // It is NOT queuedAt (when the entry was filled in): an offline entry synced hours later with a correct clock must not look skewed.
   if (op.kind === "start") return { op: "start" as const, tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, templateId: op.start.templateId, siteId: op.start.siteId, title: op.start.title, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
+  if (op.kind === "findings") { const plan = planFindings(op.findings, []); return { op: "findings" as const, ...base, findings: plan.findings, removeFindingIds: [...new Set(op.removeFindingIds)] } }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
 export type OpResult = { ok: true; record?: InspectionRecord; /** revision the server returned for this op (start returns 1) */ revision?: number } | { ok: false; code: string }
 /** After a start op the server sets the revision (DE 067: start returns 1, answers sends 1 and gets 2, findings 3, submit 4). Start sends no expectedRevision.
- *  Read the revision from the start RESULT, never hardcode it: answers sends it, submit sends it + 1 (+ 1 more when a findings op was sent between). */
-export function reviseAfterStart(ops: BatchOp[], startRevision: number, findingsSent = false): BatchOp[] {
-  return ops.map((op) => op.kind === "answers" ? { ...op, expectedRevision: startRevision } : op.kind === "submit" ? { ...op, expectedRevision: startRevision + 1 + (findingsSent ? 1 : 0) } : op)
+ *  Read the revision from the start RESULT, never hardcode it: answers sends it, submit sends it + 1 (findings sends start + 1; submit then sends start + 2). */
+export function reviseAfterStart(ops: BatchOp[], startRevision: number): BatchOp[] {
+  const findingsSent = ops.some((op) => op.kind === "findings")
+  return ops.map((op) => op.kind === "answers" ? { ...op, expectedRevision: startRevision } : op.kind === "findings" ? { ...op, expectedRevision: startRevision + 1 } : op.kind === "submit" ? { ...op, expectedRevision: startRevision + 1 + (findingsSent ? 1 : 0) } : op)
 }
 /** A server that takes the whole batch. Returns one result per op, in order. */
 export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): OpResult[] }

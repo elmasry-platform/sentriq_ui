@@ -15,7 +15,7 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed with DE yet. Keep the mapping in one place. */
 export type BlockedReason = "access_revoked" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
-export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "access_revoked", validation_failed: "needs_fixing", inspection_returned: "returned", revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
+export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "access_revoked", validation_failed: "needs_fixing", inspection_returned: "returned", revision_conflict: "needs_refresh", inspection_revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
 export const blockedReason = (code?: string): BlockedReason => (code && BLOCKED_REASON_BY_CODE[code]) || "unknown"
 /** Arabic is a draft for native review. Nothing is lost: the answers stay on the device. */
 export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"): string {

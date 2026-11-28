@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { codeFromHttp, isRetryable, normalizeServerCode, planFindings, retryAfterMs, toServerFinding } from "./server-contract.ts"
-import { BLOCKING_CODES, CONFLICT_CODES, planOps, toServerOp } from "./outbox.ts"
+import { BLOCKING_CODES, CONFLICT_CODES, planOps, reviseAfterStart, toServerOp } from "./outbox.ts"
 import { blockedReason } from "./messages.ts"
 
 test("codes: lowercase and Postgres names map to the UI names", () => {
@@ -20,13 +20,21 @@ test("retry rules: 503 busy_retry and 55P03 retry; P0409 and 23514 do not", () =
   assert.ok(BLOCKING_CODES.includes("23514"))
   assert.equal(retryAfterMs("1"), 1000); assert.equal(retryAfterMs(null), 1000); assert.equal(retryAfterMs("99"), 10000)
 })
-test("findings: photoRefs max 10, optional fields, pending photos counted", () => {
-  const base = { id: "f1", questionId: "", title: "Leak", description: "  ", priority: "low" as const }
-  const one = toServerFinding({ ...base, photos: Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, size: 1, status: "ready" as const, ref: `r${i}` })).concat([{ name: "x", size: 1, status: "on_device" as const } as never]) })
-  assert.equal(one.finding.photoRefs.length, 10); assert.equal(one.droppedOverLimit, 2); assert.equal(one.pendingPhotos, 1)
-  assert.equal(one.finding.questionId, undefined); assert.equal(one.finding.description, undefined)
-  const plan = planFindings([{ ...base, id: "a" }], ["a", "gone"])
+test("findings: priority kept, labels not ids, limits", () => {
+  const base = { id: "f1", questionId: "", title: "Leak", description: "  ", priority: "critical" as const }
+  const photos = Array.from({ length: 12 }, (_, i) => ({ name: i === 0 ? "x".repeat(300) : `p${i}`, size: 1, status: (i < 3 ? "ready" : "on_device") as "ready" | "on_device" }))
+  const one = toServerFinding({ ...base, photos, description: "d".repeat(5000) })
+  assert.equal(one.finding.priority, "critical")
+  assert.equal(one.finding.photoRefs.length, 10); assert.equal(one.finding.photoRefs[0].length, 200); assert.equal(one.droppedOverLimit, 2); assert.equal(one.pendingPhotos, 9)
+  assert.equal(one.finding.description?.length, 4000)
+  assert.equal(toServerFinding(base).finding.questionId, undefined); assert.equal(toServerFinding(base).finding.description, undefined)
+  const plan = planFindings([{ ...base, id: "a" }], ["a", "gone", "gone"])
   assert.deepEqual(plan.removeFindingIds, ["gone"])
+})
+test("conflict: inspection_revision_conflict is a sync conflict; review-stale is not", () => {
+  assert.ok(CONFLICT_CODES.includes(normalizeServerCode("inspection_revision_conflict")))
+  assert.ok(!CONFLICT_CODES.includes("inspection_review_stale"))
+  assert.equal(blockedReason("inspection_revision_conflict"), "needs_refresh")
 })
 test("start op: planned first, with template, site and title; never a reopen op", () => {
   const entry = { expectedRevision: 0, answers: [], findings: [], clientId: "c1", start: { templateId: "t", siteId: "s", title: "Walk" } }
@@ -54,5 +62,16 @@ test("start: answers and submit take the revision from the start result", async 
   assert.equal(ops[0].expectedRevision, undefined)
   const a = reviseAfterStart(ops, 1)
   assert.deepEqual(a.map((o) => o.expectedRevision), [undefined, 1, 2])
-  assert.deepEqual(reviseAfterStart(ops, 1, true).map((o) => o.expectedRevision), [undefined, 1, 3])
+  assert.deepEqual(reviseAfterStart(planOps({ expectedRevision: 0, answers: [], findings: [{ id: "f", questionId: "q", title: "t", description: "", priority: "low" }], clientId: "c3", start: { templateId: "t", siteId: "s", title: "W" } }, true), 1).map((o) => o.expectedRevision), [undefined, 1, 2, 3])
+})
+
+test("findings op: after answers, revision +1, submit +2, stable client ids on retry, priority on the wire", () => {
+  const entry = { expectedRevision: 5, answers: [], findings: [{ id: "f", questionId: "q", title: "t", description: "", priority: "critical" as const }], clientId: "c4" }
+  const ops = planOps(entry, true)
+  assert.deepEqual(ops.map((o) => [o.kind, o.expectedRevision]), [["answers", 5], ["findings", 6], ["submit", 7]])
+  assert.deepEqual(planOps(entry, true).map((o) => o.clientId), ops.map((o) => o.clientId))
+  assert.equal(new Set(ops.map((o) => o.clientId)).size, 3)
+  const wire = toServerOp(ops[1], { tenantId: "w", inspectionId: "i" }) as unknown as { op: string; findings: { priority: string }[] }
+  assert.equal(wire.op, "findings"); assert.equal(wire.findings[0].priority, "critical")
+  assert.deepEqual(planOps(entry).map((o) => o.kind), ["answers", "submit"])
 })
