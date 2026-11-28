@@ -36,7 +36,7 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
 }
 /** The ONE place that maps a UI op to the real server fields (061 amend): op, tenantId, inspectionId, clientOpId, expectedRevision, answers, confirmHiddenQuestionIds.
  *  The server ops are start, answers, submit; the UI plans answers and submit (a start op is not planned here yet).
- *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
+ *  NOT SENT, because the server side is drafted (DB 062, plus Backend routes) but is not on TEST yet: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields. The UI holds them until it is applied and the switch in policy.ts is turned on.
  *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it.
  *  confirmHiddenQuestionIds now rides on the findings op too (a finding on a hidden question is otherwise rejected: finding_on_hidden_question). Only ids that have a finding are sent. */
 export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string; deviceNowAtSend?: string }) {
