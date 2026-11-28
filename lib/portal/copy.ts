@@ -799,7 +799,7 @@ export const COPY = {
     "perm.iam.roles.manage": "إدارة الأدوار",
     "owner.companies.subtitle": "أوقف شركة أو أعد تفعيلها.",
     "subowner.companies.subtitle": "أوقف شركة أو أعد تفعيلها.",
-    "lang.toggle": "EN",
+    "lang.toggle": "English",
     "shell.skip": "تخطَّ إلى المحتوى",
     "shell.signout": "تسجيل الخروج",
     "shell.platform": "المنصة",
