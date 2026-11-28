@@ -68,3 +68,20 @@ test("the outbox stores the reply clean (what a later send reads)", () => {
   assert.equal(e.meta?.reply, "abcdef ghi")
   assert.equal(ob.entry("insp_1")?.meta?.reply, "abcdef ghi")
 })
+
+test("held (no_independent_reviewer) has its own line, EN and AR, and it does not promise an automatic send", async () => {
+  const { heldLine } = await import("./messages.ts")
+  assert.ok(!/automatically/i.test(heldLine("en"))); assert.match(heldLine("en"), /will not be sent again by itself/); assert.ok(heldLine("ar").length > 10)
+  const { readFileSync } = await import("node:fs")
+  const src = readFileSync(new URL("../../components/sentriq/inspection-runner.tsx", import.meta.url), "utf8")
+  assert.match(src, /lastError === "no_independent_reviewer" && <p>\{heldLine\(language\)\}/); assert.match(src, /lastError !== "no_independent_reviewer" && <p>\{stillOffline/)
+})
+
+test("held state: own badge, no cloud-off icon, 'Send again' primary action, counters come from the queued entry; neutral hint class switches to alert only after a refused send", async () => {
+  const { heldBadge, heldSendAgain } = await import("./messages.ts"); const { readFileSync } = await import("node:fs")
+  assert.equal(heldBadge("en"), "Waiting for a reviewer"); assert.equal(heldSendAgain("en"), "Send again"); assert.ok(heldBadge("ar").length > 3 && heldSendAgain("ar").length > 3)
+  const src = readFileSync(new URL("../../components/sentriq/inspection-runner.tsx", import.meta.url), "utf8")
+  assert.match(src, /queued: held \? heldBadge\(language\)/); assert.match(src, /held \? <Clock3 size=\{34\}[^:]*: <CloudOff/); assert.match(src, /held \? heldSendAgain\(language\) : t\.retryNow/)
+  assert.match(src, /outbox\.entry\(record\.id\)!\.answers\.filter/)
+  assert.match(src, /role=\{replyAsked \? "alert" : "note"\} className=\{replyAsked \? "inspection-alert" : "inspection-hint"\}/)
+})

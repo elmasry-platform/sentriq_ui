@@ -21,6 +21,10 @@ export function expiringNotice(daysLeft: number, language: "en" | "ar"): string 
     : `This inspection has not been sent. It will be removed from this phone in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} if it is not sent. Send it before then.`
 }
 
+/** Line under the title when an entry is HELD (no_independent_reviewer): not sent, not retried by itself. Replaces "will submit automatically". Arabic is a draft for native review. */
+export const heldLine = (language: "en" | "ar"): string => language === "ar" ? "محفوظ على هذا الهاتف. لم يُرسل ولن يُعاد إرساله تلقائيًا." : "Saved on this phone. It was not sent and will not be sent again by itself."
+export const heldBadge = (language: "en" | "ar"): string => language === "ar" ? "في انتظار مراجع" : "Waiting for a reviewer"
+export const heldSendAgain = (language: "en" | "ar"): string => language === "ar" ? "إرسال مرة أخرى" : "Send again"
 /** Shown when a critical flag has no reviewer to go to. The send is blocked until an admin sets a Default Reviewer Role. Arabic is a draft for native review. */
 export const criticalBlockedText = (language: "en" | "ar"): string => language === "ar"
   ? "لا يمكن الإرسال: توجد ملاحظة حرجة ولا يوجد مراجع لها. لا يوجد مراجع مؤهل لهذا الموقع (مراجع نهائي نشط له صلاحية الوصول إلى الموقع وليس أنت). اطلب من المسؤول تعيين مراجع. إجاباتك محفوظة على هذا الهاتف. معاينة للواجهة فقط، والخادم هو من يقرر."
