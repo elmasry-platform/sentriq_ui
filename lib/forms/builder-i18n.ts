@@ -30,7 +30,7 @@ export const BUILDER_AR: Record<string, string> = {
   "Manual latitude and longitude entry only. Device location is not requested.": "إدخال خطوط الطول والعرض يدويًا فقط. لا يُطلب موقع الجهاز.",
   "Local selection only; files are not uploaded or persisted.": "اختيار محلي فقط. لا تُرفع الملفات ولا تُحفظ.", "Not a certified electronic signature.": "ليس توقيعًا إلكترونيًا معتمدًا.",
   "Sample data only — not connected to live records": "بيانات تجريبية فقط، غير متصلة بسجلات حقيقية", "Enter valid numeric dependencies to calculate.": "أدخل قيمًا رقمية صالحة للحساب.",
-  "Signature drawing preview ": "معاينة رسم التوقيع ", "Untitled question": "سؤال بلا عنوان", "Add row": "أضف صفًا", "Remove row": "احذف الصف",
+  "Signature drawing preview ": "معاينة رسم التوقيع ", "Untitled question": "سؤال بلا عنوان", "Hide settings": "إخفاء الإعدادات", "Form settings": "إعدادات النموذج", "Add row": "أضف صفًا", "Remove row": "احذف الصف",
   "Choose…": "اختر…", "English · LTR": "English · LTR",
   "Draft saved.": "تم حفظ المسودة.", "Save failed": "تعذر الحفظ", "Publish failed": "تعذر النشر", "A form must keep at least one section.": "يجب أن يحتفظ النموذج بقسم واحد على الأقل.",
   "Delete this empty section?": "هل تحذف هذا القسم الفارغ؟",
