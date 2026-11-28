@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { closeWithSave, escapeClosesScreen, trapTarget } from "./modal-keys.ts"
+import { closeWithSave, escapeClosesScreen, screenTrapsTab, trapTarget } from "./modal-keys.ts"
 
 test("trap wraps Tab from last to first and Shift+Tab from first to last", () => {
   assert.equal(trapTarget(5, 4, false), 0)
@@ -24,4 +24,16 @@ test("close with unsaved edits saves first; a failed save keeps the screen open"
   assert.equal(closeWithSave(true, () => { saves++; return true }), "close"); assert.equal(saves, 0)
   assert.equal(closeWithSave(false, () => { saves++; return true }), "close"); assert.equal(saves, 1)
   assert.equal(closeWithSave(false, () => false), "stay")
+})
+
+test("Escape is ignored during IME composition and on a select", () => {
+  assert.equal(escapeClosesScreen("Escape", false, false, true), false)
+  assert.equal(escapeClosesScreen("Escape", false, false, false, "SELECT"), false)
+  assert.equal(escapeClosesScreen("Escape", false, false, false, "INPUT"), true)
+})
+test("screen Tab trap steps aside for a nested dialog or a handled event", () => {
+  assert.equal(screenTrapsTab("Tab", false, false), true)
+  assert.equal(screenTrapsTab("Tab", true, false), false)
+  assert.equal(screenTrapsTab("Tab", false, true), false)
+  assert.equal(screenTrapsTab("Enter", false, false), false)
 })

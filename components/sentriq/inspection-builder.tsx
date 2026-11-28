@@ -7,7 +7,7 @@ import { answerableCount, calculateLocalScore, canAddAnswerable, createQuestion,
 import { localDigits } from "@/lib/sentriq/format"
 import { formRepository } from "@/lib/forms/repository"
 import { FormLifecyclePanel } from "@/components/sentriq/form-lifecycle-panel"
-import { closeWithSave, escapeClosesScreen, trapTarget } from "@/lib/ui/modal-keys"
+import { closeWithSave, escapeClosesScreen, screenTrapsTab, trapTarget } from "@/lib/ui/modal-keys"
 import { tryApprove, loadLifecycle, saveLifecycle, demoActorForRole, currentDemoRole } from "@/lib/forms/lifecycle-store"
 import { approveAndPublish, logPreviewOpened, lifecycleFromForm, recordEdit, retire, returnToDraft, submitForApproval, withdraw, LifecycleError, type Actor, type FormLifecycle, type LifecycleErrorCode } from "@/lib/forms/lifecycle"
 import { compareVersions } from "@/lib/forms/diff"
@@ -37,8 +37,8 @@ export function InspectionBuilder({ onClose, formId, language = "en", demoState 
   const requestClose = () => { const r = closeWithSave(saved, () => { try { formRepository.save(form); return true } catch (error) { say(error instanceof Error ? error.message : T("Save failed"), true); return false } }); if (r === "close") onClose() }
   const onPanelKey = (event: React.KeyboardEvent<HTMLElement>) => {
     const nested = !!document.querySelector(".inspection-modal")
-    if (escapeClosesScreen(event.key, nested, event.defaultPrevented)) { event.preventDefault(); requestClose(); return }
-    if (event.key !== "Tab" || !panelRef.current) return
+    if (escapeClosesScreen(event.key, nested, event.defaultPrevented, event.nativeEvent.isComposing, (event.target as HTMLElement).tagName)) { event.preventDefault(); requestClose(); return }
+    if (!screenTrapsTab(event.key, nested, event.defaultPrevented) || !panelRef.current) return
     const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null)
     const target = trapTarget(items.length, items.indexOf(document.activeElement as HTMLElement), event.shiftKey)
     if (target !== null) { event.preventDefault(); items[target].focus() }
