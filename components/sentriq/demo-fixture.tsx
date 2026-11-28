@@ -196,10 +196,10 @@ export function DemoFixture() {
     const ob = createOutbox({ userId, workspaceId: ws })
     const queuedLike = scenario === "queued" || scenario === "wait429" || scenario === "expiring" || scenario === "conflict" || scenario.startsWith("blocked:")
     if (queuedLike && !ob.entry(r.id)) {
-      ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: form.questions[0]?.config.choices?.[0]?.id ?? "" }], findings: [] })
+      ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: scenario.startsWith("blocked:evidence_ref") ? ["ev_demo_1", "ev_demo_2"] : form.questions[0]?.config.choices?.[0]?.id ?? "" }], findings: [] })
       const code = scenario === "wait429" ? "rate_limited" : scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
       if (scenario === "expiring") { const k = Object.keys(localStorage).find((x) => x.includes("outbox.v2")); if (k) { const rows = JSON.parse(localStorage.getItem(k) ?? "[]"); rows.forEach((row: { queuedAt: string }) => { row.queuedAt = new Date(Date.now() - 12.5 * 86_400_000).toISOString() }); localStorage.setItem(k, JSON.stringify(rows)) } }
-      if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code }) } } as never, true)
+      if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code, ...(code.startsWith("evidence_ref") ? { questionId: "q1", evidenceId: "ev_demo_2" } : {}) }) } } as never, true)
     }
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])

@@ -320,8 +320,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const backToEdit = () => { resender.current.cancel(record.id); outbox.discard(record.id); const latest = inspectionRepository.get(record.id); if (latest) { setRecord(latest); onChange(latest) } setSyncState("draft"); setSaveState("dirty") }
   /** evidence_ref_invalid / duplicate: drop the refused id from that question, go back to edit. The old payload stays remembered, so only the changed one can be sent. */
   const removeRefusedEvidence = () => {
-    const detail = outbox.entry(record.id)?.detail; if (!detail?.questionId || !detail.evidenceId) return
-    const value = answers[detail.questionId]; if (!Array.isArray(value)) return
+    const entryNow = outbox.entry(record.id), detail = entryNow?.detail; if (!detail?.questionId || !detail.evidenceId) return
+    const fromEntry = entryNow?.answers.find((a) => a.questionId === detail.questionId)?.value
+    const value = Array.isArray(answers[detail.questionId]) ? answers[detail.questionId] : fromEntry; if (!Array.isArray(value)) return
     const next = removeEvidenceId([{ questionId: detail.questionId, value }], detail.questionId, detail.evidenceId)[0].value
     resender.current.cancel(record.id); outbox.discard(record.id); setAnswers((current) => ({ ...current, [detail.questionId!]: next })); mark(detail.questionId); setSyncState("draft"); setSaveState("dirty")
   }
