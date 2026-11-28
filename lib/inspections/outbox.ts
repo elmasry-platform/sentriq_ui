@@ -83,6 +83,9 @@ type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "remov
 
 const PREFIX = "sentriq.inspections.outbox.v2:"
 const NOTICE = "sentriq.inspections.outbox.notice:"
+/** Fingerprint of the last payload the server refused with validation_failed, per inspection. Survives discard / back to edit, so the same payload cannot be sent again unchanged (Mohamed 28 Nov 5:28 PM, relayed by Main). */
+const FAILED = "sentriq.inspections.failed.v1:"
+export const SAME_FAILED_PAYLOAD = "SAME_FAILED_PAYLOAD"
 const newClientId = () => globalThis.crypto?.randomUUID?.() ?? `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
 const defaultStore = (): Store | undefined => (typeof localStorage === "undefined" ? undefined : localStorage)
 
@@ -91,7 +94,7 @@ export function wipeAllOutboxes(store: Store | undefined = defaultStore()) {
   if (!store?.key || !store.removeItem || store.length === undefined) return
   const keys: string[] = []
   for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && (key.startsWith(PREFIX) || key === "sentriq.inspections.outbox.v1")) keys.push(key) }
-  for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && (key.startsWith(NOTICE) || key.startsWith("sentriq.inspections.confirmed.v1:"))) keys.push(key) }
+  for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && (key.startsWith(NOTICE) || key.startsWith(FAILED) || key.startsWith("sentriq.inspections.confirmed.v1:"))) keys.push(key) }
   keys.forEach((key) => store.removeItem!(key))
 }
 
@@ -108,13 +111,16 @@ export function wipeOtherUsers(userId: string, store: Store | undefined = defaul
   const CONF = "sentriq.inspections.confirmed.v1:"
   if (store?.key && store.length !== undefined) { const stale: string[] = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(CONF) && k.slice(CONF.length).split(":")[1] !== encodeURIComponent(userId)) stale.push(k) } stale.forEach((k) => store!.removeItem?.(k)) }
   // Notice keys are workspace:user. Remove other users' too.
-  if (store?.key && store.length !== undefined) { const stale: string[] = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(NOTICE) && !k.endsWith(mine)) stale.push(k) } stale.forEach((k) => store!.removeItem?.(k)) }
+  if (store?.key && store.length !== undefined) { const stale: string[] = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && (k.startsWith(NOTICE) || k.startsWith(FAILED)) && !k.endsWith(mine)) stale.push(k) } stale.forEach((k) => store!.removeItem?.(k)) }
 }
 
 export function createOutbox(scope: OutboxScope, store: Store | undefined = defaultStore()) {
   if (!scope.userId || !scope.workspaceId) throw new Error("An outbox needs a user and a company.")
   const key = `${PREFIX}${encodeURIComponent(scope.workspaceId)}:${encodeURIComponent(scope.userId)}`
   const noticeKey = `${NOTICE}${encodeURIComponent(scope.workspaceId)}:${encodeURIComponent(scope.userId)}`
+  const failedKey = `${FAILED}${encodeURIComponent(scope.workspaceId)}:${encodeURIComponent(scope.userId)}`
+  const readFailed = (): Record<string, { fingerprint: string; code: string }> => { try { return JSON.parse(store?.getItem(failedKey) ?? "{}") ?? {} } catch { return {} } }
+  const writeFailed = (m: Record<string, { fingerprint: string; code: string }>) => { store?.setItem(failedKey, JSON.stringify(m)) }
   const read = (): OutboxEntry[] => {
     if (!store) return []
     try {
@@ -135,6 +141,10 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
   const enqueue = (input: { inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta }): OutboxEntry => {
     const entries = read()
     const fingerprint = payloadFingerprint(input.answers, input.findings)
+    const failed = readFailed()[input.inspectionId]
+    // validation_failed: the same payload is refused here and never sent again unchanged. A changed payload is a new attempt (never automatic: the person presses Send).
+    if (failed && failed.fingerprint === fingerprint) throw Object.assign(new Error(SAME_FAILED_PAYLOAD), { code: SAME_FAILED_PAYLOAD, failedCode: failed.code })
+    if (failed) { const m = readFailed(); delete m[input.inspectionId]; writeFailed(m) }
     const existing = entries.find((item) => item.inspectionId === input.inspectionId)
     if (existing && existing.fingerprint === fingerprint && (existing.state === "queued" || existing.state === "syncing")) return existing
     const next: OutboxEntry = { clientId: newClientId(), inspectionId: input.inspectionId, expectedRevision: input.expectedRevision, answers: structuredClone(input.answers), findings: structuredClone(input.findings), meta: input.meta ? cleanMeta(structuredClone(input.meta)) : undefined, fingerprint, state: "queued", attempts: 0, queuedAt: new Date().toISOString() }
@@ -168,6 +178,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
           record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
         } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...cleanMeta(item.meta), deviceAt: new Date().toISOString() /* device time when the request leaves, NOT queuedAt (filled in at): an offline entry synced hours later with a correct clock must not look skewed */ })
         write(read().filter((row) => row.clientId !== item.clientId))
+        { const m = readFailed(); if (m[item.inspectionId]) { delete m[item.inspectionId]; writeFailed(m) } }
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
         const code = normalizeServerCode((error as { code?: string }).code)
@@ -176,6 +187,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         const stuck = !conflict && !BLOCKING_CODES.includes(code) && !retryable && countsAsStuck(code, item.attempts + 1)
         const serverBlocking = (error as { blocking?: boolean }).blocking === true // the server said retrying cannot help, whatever the reason
         const blocked = BLOCKING_CODES.includes(code) || stuck || serverBlocking
+        if (code === "validation_failed") writeFailed({ ...readFailed(), [item.inspectionId]: { fingerprint: item.fingerprint, code } }) // remember WHAT failed, not only that it failed
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })
       }

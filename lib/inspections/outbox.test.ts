@@ -331,3 +331,32 @@ test("mixed batch: ok op, then a blocking validation_failed, then previous_op_re
   const r = outbox.flush(server as never, true)[0]
   assert.equal(r.outcome, "blocked"); assert.equal(r.code, "validation_failed"); assert.equal(outbox.entry(record.id)!.lastError, "validation_failed"); assert.deepEqual(outbox.entry(record.id)!.answers, rows("mine"))
 })
+
+// Gate 327-7: validation_failed keeps the entry and the cause; a new attempt only with a different payload; transient errors are never blocked.
+test("validation_failed: the identical payload is refused locally (even after back to edit); a changed payload is sent", async () => {
+  const { codeFromHttp } = await import("./server-contract.ts")
+  const { record, outbox, repository } = setup(); outbox.enqueue(input(record, "mine"))
+  assert.equal(outbox.flush(fakeServer(record.revision, { at: 0, code: "validation_failed" }) as never, true)[0].outcome, "blocked")
+  assert.equal(outbox.entry(record.id)!.lastError, "validation_failed") // entry and cause kept
+  outbox.discard(record.id) // "back to edit" drops the entry, the failed fingerprint is remembered
+  assert.throws(() => outbox.enqueue(input(record, "mine")), { code: "SAME_FAILED_PAYLOAD" })
+  assert.equal(outbox.read().length, 0, "nothing was queued") 
+  assert.equal(outbox.enqueue(input(record, "corrected")).state, "queued") // changed payload = a new attempt
+  assert.equal(outbox.flush(repository, true)[0].outcome, "submitted")
+  assert.equal(codeFromHttp(503, undefined), "busy_retry"); assert.equal(codeFromHttp(504, undefined), "busy_retry"); assert.equal(codeFromHttp(408, undefined), "busy_retry")
+  assert.equal(codeFromHttp(500, undefined), "database_error"); assert.equal(codeFromHttp(502, undefined), "database_error"); assert.equal(codeFromHttp(429, undefined), "rate_limited")
+})
+test("a transient failure (offline, 5xx, 429) never records a failed payload and never blocks", () => {
+  const { record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  for (const code of ["busy_retry", "database_error", "rate_limited"]) {
+    const r = outbox.flush(fakeServer(record.revision, { at: 0, code }) as never, true)[0]
+    assert.notEqual(r.outcome, "blocked", code); assert.notEqual(outbox.entry(record.id)!.state, "blocked", code)
+  }
+  assert.doesNotThrow(() => outbox.enqueue(input(record, "mine")))
+})
+test("sign out wipes the failed-payload memory too", () => {
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  outbox.flush(fakeServer(record.revision, { at: 0, code: "validation_failed" }) as never, true)
+  assert.ok([...store.m.keys()].some((k) => k.includes("failed.v1"))); wipeAllOutboxes(store as never)
+  assert.ok(![...store.m.keys()].some((k) => k.includes("failed.v1")))
+})

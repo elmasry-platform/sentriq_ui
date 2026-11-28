@@ -31,7 +31,8 @@ export function codeFromHttp(status: number, body: { code?: string; reason?: str
   if (status === 503) return "busy_retry"
   if (status === 413) return "payload_too_large"
   if (status === 429) return normalizeServerCode(body?.code ?? body?.reason) === "UNKNOWN" ? "rate_limited" : normalizeServerCode(body?.code ?? body?.reason)
-  if (status === 502) return "database_error"
+  if (status === 408 || status === 504) return "busy_retry" // timeout: wait and try again, never blocked
+  if (status === 502 || status >= 500) return "database_error" // any other 5xx: wait and try again, never blocked
   return normalizeServerCode(body?.code ?? body?.reason)
 }
 export const retryAfterMs = (header: string | null | undefined): number => { const n = Number(header); return (Number.isFinite(n) && n > 0 ? Math.min(n, 10) : DEFAULT_RETRY_AFTER_SECONDS) * 1000 }
