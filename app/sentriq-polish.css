@@ -498,3 +498,5 @@
 /* Record ids (INS-2026-0148) never wrap or flip in right-to-left pages. */
 .record-id-text, .inspection-record-id { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
 .sch { scroll-margin-top: 76px; }.sch > h2 { margin: 0; padding-top: 12px; scroll-margin-top: 76px; }
+/* F48: forms library controls are at least 44px tall (create button and search box). */
+.forms-library .forms-library-heading button, .forms-library .forms-library-heading a, .forms-library .forms-search, .forms-library .forms-search input { min-height: 44px; }
