@@ -17,7 +17,7 @@ export type InspectionFinding = {
   priority: "low" | "medium" | "high" | "critical"
   photoName?: string // kept for old records: the first photo
   /** Photos that belong to THIS flag (same evidence limits and scan states as a photo question). Names only in the mock. */
-  photos?: { name: string; size: number; status: "on_device" | "uploading" | "processing" | "ready" | "blocked" }[]
+  photos?: { name: string; size: number; /** server evidence id after upload */ ref?: string; status: "on_device" | "uploading" | "processing" | "ready" | "blocked" }[]
 }
 export type InspectionRecord = {
   id: string
