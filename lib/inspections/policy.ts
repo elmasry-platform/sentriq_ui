@@ -148,10 +148,11 @@ export const MY_WORK_SOON_DAYS = 7
 /** My Work: group by due date only when schedule occurrences exist on the server (069 is not applied). Until then: Returned, In progress, Submitted. */
 export const MY_WORK_DUE_GROUPS = false
 
-/** The company's local time zone. Due dates are days in THIS zone. Mock value: the real one is a company setting, not wired. */
-export const COMPANY_TIMEZONE = "Africa/Cairo"
+/** Due dates are days in the time zone SAVED ON THE ASSIGNMENT (schedule), with its saved due date; there is no company-level zone.
+ *  MOCK STAND-IN: inspection records here carry no zone yet, so a record without `dueTimezone` uses this value. Real build: always the assignment's own zone, never this. */
+export const ASSIGNMENT_TIMEZONE_FALLBACK = "Africa/Cairo"
 /** Local calendar day (YYYY-MM-DD) of a moment in a zone. A date-only string ("2026-11-28") is already a day and is returned as is. DST safe: the zone decides the day, never a fixed offset. */
-export function localDay(value: string | number | Date, tz: string = COMPANY_TIMEZONE): string {
+export function localDay(value: string | number | Date, tz: string = ASSIGNMENT_TIMEZONE_FALLBACK): string {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value))
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ""

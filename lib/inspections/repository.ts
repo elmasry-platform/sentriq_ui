@@ -1,4 +1,4 @@
-import { charCount, returnPath, localDay, COMPANY_TIMEZONE, NOT_RECEIVED_STATUSES } from "./policy.ts"
+import { charCount, returnPath, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, NOT_RECEIVED_STATUSES } from "./policy.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
 
@@ -38,6 +38,8 @@ export type InspectionRecord = {
   updatedAt: string
   reviewHistory: ReviewEntry[]
   dueAt?: string
+  /** IANA zone saved on the assignment. Due day = dueAt as a day in this zone. Missing: mock fallback (policy.ts). */
+  dueTimezone?: string
   findings?: InspectionFinding[]
   /** Increments on every submission. A returned inspection restarts review at the first stage. */
   cycle?: number
@@ -294,12 +296,20 @@ export class LocalInspectionRepository implements InspectionRepository {
   }
 }
 
-/** Overdue: the assignment's own Due Date is a day in the COMPANY time zone. Overdue from the next company day,
- *  and only while the server has not received the inspection (draft, in progress, returned, or queued and not acknowledged).
- *  Submitted, in review, approved and cancelled are never overdue. There is no separate "review overdue" any more. */
-export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, now: Date | number = new Date(), tz: string = COMPANY_TIMEZONE) {
+/** Inspection Overdue: the assignment's saved Due Date (a day in the assignment's saved time zone) has passed AND the inspection has not reached the server
+ *  (draft, in progress, returned, scheduled, or queued and not acknowledged). Submitted, in review, approved and cancelled are not Inspection Overdue. Separate from Review Overdue. */
+export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt"> & { dueTimezone?: string }, now: Date | number = new Date(), tz?: string) {
   if (!record.dueAt || !(NOT_RECEIVED_STATUSES as readonly string[]).includes(record.status)) return false
-  return localDay(now, tz) > localDay(record.dueAt, tz)
+  const zone = tz ?? record.dueTimezone ?? ASSIGNMENT_TIMEZONE_FALLBACK
+  return localDay(now, zone) > localDay(record.dueAt, zone)
+}
+
+/** Review Overdue: a review stage whose due date has passed and is not completed (inspection still submitted or in review). Red in the inbox and on the card.
+ *  Same due date and same assignment zone as Inspection Overdue. */
+export function isReviewOverdue(record: Pick<InspectionRecord, "status" | "dueAt"> & { dueTimezone?: string }, now: Date | number = new Date(), tz?: string) {
+  if (!record.dueAt || !["submitted", "in_review"].includes(record.status)) return false
+  const zone = tz ?? record.dueTimezone ?? ASSIGNMENT_TIMEZONE_FALLBACK
+  return localDay(now, zone) > localDay(record.dueAt, zone)
 }
 
 export const inspectionRepository = new LocalInspectionRepository()
