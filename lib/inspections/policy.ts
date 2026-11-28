@@ -120,7 +120,7 @@ export const minReviewStages = (templateStages: number, findings: { priority: st
  *  With 0 stages a critical flag goes to the company's Default Reviewer Role; if there is none the person must be told, not left with a lost flag.
  *  UI preview only: the server decides. `routing` is unknown (undefined) until the real company data is wired: then nothing is blocked here. */
 export type ReviewRouting = { templateStages: number; defaultReviewerValid: boolean }
-/** Default Reviewer (Mohamed 28 Nov 5:33 PM, relayed by Main; replaces the "Company HSE Manager" answer): ANY member who holds the final_reviewer permission, has an active membership in the same company,
+/** Default Reviewer (Mohamed 28 Nov 5:33 PM, relayed by Main): ANY member who holds the final_reviewer permission, has an active membership in the same company,
  *  has access to the inspection's site, and is NOT the inspector and NOT the one who submitted. No new role: the 9 existing roles stay. If nobody qualifies the send is blocked.
  *  UI preview only: the real member list and the check are the server's. */
 export type CompanyMember = { id: string; companyId: string; active: boolean; permissions: string[]; siteIds: string[] }

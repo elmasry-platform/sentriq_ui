@@ -29,7 +29,7 @@ export function expiringSoon(rows: OutboxEntry[], now = Date.now()): Array<{ ins
   return rows.filter((row) => !isProtectedFromPurge(row)).map((row) => ({ inspectionId: row.inspectionId, daysLeft: Math.max(1, Math.ceil((Date.parse(row.queuedAt) + OUTBOX_MAX_AGE_DAYS * day - now) / day)), age: now - Date.parse(row.queuedAt) }))
     .filter((x) => x.age >= (OUTBOX_MAX_AGE_DAYS - OUTBOX_WARN_DAYS) * day).map(({ inspectionId, daysLeft }) => ({ inspectionId, daysLeft }))
 }
-export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "reply_invalid", "duplicate_client_op_id", "invalid_uuid", "tenant_mismatch", "not_permitted", "inspection_already_submitted", "inspection_already_exists", "template_version_retired_or_missing", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
+export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "reply_invalid", "duplicate_client_op_id", "invalid_uuid", "tenant_mismatch", "not_permitted", "inspection_already_submitted", "inspection_already_exists", "template_version_retired_or_missing", "validation_failed", "evidence_ref_invalid", "evidence_ref_duplicate", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
@@ -77,6 +77,13 @@ export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): 
 export const firstRejection = (results: OpResult[]): string | undefined => { const bad = results.filter((r): r is { ok: false; code: string } => !r.ok); return (bad.find((r) => r.code !== "previous_op_rejected") ?? bad[0])?.code }
 export const WAITING_FOR_SERVER = "waiting_for_server_support"
 /** Server rejected: no eligible Default Reviewer yet (REVIEW 350). HELD: entry kept as queued, message shown, not retried in the background (only the person pressing Retry sends it again, the same payload is allowed), never purged. Not the validation_failed fingerprint rule. */
+/** Server refused an evidence id in a file/photo answer (REVIEW 367/370, Backend codes). The entry is kept, the unchanged payload is refused here (same fingerprint rule as validation_failed),
+ *  and the person removes the id from that question. A rejected or superseded id keeps failing later saves until it is removed. Re-adding the same bytes (same sha256) is not a change. */
+export const EVIDENCE_REF_CODES: string[] = ["evidence_ref_invalid", "evidence_ref_duplicate"]
+/** Remove one evidence id from one file/photo question (the answer is a string array of evidence ids). Pure. Other questions and other ids are untouched. */
+export function removeEvidenceId(answers: InspectionAnswer[], questionId: string, evidenceId: string): InspectionAnswer[] {
+  return answers.map((a) => a.questionId === questionId && Array.isArray(a.value) ? { ...a, value: (a.value as unknown[]).filter((v) => v !== evidenceId) } : a)
+}
 export const NO_REVIEWER_CODE = "no_independent_reviewer"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string; /** When the person was first shown the purge warning. An entry is purged only 24 h after this. */ warnedAt?: string }
@@ -192,7 +199,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         const serverBlocking = (error as { blocking?: boolean }).blocking === true // the server said retrying cannot help, whatever the reason
         const held = code === NO_REVIEWER_CODE
         const blocked = !held && (BLOCKING_CODES.includes(code) || stuck || serverBlocking)
-        if (code === "validation_failed") writeFailed({ ...readFailed(), [item.inspectionId]: { fingerprint: item.fingerprint, code } }) // remember WHAT failed, not only that it failed
+        if (code === "validation_failed" || EVIDENCE_REF_CODES.includes(code)) writeFailed({ ...readFailed(), [item.inspectionId]: { fingerprint: item.fingerprint, code } }) // remember WHAT failed, not only that it failed
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })
       }

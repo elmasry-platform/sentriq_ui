@@ -378,3 +378,18 @@ test("no_independent_reviewer: entry held (queued), kept, not retried in the bac
   assert.equal(blockedReason(NO_REVIEWER_CODE), "no_reviewer"); assert.match(blockedReasonText("no_reviewer", "en"), /assign a final reviewer/); assert.ok(blockedReasonText("no_reviewer", "ar").length > 30)
   void store
 })
+
+for (const code of ["evidence_ref_invalid", "evidence_ref_duplicate"]) test(`${code}: entry and cause kept, unchanged payload refused, removing the id makes it a new payload`, async () => {
+  const { removeEvidenceId } = await import("./outbox.ts"), { blockedReason, blockedReasonText } = await import("./messages.ts")
+  const { record, outbox } = setup()
+  const withIds = (ids: string[]) => ({ ...input(record, "x"), answers: [{ questionId: "q_photo", value: ids }, { questionId: "q2", value: ["keep"] }] })
+  outbox.enqueue(withIds(["ev_1", "ev_2"]))
+  assert.equal(outbox.flush(fakeServer(record.revision, { at: 0, code }) as never, true)[0].outcome, "blocked")
+  assert.equal(outbox.entry(record.id)!.lastError, code); assert.equal(blockedReason(code), code)
+  assert.ok(blockedReasonText(blockedReason(code), "ar").length > 10)
+  outbox.discard(record.id)
+  assert.throws(() => outbox.enqueue(withIds(["ev_1", "ev_2"])), { code: "SAME_FAILED_PAYLOAD" })
+  const removed = removeEvidenceId(withIds(["ev_1", "ev_2"]).answers, "q_photo", "ev_2")
+  assert.deepEqual(removed, [{ questionId: "q_photo", value: ["ev_1"] }, { questionId: "q2", value: ["keep"] }])
+  assert.doesNotThrow(() => outbox.enqueue({ ...withIds([]), answers: removed }))
+})
