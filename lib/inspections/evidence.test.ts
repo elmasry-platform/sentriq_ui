@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { checkEvidence, evidenceMessage, usedEvidenceBytes, filterEvidence } from "./evidence.ts"
+import { checkEvidence, evidenceMessage, usedEvidenceBytes, usedEvidenceCount, filterEvidence } from "./evidence.ts"
 const MB = 1024 * 1024
 test("exactly at the limit is accepted, one byte over is rejected (image 10, file 25)", () => {
   assert.equal(checkEvidence({ name: "a.jpg", type: "image/jpeg", size: 10 * MB }), undefined); assert.equal(checkEvidence({ name: "a.jpg", type: "image/jpeg", size: 10 * MB + 1 }), "evidence_too_large")
@@ -40,4 +40,18 @@ test("used bytes come from saved evidence of the inspection, not only the open m
   assert.equal(usedEvidenceBytes({ q1: [{ size: 60 * MBv }], q3: [{ size: 10 * MBv }] }, [], "q1"), 10 * MBv)
   const r = filterEvidence([{ name: "a.pdf", type: "application/pdf", size: 5 * MBv }, { name: "b.pdf", type: "application/pdf", size: 6 * MBv }], used, "en")
   assert.equal(r.kept.length, 1); assert.ok(r.problem.includes("100 MB"))
+})
+
+test("20 files per inspection: the 21st is refused, in the question and in a flag; replacing a question's own files frees its slots", async () => {
+  const { EVIDENCE_MAX_FILES_PER_INSPECTION } = await import("./policy.ts")
+  assert.equal(EVIDENCE_MAX_FILES_PER_INSPECTION, 20)
+  const f = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `p${i}.jpg`, type: "image/jpeg", size: 10 }))
+  assert.equal(usedEvidenceCount({ q1: f(12), q2: "text", q3: f(3) }, [{ photos: f(4) }]), 19)
+  assert.equal(usedEvidenceCount({ q1: f(12), q3: f(3) }, [], "q1"), 3)
+  assert.equal(checkEvidence(f(1)[0], 0, 19), undefined)
+  assert.equal(checkEvidence(f(1)[0], 0, 20), "evidence_too_many")
+  const r = filterEvidence(f(3), 0, "en", 18)
+  assert.equal(r.kept.length, 2); assert.match(r.problem, /up to 20 files/)
+  assert.match(filterEvidence(f(1), 0, "ar", 20).problem, /20/); assert.match(evidenceMessage("evidence_too_many", "ar"), /[\u0600-\u06FF]/)
+  assert.equal(filterEvidence(f(20), 0, "en").problem, "")
 })

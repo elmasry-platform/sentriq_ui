@@ -98,6 +98,8 @@ export const HIDDEN_EVAL: "single_pass" | "chained" = "single_pass"
 export const EVIDENCE_IMAGE_MAX_MB = 10
 export const EVIDENCE_FILE_MAX_MB = 25
 export const EVIDENCE_TOTAL_MAX_MB = 100
+/** Temporary limit: 20 files per inspection (photos and files, answers and flags together). Mohamed via Main 1:56/1:57: same number in DB, Backend and UI. The server enforces it too. */
+export const EVIDENCE_MAX_FILES_PER_INSPECTION = 20
 /** Signed evidence links live 10 minutes (brief EV-5, relayed by Main). The server issues and enforces it; this is the number the client message uses. */
 export const EVIDENCE_LINK_MINUTES = 10
 
