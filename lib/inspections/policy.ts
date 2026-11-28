@@ -97,6 +97,12 @@ export const minReviewStages = (templateStages: number, findings: { priority: st
  *  With 0 stages a critical flag goes to the company's Default Reviewer Role; if there is none the person must be told, not left with a lost flag.
  *  UI preview only: the server decides. `routing` is unknown (undefined) until the real company data is wired: then nothing is blocked here. */
 export type ReviewRouting = { templateStages: number; defaultReviewerValid: boolean }
+/** Default Reviewer Role = "Company HSE Manager". It counts only when the company has an INDEPENDENT (not the inspector), ACTIVE member in that role who is authorized to review.
+ *  UI preview only: the real member list and the check are the server's. AR name is a draft for native review. */
+export const DEFAULT_REVIEWER_ROLE = { id: "company_hse_manager", en: "Company HSE Manager", ar: "مدير السلامة والصحة المهنية للشركة" } as const
+export type CompanyMember = { id: string; roleId: string; active: boolean; canReview: boolean }
+export const defaultReviewerValid = (members: CompanyMember[], inspectorId: string): boolean =>
+  members.some((m) => m.roleId === DEFAULT_REVIEWER_ROLE.id && m.active && m.canReview && m.id !== inspectorId)
 export const criticalSendBlocked = (routing: ReviewRouting | undefined, findings: { priority: string }[]): boolean =>
   !!routing && routing.templateStages === 0 && !routing.defaultReviewerValid && findings.some((f) => f.priority === "critical")
 
