@@ -106,16 +106,18 @@ export const SERVER_ACCEPTS_REPLY = false
 export const CRITICAL_FLAG_MIN_REVIEW_STAGES = 1
 export const minReviewStages = (templateStages: number, findings: { priority: string }[]): number => (findings.some((f) => f.priority === "critical") ? Math.max(templateStages, CRITICAL_FLAG_MIN_REVIEW_STAGES) : templateStages)
 
-/** Critical flag, 0 review stages on the template, and the company has no valid Default Reviewer Role: the send is BLOCKED (decision 28 Nov).
+/** Critical flag, 0 review stages on the template, and the company has no eligible Default Reviewer: the send is BLOCKED (decision 28 Nov).
  *  With 0 stages a critical flag goes to the company's Default Reviewer Role; if there is none the person must be told, not left with a lost flag.
  *  UI preview only: the server decides. `routing` is unknown (undefined) until the real company data is wired: then nothing is blocked here. */
 export type ReviewRouting = { templateStages: number; defaultReviewerValid: boolean }
-/** Default Reviewer Role = "Company HSE Manager" (Mohamed 28 Nov 5:28 PM, relayed by Main). It counts only when the company has an INDEPENDENT (not the inspector), ACTIVE member in that role who is authorized to review.
- *  UI preview only: the real member list and the check are the server's. AR name is a draft for native review. */
-export const DEFAULT_REVIEWER_ROLE = { id: "company_hse_manager", en: "Company HSE Manager", ar: "مدير السلامة والصحة المهنية للشركة" } as const
-export type CompanyMember = { id: string; roleId: string; active: boolean; canReview: boolean }
-export const defaultReviewerValid = (members: CompanyMember[], inspectorId: string): boolean =>
-  members.some((m) => m.roleId === DEFAULT_REVIEWER_ROLE.id && m.active && m.canReview && m.id !== inspectorId)
+/** Default Reviewer (Mohamed 28 Nov 5:33 PM, relayed by Main; replaces the "Company HSE Manager" answer): ANY member who holds the final_reviewer permission, has an active membership in the same company,
+ *  has access to the inspection's site, and is NOT the inspector and NOT the one who submitted. No new role: the 9 existing roles stay. If nobody qualifies the send is blocked.
+ *  UI preview only: the real member list and the check are the server's. */
+export type CompanyMember = { id: string; companyId: string; active: boolean; permissions: string[]; siteIds: string[] }
+export const FINAL_REVIEWER_PERMISSION = "final_reviewer"
+export const eligibleDefaultReviewers = (members: CompanyMember[], ctx: { companyId: string; siteId: string; inspectorId: string; submitterId?: string }): CompanyMember[] =>
+  members.filter((m) => m.active && m.companyId === ctx.companyId && m.permissions.includes(FINAL_REVIEWER_PERMISSION) && m.siteIds.includes(ctx.siteId) && m.id !== ctx.inspectorId && m.id !== ctx.submitterId)
+export const defaultReviewerValid = (members: CompanyMember[], ctx: Parameters<typeof eligibleDefaultReviewers>[1]): boolean => eligibleDefaultReviewers(members, ctx).length > 0
 export const criticalSendBlocked = (routing: ReviewRouting | undefined, findings: { priority: string }[]): boolean =>
   !!routing && routing.templateStages === 0 && !routing.defaultReviewerValid && findings.some((f) => f.priority === "critical")
 
