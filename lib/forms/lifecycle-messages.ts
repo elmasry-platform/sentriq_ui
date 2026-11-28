@@ -65,5 +65,5 @@ export const overLimitMessage = (count: number, max: number, lang: Lang) => lang
 export const reviewStagesError = (lang: Lang) => lang === "ar" ? "عدد مراحل المراجعة يجب أن يكون رقمًا صحيحًا من 0 إلى 3." : "Review stages must be a whole number from 0 to 3."
 export const reviewStagesText = {
   label: { en: "Review stages", ar: "مراحل المراجعة" },
-  hint: { en: "0 means the inspection closes on submit. It is fixed when you publish. A critical finding goes to the Company HSE Manager. If no independent, active member in that role can review, sending is blocked.", ar: "0 يعني أن التفتيش يُغلق عند الإرسال. يتثبت عند النشر. الملاحظة الحرجة تذهب إلى مدير السلامة والصحة المهنية للشركة. إذا لم يوجد عضو نشط ومستقل ومخوّل بالمراجعة في هذا الدور، يُمنع الإرسال." },
+  hint: { en: "0 means the inspection closes on submit. It is fixed when you publish. A critical finding goes to the Default Reviewer (a final reviewer for the site who is not the inspector). If there is none, sending is blocked.", ar: "0 يعني أن التفتيش يُغلق عند الإرسال. يتثبت عند النشر. الملاحظة الحرجة تذهب إلى المراجع الافتراضي (مراجع نهائي للموقع وليس المفتش). إذا لم يوجد، يُمنع الإرسال." },
 }

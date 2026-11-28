@@ -14,15 +14,18 @@ test("critical flag + 0 stages + no valid default reviewer role blocks the send;
   assert.equal(minReviewStages(0, crit), 1)
 })
 test("blocked text exists in EN and AR and says the answers are kept", () => {
-  assert.match(criticalBlockedText("en"), /Company HSE Manager/); assert.match(criticalBlockedText("en"), /preview only/i); assert.match(criticalBlockedText("en"), /saved on this phone/); assert.ok(criticalBlockedText("ar").length > 40)
+  assert.match(criticalBlockedText("en"), /eligible reviewer/); assert.match(criticalBlockedText("en"), /preview only/i); assert.match(criticalBlockedText("en"), /saved on this phone/); assert.ok(criticalBlockedText("ar").length > 40)
 })
 
-test("Default Reviewer needs an independent, active, authorized Company HSE Manager", () => {
-  const hse = (o: object = {}) => ({ id: "u_h", roleId: "company_hse_manager", active: true, canReview: true, ...o })
-  assert.equal(defaultReviewerValid([hse()], "u_insp"), true)
-  assert.equal(defaultReviewerValid([hse({ id: "u_insp" })], "u_insp"), false) // the inspector himself is not independent
-  assert.equal(defaultReviewerValid([hse({ active: false })], "u_insp"), false)
-  assert.equal(defaultReviewerValid([hse({ canReview: false })], "u_insp"), false)
-  assert.equal(defaultReviewerValid([hse({ roleId: "site_manager" })], "u_insp"), false)
-  assert.equal(defaultReviewerValid([], "u_insp"), false)
+test("Default Reviewer: final_reviewer permission, active, same company, site access, not the inspector, not the submitter", () => {
+  const m = (o: object = {}) => ({ id: "u_r", companyId: "c1", active: true, permissions: ["final_reviewer"], siteIds: ["s1"], ...o })
+  const ctx = { companyId: "c1", siteId: "s1", inspectorId: "u_insp" }
+  assert.equal(defaultReviewerValid([m()], ctx), true)
+  assert.equal(defaultReviewerValid([m({ id: "u_insp" })], ctx), false)
+  assert.equal(defaultReviewerValid([m()], { ...ctx, submitterId: "u_r" }), false)
+  assert.equal(defaultReviewerValid([m({ active: false })], ctx), false)
+  assert.equal(defaultReviewerValid([m({ companyId: "c2" })], ctx), false)
+  assert.equal(defaultReviewerValid([m({ siteIds: ["s2"] })], ctx), false)
+  assert.equal(defaultReviewerValid([m({ permissions: ["reviewer_1"] })], ctx), false)
+  assert.equal(defaultReviewerValid([], ctx), false)
 })
