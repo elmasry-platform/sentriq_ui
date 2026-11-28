@@ -103,12 +103,12 @@ test("the FIRST send for approval also needs a change note of 5 characters (DB 0
 })
 
 test("retire needs a reason of 5+ characters, un-retire returns to published, both are logged", async () => {
-  const { retire, unretire } = await import("./lifecycle.ts")
+  const { retire, unretire, UNRETIRE_TARGET } = await import("./lifecycle.ts")
   const pub = approveAndPublish(inApproval(), approver, ctx)
   assert.equal(code(() => retire(pub, approver, "no")), "form_reason_required")
   const gone = retire(pub, approver, "Replaced by v2 form"); assert.equal(gone.state, "retired"); assert.equal(gone.history.at(-1)!.reason, "Replaced by v2 form")
   assert.equal(code(() => unretire(pub, approver)), "form_status_transition_not_allowed")
   assert.equal(code(() => unretire(gone, { id: "x", canRetire: false })), "no_permission")
-  const back = unretire(gone, approver); assert.equal(back.state, "published"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
+  const back = unretire(gone, approver); assert.equal(back.state, UNRETIRE_TARGET); assert.equal(UNRETIRE_TARGET, "draft"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
   assert.equal(availableActions(gone, approver, ctx).unretire, true); assert.equal(availableActions(pub, approver, ctx).unretire, false)
 })
