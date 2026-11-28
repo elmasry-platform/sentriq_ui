@@ -1,3 +1,4 @@
+import { localDigits } from "../sentriq/format.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { purgedNotice, signOutWarning, evidenceLinkExpiredText } from "./messages.ts"
@@ -5,11 +6,11 @@ import { EVIDENCE_LINK_MINUTES } from "./policy.ts"
 test("sign out warning names the count in both languages", () => {
   assert.match(signOutWarning(1, "en"), /^1 inspection has not been sent/)
   assert.match(signOutWarning(3, "en"), /^3 inspections have not been sent/)
-  assert.match(signOutWarning(2, "ar"), /2/)
+  assert.match(signOutWarning(2, "ar"), new RegExp(localDigits("2", "ar")))
 })
 test("purge notice names the days and says the draft is kept, EN and AR", () => {
   assert.equal(purgedNotice(14, "en"), "Queued answers older than 14 days were removed from this phone. Your draft is kept.")
-  assert.match(purgedNotice(14, "ar"), /14 يومًا/); assert.match(purgedNotice(2, "ar"), /يومين/); assert.match(purgedNotice(5, "ar"), /5 أيام/)
+  assert.match(purgedNotice(14, "ar"), new RegExp(localDigits("14 يومًا", "ar"))); assert.match(purgedNotice(2, "ar"), /يومين/); assert.match(purgedNotice(5, "ar"), new RegExp(localDigits("5 أيام", "ar")))
 })
 
 import { blockedReason, blockedReasonText, photoStatusText } from "./messages.ts"

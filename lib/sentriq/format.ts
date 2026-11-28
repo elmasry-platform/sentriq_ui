@@ -5,10 +5,16 @@ export type Language = "en" | "ar"
 export const locale = (language: Language) => (language === "ar" ? (AR_DIGITS === "arabic_indic" ? "ar-EG" : "ar") : "en")
 const ARABIC_INDIC = "٠١٢٣٤٥٦٧٨٩"
 /** Turn Latin digits in a text into Arabic-Indic digits for the Arabic UI. Other text is untouched. */
+/** Typed or pasted digits in any script (Arabic-Indic U+0660-0669, Persian U+06F0-06F9) to ASCII. Run on input BEFORE validation, counting and storage. Never changes other text. */
+export const normalizeDigits = (text: string) => text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 0xf))
+/** For numeric, date, time and coordinate fields: digits to ASCII, Arabic decimal mark (U+066B) to ".", Arabic thousands mark (U+066C) removed, Arabic comma (U+060C) to ",". Before validation and storage. */
+export const normalizeNumberInput = (text: string) => normalizeDigits(text).replace(/\u066B/g, ".").replace(/\u066C/g, "").replace(/\u060C/g, ",")
+/** Question types whose typed text is normalized. Free text (names, notes, descriptions) is never changed. */
+export const NORMALIZED_INPUT_TYPES = ["integer", "decimal", "gps", "date", "time", "datetime", "calculated"]
+/** Display: English always shows 0123. Arabic shows Arabic-Indic when AR_DIGITS says so. Codes and ids are not passed through this (they stay ASCII). */
 export const localDigits = (text: string, language: Language) => {
-  if (language !== "ar") return text
-  const western = text.replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x660)) // hard-coded Arabic-Indic digits are normalized first
-  return AR_DIGITS === "arabic_indic" ? western.replace(/[0-9]/g, (digit) => ARABIC_INDIC[Number(digit)]) : western
+  const ascii = normalizeDigits(text)
+  return language === "ar" && AR_DIGITS === "arabic_indic" ? ascii.replace(/[0-9]/g, (digit) => ARABIC_INDIC[Number(digit)]) : ascii
 }
 
 export function formatDate(value: string | undefined, language: Language, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) {
@@ -19,6 +25,8 @@ export function formatDate(value: string | undefined, language: Language, option
 /** A due date is a day in the assignment's saved time zone, shown the same on every phone. */
 export const formatDueDate = (value: string | undefined, language: Language, tz: string = ASSIGNMENT_TIMEZONE_FALLBACK) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(`${value}T12:00:00Z`, language, { dateStyle: "medium", timeZone: "UTC" }) : formatDate(value, language, { dateStyle: "medium", timeZone: tz })
 export const formatDateTime = (value: string | undefined, language: Language) => formatDate(value, language, { dateStyle: "medium", timeStyle: "short" })
+export const formatTime = (value: string | undefined, language: Language, tz?: string) => formatDate(value, language, { timeStyle: "short", ...(tz ? { timeZone: tz } : {}) })
+export const formatPercent = (fraction: number, language: Language) => new Intl.NumberFormat(locale(language), { style: "percent", maximumFractionDigits: 0 }).format(fraction)
 export const formatNumber = (value: number, language: Language) => new Intl.NumberFormat(locale(language)).format(value)
 
 type Forms = { zero?: string; one: string; two?: string; few?: string; many?: string; other: string }
