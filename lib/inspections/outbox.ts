@@ -1,5 +1,5 @@
 import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
-import { isRetryable, normalizeServerCode, planFindings } from "./server-contract.ts"
+import { isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -12,12 +12,12 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
  *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
 export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspection_revision_conflict", "P0409"]
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
-export const BLOCKING_CODES = ["23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
+export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
 export type StartInput = { templateId: string; siteId: string; title: string }
-export type BatchOp = { kind: "start"; clientId: string; start: StartInput; expectedRevision?: undefined } | { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "findings"; expectedRevision: number; findings: InspectionFinding[]; removeFindingIds: string[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
+export type BatchOp = { kind: "start"; clientId: string; start: StartInput; expectedRevision?: undefined } | { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "findings"; expectedRevision: number; findings: InspectionFinding[]; removeFindingIds: string[]; confirmHiddenQuestionIds: string[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
 /** The server keeps one row per (tenant, clientOpId): two ops must NOT share an id. Each op gets its own id derived from the entry's clientId and the op
  *  name, so a retry sends the same ids. It is a "stable id": name-based, UUID-shaped, made with a 4 x 32-bit FNV hash. It is not a UUID v5 and not cryptographic. */
 export function opClientId(clientId: string, kind: "start" | "answers" | "findings" | "submit"): string {
@@ -30,7 +30,7 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
   return [
   ...(e.start ? [{ kind: "start" as const, clientId: opClientId(e.clientId, "start"), start: e.start }] : []),
   { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: opClientId(e.clientId, "answers") },
-  ...(withFindings ? [{ kind: "findings" as const, expectedRevision: e.expectedRevision + 1, findings: e.findings, removeFindingIds: e.serverFindingIds ?? [], clientId: opClientId(e.clientId, "findings") }] : []),
+  ...(withFindings ? [{ kind: "findings" as const, expectedRevision: e.expectedRevision + 1, findings: e.findings, removeFindingIds: e.serverFindingIds ?? [], confirmHiddenQuestionIds: (e.meta?.confirmHiddenQuestionIds ?? []).filter((id) => e.findings.some((finding) => finding.questionId === id)), clientId: opClientId(e.clientId, "findings") }] : []),
   { kind: "submit", expectedRevision: e.expectedRevision + 1 + (withFindings ? 1 : 0), meta: e.meta, clientId: opClientId(e.clientId, "submit") },
   ]
 }
@@ -38,13 +38,13 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
  *  The server ops are start, answers, submit; the UI plans answers and submit (a start op is not planned here yet).
  *  NOT SENT, because the server has no field for them until DE's 062: findings (flags), the 10-character "nothing changed" reply, and the return-rule fields.
  *  They stay in the outbox entry on the device. confirmHiddenQuestionIds is sent empty until the hidden-with-finding confirmation is wired to it.
- *  TODO (with findings, after DE 062): wire confirmHiddenQuestionIds together with findings. A finding on a hidden question must block submit unless it is confirmed. */
+ *  confirmHiddenQuestionIds now rides on the findings op too (a finding on a hidden question is otherwise rejected: finding_on_hidden_question). Only ids that have a finding are sent. */
 export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string; deviceNowAtSend?: string }) {
   // deviceNowAtSend: the device clock (ISO UTC) when the request leaves, on EVERY sync op. DE's final name. Note only: the server computes skew against its own receive time.
   // It is NOT queuedAt (when the entry was filled in): an offline entry synced hours later with a correct clock must not look skewed.
   if (op.kind === "start") return { op: "start" as const, tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, templateId: op.start.templateId, siteId: op.start.siteId, title: op.start.title, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
-  if (op.kind === "findings") { const plan = planFindings(op.findings, []); return { op: "findings" as const, ...base, findings: plan.findings, removeFindingIds: [...new Set(op.removeFindingIds)] } }
+  if (op.kind === "findings") { const plan = planFindings(op.findings, []); return { op: "findings" as const, ...base, findings: plan.findings, removeFindingIds: [...new Set(op.removeFindingIds)], confirmHiddenQuestionIds: [...new Set(op.confirmHiddenQuestionIds)] } }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
 export type OpResult = { ok: true; record?: InspectionRecord; /** revision the server returned for this op (start returns 1) */ revision?: number } | { ok: false; code: string }
@@ -152,9 +152,11 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
       } catch (error) {
         const code = normalizeServerCode((error as { code?: string }).code)
         const conflict = CONFLICT_CODES.includes(code)
-        const blocked = BLOCKING_CODES.includes(code)
+        const retryable = isRetryable(code)
+        const stuck = !conflict && !BLOCKING_CODES.includes(code) && code !== "UNKNOWN" && (retryable ? false : (item.attempts + 1) >= UNKNOWN_CODE_MAX_ATTEMPTS)
+        const blocked = BLOCKING_CODES.includes(code) || stuck
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
-        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : isRetryable(code) ? "busy" : "offline", code })
+        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code })
       }
     }
     return results

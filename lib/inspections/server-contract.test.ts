@@ -75,3 +75,29 @@ test("findings op: after answers, revision +1, submit +2, stable client ids on r
   assert.equal(wire.op, "findings"); assert.equal(wire.findings[0].priority, "critical")
   assert.deepEqual(planOps(entry).map((o) => o.kind), ["answers", "submit"])
 })
+
+test("413 stops with its own message; 502 retries then stops; unknown codes stop after 3 tries, no code stays queued", async () => {
+  const { createOutbox } = await import("./outbox.ts")
+  const { blockedReasonText } = await import("./messages.ts")
+  assert.equal(codeFromHttp(413, undefined), "payload_too_large"); assert.equal(codeFromHttp(502, undefined), "database_error")
+  assert.ok(isRetryable("database_error")); assert.ok(!isRetryable("payload_too_large"))
+  assert.equal(blockedReason("payload_too_large"), "too_large"); assert.match(blockedReasonText("too_large", "en"), /too big/)
+  const run = (code: string | undefined, times: number) => {
+    const mem = new Map<string, string>(); const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
+    const box = createOutbox({ userId: "u", workspaceId: "w" }, store); box.enqueue({ inspectionId: "i", expectedRevision: 1, answers: [], findings: [] })
+    const repo = { applyOps: () => { if (code === undefined) throw new Error("network"); return [{ ok: false as const, code }] } } as never
+    return Array.from({ length: times }, () => box.flush(repo, true)[0]?.outcome)
+  }
+  assert.deepEqual(run("payload_too_large", 1), ["blocked"])
+  assert.deepEqual(run("weird_new_code", 4), ["offline", "offline", "blocked", undefined])
+  assert.deepEqual(run(undefined, 4), ["offline", "offline", "offline", "offline"])
+  assert.deepEqual(run("database_error", 4), ["busy", "busy", "busy", "busy"])
+})
+
+test("findings op carries confirmHiddenQuestionIds, only for questions that have a finding", () => {
+  const f = { id: "f", questionId: "q1", title: "t", description: "", priority: "low" as const }
+  const ops = planOps({ expectedRevision: 1, answers: [], findings: [f], clientId: "c5", meta: { confirmHiddenQuestionIds: ["q1", "q9", "q1"] } }, true)
+  const wire = toServerOp(ops[1], { tenantId: "w", inspectionId: "i" }) as unknown as { op: string; confirmHiddenQuestionIds: string[] }
+  assert.equal(wire.op, "findings"); assert.deepEqual(wire.confirmHiddenQuestionIds, ["q1"])
+  assert.equal(blockedReason("finding_on_hidden_question"), "needs_fixing")
+})
