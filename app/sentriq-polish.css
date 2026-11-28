@@ -599,3 +599,4 @@
 .lc-history ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px }
 .lc-history li { display: grid; gap: 1px; font-size: 13px }
 .lc-history small { color: #475569; font-size: 12px }
+.inspection-hint{display:block;margin:12px 0;padding:10px 12px;border:1px solid #d6d3c9;background:#f4f2ea;color:#3d4a50;font-size:13px}
