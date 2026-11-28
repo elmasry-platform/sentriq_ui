@@ -378,11 +378,12 @@ export function InspectionRunner({ userId, record: initial, template, language, 
         const flagged = findings.filter((finding) => finding.questionId === question.id).length
         return <article className={`runner-question${show ? " has-error" : ""}`} id={`question-${question.id}`} key={question.id}>
           <div className="runner-question-title"><span className="ux-qnum">{localDigits(String(visibleQuestions.filter((item) => item.type !== "instruction").indexOf(question) + 1).padStart(2, "0"), language)}</span><label htmlFor={`input-${question.id}`}>{questionLabel(question, language)}{runtime[question.id]?.required && <b aria-label={t.required}> *</b>}</label>
-            <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button></div>
+</div>
           {question.help[language] && <p className="ux-help">{question.help[language]}</p>}
           {flaggedIds.has(question.id) && <p className="runner-flagged-chip">{t.flaggedByReviewer}</p>}
           {lockedQuestion(question.id) ? <fieldset disabled className="runner-locked"><legend className="sr-only">{t.lockedNotFlagged}</legend>{field(question)}<small>{t.lockedNotFlagged}</small></fieldset> : field(question)}
           {show && <small className="runner-error" role="alert"><AlertTriangle size={13} aria-hidden="true" />{error}</small>}
+        <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button>
         </article> })}</div> : <p className="inspection-empty">{t.noQuestions}</p>}
     </>}
 

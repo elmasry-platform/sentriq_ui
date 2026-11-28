@@ -558,3 +558,9 @@
   .inspection-search input { width: 100%; }
   .inspection-filter-tabs { flex-wrap: wrap; overflow: visible; }
 }
+/* F58: "Flag for reviewer" sits after the answer in the DOM (tab order) and is placed in the title row by the grid, so the look stays the same. */
+.runner-question { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: stretch; }
+.runner-question > * { grid-column: 1 / -1; }
+.runner-question > .runner-question-title { grid-column: 1; grid-row: 1; }
+.runner-question > .runner-raise { grid-column: 2; grid-row: 1; align-self: center; margin: 0; }
+.runner-question > textarea { margin-bottom: 4px; }
