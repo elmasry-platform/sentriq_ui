@@ -6,7 +6,7 @@ import { useEffect, useState } from "react"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
-import { emptyForm, createQuestion } from "@/lib/forms/domain"
+import { emptyForm, createQuestion, RUNNER_FIELD_TYPES } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
 import { createOutbox, BLOCKING_CODES } from "@/lib/inspections/outbox"
 import { resetDemoData, resetDemoBlobs } from "@/lib/inspections/demo-reset"
@@ -17,14 +17,19 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
+  { id: "all17", label: "All 17 question types in one form" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
   { id: "empty", label: "Form with no questions" },
   ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
 ]
 
-function buildForm(empty: boolean) {
+function buildForm(empty: boolean, all = false) {
   const form = emptyForm(); const sec = form.sections[0]
+  if (all) {
+    const qs = RUNNER_FIELD_TYPES.map((type, i) => ({ ...createQuestion(type, sec.id), id: `t${i + 1}`, required: i % 4 === 0 && type !== "instruction" && type !== "calculated", title: { en: `${i + 1}. ${type.replaceAll("_", " ")}`, ar: `${i + 1}. ${type.replaceAll("_", " ")}` } }))
+    form.questions = qs; sec.questionIds = qs.map((q) => q.id); return form
+  }
   if (empty) { form.questions = []; sec.questionIds = []; return form }
   const mk = (type: Parameters<typeof createQuestion>[0], id: string, en: string, ar: string, required = false) => ({ ...createQuestion(type, sec.id), id, required, title: { en, ar } })
   const qs = [
@@ -49,7 +54,7 @@ export function DemoFixture() {
     const scenario = p.get("s") === "blocked" ? `blocked:${p.get("code") ?? "NOT_FOUND"}` : (p.get("s") ?? "types")
     const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
     document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
-    const form = buildForm(scenario === "empty")
+    const form = buildForm(scenario === "empty", scenario === "all17")
     const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
     const ws = `ws_demo_${scenario}`; const userId = "u_demo"
     let r = inspectionRepository.list(ws)[0]

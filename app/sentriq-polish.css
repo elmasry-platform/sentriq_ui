@@ -489,7 +489,8 @@
 
 .ux-success h1.ux-success-title-small { font-size: 22px; line-height: 1.25; margin: 4px 0 0; }
 
-/* F30: tap targets at least 44px and a visible keyboard focus on fields (QA tap-target pass, 390px). */
+/* F30: tap targets at least 44px (QA tap-target pass, 390px). Keyboard focus comes from the global :focus-visible rule at the top of this file (accent variable). */
 .sch select, .sch input, .sch button, .lc-panel button, .lc-panel textarea, .ux-more summary, .inspection-filter-tabs button, .inspection-search input { min-height: 44px; }
 .ux-more summary { display: flex; align-items: center; }
-main input:focus-visible, main select:focus-visible, main textarea:focus-visible, main summary:focus-visible { outline: 2px solid #2B5248; outline-offset: 2px; }
+/* F30: the detail tabs wrap on narrow screens so no label is cut off (HSE field pass, 390px). */
+@media (max-width: 520px) { .inspection-tabs { flex-wrap: wrap; overflow: visible; } .inspection-tabs button { min-height: 44px; } }
