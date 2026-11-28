@@ -18,7 +18,7 @@ import { minReviewStages, wipeFilesAfterSubmit } from "@/lib/inspections/policy"
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChange, loadConfirmedHidden, saveConfirmedHidden, visibilityAnswers } from "@/lib/inspections/hidden"
-import { changedAnswers, charCount, MIN_UNCHANGED_REPLY_LENGTH } from "@/lib/inspections/policy"
+import { changedAnswers, charCount, MAX_REPLY_LENGTH, MIN_UNCHANGED_REPLY_LENGTH, clampReply } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
 import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
@@ -345,7 +345,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     {!online && <p className="inspection-offline" role="status"><WifiOff size={15} aria-hidden="true" />{t.offline}</p>}
     {openReturn && <div className="runner-returned" role="note"><strong>{t.returnedTitle}</strong><p dir="auto">{openReturn.reason}</p><small>{flaggedIds.size ? t.returnedFlagged : t.returnedAny}</small>
-      {unchanged && replyAsked && <label>{t.unchangedLabel}<textarea value={reply} onChange={(event) => setReply(event.target.value)} aria-describedby="reply-hint" /><small id="reply-hint" role={replyMissing ? "alert" : undefined} className={replyMissing ? "inspection-alert" : undefined}>{t.unchangedHint}</small></label>}</div>}
+      {unchanged && replyAsked && <label>{t.unchangedLabel}<textarea value={reply} maxLength={MAX_REPLY_LENGTH} onChange={(event) => setReply(clampReply(event.target.value))} aria-describedby="reply-hint" /><small id="reply-hint" role={replyMissing ? "alert" : undefined} className={replyMissing ? "inspection-alert" : undefined}>{t.unchangedHint}</small></label>}</div>}
     {message && <p className="inspection-alert" role="alert">{message}</p>}
     {conflict && <div className="inspection-conflict" role="alert"><strong>{t.conflict}</strong>
       <button type="button" onClick={startResolve}>{t.reload}</button>

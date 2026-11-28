@@ -51,6 +51,14 @@ export const charCount = (text: string | undefined) => [...(text ?? "").replace(
 
 /** Same value as MIN_UNCHANGED_REPLY in repository.ts (kept apart so policy.ts has no imports). */
 export const MIN_UNCHANGED_REPLY_LENGTH = 10
+/** Backend limit: a sync batch with a submit reply over 2000 characters (or not a string) is refused whole with 400 reply_invalid. Counted as JS string length (UTF-16 units). */
+export const MAX_REPLY_LENGTH = 2000
+/** Cuts a reply to the limit without splitting an emoji (a surrogate pair). */
+export const clampReply = (text: string): string => {
+  if (text.length <= MAX_REPLY_LENGTH) return text
+  const cut = text.slice(0, MAX_REPLY_LENGTH), last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
+}
 
 /** How hidden questions are evaluated. Server (M03 sync) = "single_pass": visibility comes from the RAW answers, including answers of questions that are
  *  themselves hidden, one pass, no chaining (a stale value in hidden A keeps B visible). "chained" was the earlier UI behaviour. */
