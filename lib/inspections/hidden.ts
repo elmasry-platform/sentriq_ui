@@ -44,3 +44,18 @@ export function hiddenWithFindings(form: FormDefinition, before: Record<string, 
 
 /** The answers to evaluate visibility on. Single pass: the raw answers. Chained: the answers that count. */
 export const visibilityAnswers = (form: FormDefinition, answers: Record<string, unknown>) => HIDDEN_EVAL === "single_pass" ? answers : effectiveAnswers(form, answers)
+
+/** Hidden questions with a finding that changing ONE answer causes. This is what the "hide a question with a finding?" dialog lists. */
+export function hiddenIdsForChange(form: FormDefinition, values: Record<string, unknown>, questionId: string, value: unknown, findings: { questionId: string }[]): string[] {
+  return hiddenWithFindings(form, values, { ...values, [questionId]: value }, findings)
+}
+
+// The person's "yes, hide it, keep the finding" is saved on the device with the draft (DECISION: persisted, not asked again on resume).
+// One key per company, user and inspection. Removed on sign out (wipeAllOutboxes), on demo reset, and after a successful send.
+export const CONFIRMED_HIDDEN_PREFIX = "sentriq.inspections.confirmed.v1:"
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
+export const confirmedHiddenKey = (scope: { workspaceId: string; userId: string }, inspectionId: string) => `${CONFIRMED_HIDDEN_PREFIX}${encodeURIComponent(scope.workspaceId)}:${encodeURIComponent(scope.userId)}:${encodeURIComponent(inspectionId)}`
+export function loadConfirmedHidden(store: Store | undefined, key: string): string[] {
+  try { const parsed = JSON.parse(store?.getItem(key) ?? "[]"); return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [] } catch { return [] }
+}
+export function saveConfirmedHidden(store: Store | undefined, key: string, ids: string[]) { try { if (ids.length) store?.setItem(key, JSON.stringify([...new Set(ids)])); else store?.removeItem(key) } catch { /* storage full or blocked: the person is asked again */ } }

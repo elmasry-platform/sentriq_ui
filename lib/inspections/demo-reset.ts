@@ -8,6 +8,7 @@ export function resetDemoData(store: Store): { removedKeys: string[]; removedRec
   const removedKeys: string[] = []
   for (let i = store.length - 1; i >= 0; i--) {
     const key = store.key(i)
+    if (key && key.startsWith("sentriq.inspections.confirmed.v1:")) { let ws = ""; try { ws = decodeURIComponent(key.slice("sentriq.inspections.confirmed.v1:".length).split(":")[0]) } catch { continue } if (ws.startsWith(DEMO_WORKSPACE_PREFIX)) { store.removeItem(key); removedKeys.push(key) } continue }
     if (!key || !key.startsWith(OUTBOX_PREFIX)) continue
     let workspace = ""; try { workspace = decodeURIComponent(key.slice(OUTBOX_PREFIX.length).split(":")[0]) } catch { continue }
     if (workspace.startsWith(DEMO_WORKSPACE_PREFIX)) { store.removeItem(key); removedKeys.push(key) }

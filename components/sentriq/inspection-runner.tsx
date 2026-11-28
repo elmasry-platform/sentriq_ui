@@ -17,7 +17,7 @@ import { blockedReason, blockedReasonText, criticalFlagNote } from "@/lib/inspec
 import { minReviewStages, wipeFilesAfterSubmit } from "@/lib/inspections/policy"
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
-import { droppedAnswers, effectiveAnswers, hiddenWithFindings, visibilityAnswers } from "@/lib/inspections/hidden"
+import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChange, loadConfirmedHidden, saveConfirmedHidden, visibilityAnswers } from "@/lib/inspections/hidden"
 import { changedAnswers, charCount, MIN_UNCHANGED_REPLY_LENGTH } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
@@ -60,7 +60,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [findings, setFindings] = useState<InspectionFinding[]>(initial.findings ?? [])
   const [reply, setReply] = useState("")
   const [replyAsked, setReplyAsked] = useState(false)
-  const [confirmedHidden, setConfirmedHidden] = useState<string[]>([])
+  const confirmedKey = confirmedHiddenKey({ workspaceId: initial.workspaceId, userId }, initial.id)
+  const [confirmedHidden, setConfirmedHidden] = useState<string[]>(() => (typeof localStorage === "undefined" ? [] : loadConfirmedHidden(localStorage, confirmedKey)))
+  useEffect(() => { if (typeof localStorage !== "undefined") saveConfirmedHidden(localStorage, confirmedKey, confirmedHidden) }, [confirmedHidden, confirmedKey])
   const [pendingHide, setPendingHide] = useState<{ question: Question; value: unknown; hiddenIds: string[] } | null>(null)
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})
@@ -125,7 +127,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const applyAnswer = (question: Question, value: unknown) => { setAnswers((current) => ({ ...current, [question.id]: value })); mark(question.id); setSaveState("dirty") }
   // Hiding a question that has a finding never deletes the finding. The person confirms first.
   const setAnswer = (question: Question, value: unknown) => {
-    { const hiddenIds = form ? hiddenWithFindings(form, values, { ...values, [question.id]: value }, findings) : []; if (form && hiddenIds.length) { setPendingHide({ question, value, hiddenIds }); return } }
+    { const hiddenIds = form ? hiddenIdsForChange(form, values, question.id, value, findings) : []; if (form && hiddenIds.length) { setPendingHide({ question, value, hiddenIds }); return } }
     applyAnswer(question, value)
   }
 
@@ -158,7 +160,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
       if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true); setServerProblem(result.code === "database_error") } }
       else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
-      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
+      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); setConfirmedHidden([]); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
     }, FLUSH_MIN_VISIBLE_MS)
   }
