@@ -24,7 +24,7 @@ import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/
 import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
-import { FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
+import { FINDING_TITLE_MAX, FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
 import { MAX_AUTO_RETRIES, retryAfterMs } from "@/lib/inspections/server-contract"
 import { SignaturePad } from "@/components/sentriq/signature-pad"
 import { Dialog } from "@/components/sentriq/dialog"
@@ -239,7 +239,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     if (!flagging) return
     const findingId = `FND-${Date.now()}`
     // Flag photos are NOT saved on the device yet (no restore, no upload). Build save, restore and upload together with M05.
-    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: draftFinding.title.trim() || questionLabel(flagging, language), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
+    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: (draftFinding.title.trim() || questionLabel(flagging, language)).slice(0, FINDING_TITLE_MAX), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
     setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
   }
 
@@ -355,7 +355,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <p className="ux-review-summary">{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)} {t.answered} · {plural(language, "finding", findings.length)}</p>
       {errors.length > 0 && <div role="alert" className="runner-errors"><strong>{(errors.length === 1 ? t.missingOne : t.missingN).replace("{n}", formatNumber(errors.length, language))}</strong><ul>{errors.map(({ question, message: error }) => <li key={question.id}><button type="button" onClick={() => jumpTo(question)}>{questionLabel(question, language)}</button><span>{error}</span></li>)}</ul></div>}
       {sections.map((section, index) => <section key={section.id} className="ux-review-section"><div className="ux-review-section-head"><h3>{section.title[language] || section.title.en}</h3><button type="button" className="ux-link" onClick={() => goToSection(index)}>{t.editSection}</button></div>
-        {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {personName(record.inspectorId) !== "—" ? personName(record.inspectorId) : demoActorLabel(record.inspectorId)}{signedAt[question.id] ? ` ${t.signedOn} ${new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}` : ""}</small></span> : <span>{formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
+        {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {personName(record.inspectorId) !== "—" ? personName(record.inspectorId) : demoActorLabel(record.inspectorId)}{signedAt[question.id] ? ` ${t.signedOn} `: ""}{signedAt[question.id] ? <bdi>{new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}</bdi> : null}</small></span> : <span>{question.type === "gps" || question.type === "date" || question.type === "time" || question.type === "datetime" ? <bdi>{formatReviewAnswer(question, values[question.id], language)}</bdi> : formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
       {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{priorityText(finding.priority, language)}</span><FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div>)}</section>}
       <p className="ux-submit-hint" role="status">{errors.length ? t.submitBlocked : ""}</p>
     </div> : <>
@@ -389,7 +389,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
     </Dialog>}
     {flagging && <Dialog title={t.raise} closeLabel={t.cancel} onClose={() => setFlagging(null)}>
-      <label>{t.title}<input data-autofocus placeholder={flagging ? questionLabel(flagging, language) : undefined} value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
+      <label>{t.title}<input data-autofocus maxLength={FINDING_TITLE_MAX} placeholder={flagging ? questionLabel(flagging, language) : undefined} value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
       <label>{t.description}<textarea value={draftFinding.description} onChange={(event) => setDraftFinding({ ...draftFinding, description: event.target.value })} /></label>
       <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{priorityText("low", language)}</option><option value="medium">{priorityText("medium", language)}</option><option value="high">{priorityText("high", language)}</option><option value="critical">{priorityText("critical", language)}</option></select></label>
       {draftFinding.priority === "critical" && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}
@@ -406,8 +406,8 @@ function formatReviewAnswer(question: Question, value: unknown, language: Langua
   const t = words[language]
   if (!isAnswered(value)) return "—"
   if (typeof value === "boolean") return value ? t.yes : t.no
-  if (question.type === "single_select" || question.type === "multi_select") return (Array.isArray(value) ? value : [value]).map((id) => question.config.choices?.find((choice) => choice.id === id)?.label[language] ?? String(id)).join(", ")
-  if (Array.isArray(value)) return value.map((file) => (typeof file === "string" ? file : (file as File).name ?? "Evidence")).join(", ")
+  if (question.type === "single_select" || question.type === "multi_select") return (Array.isArray(value) ? value : [value]).map((id) => question.config.choices?.find((choice) => choice.id === id)?.label[language] ?? String(id)).join(language === "ar" ? "، " : ", ")
+  if (Array.isArray(value)) return value.map((file) => (typeof file === "string" ? file : (file as File).name ?? "Evidence")).join(language === "ar" ? "، " : ", ")
   if (question.type === "datetime" && typeof value === "string") { const d = new Date(value); if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(d) }
   return String(value)
 }
