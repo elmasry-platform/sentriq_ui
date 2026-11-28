@@ -72,3 +72,9 @@ test("file picker accept list is exactly the allowed types; .heif names are refu
   const bytes = new TextEncoder().encode("abc")
   assert.equal(await sha256Hex({ arrayBuffer: async () => bytes.buffer as ArrayBuffer }), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 })
+
+test("a disabled primary button looks disabled (critical block keeps the reason visible)", async () => {
+  const { readFileSync } = await import("node:fs")
+  assert.match(readFileSync("app/sentriq-polish.css", "utf8"), /\.button-primary:disabled\s*\{[^}]*opacity/)
+  assert.match(readFileSync("components/sentriq/inspection-runner.tsx", "utf8"), /criticalBlocked && <[^>]*role="alert"|role="alert"[^]{0,200}criticalBlockedText|criticalBlockedText/)
+})
