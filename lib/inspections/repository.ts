@@ -1,4 +1,4 @@
-import { charCount, returnPath } from "./policy.ts"
+import { charCount, returnPath, localDay, COMPANY_TIMEZONE, NOT_RECEIVED_STATUSES } from "./policy.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
 
@@ -293,13 +293,12 @@ export class LocalInspectionRepository implements InspectionRepository {
   }
 }
 
-export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, now = new Date()) {
-  return Boolean(record.dueAt && new Date(record.dueAt).getTime() < now.getTime() && !["submitted", "in_review", "approved", "cancelled"].includes(record.status))
-}
-
-/** Review overdue (decision 28 Nov): the due date has passed and the review stage is not done (still submitted or in review). Red in the review inbox and on the review card. */
-export function isReviewOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, now = new Date()) {
-  return Boolean(record.dueAt && new Date(record.dueAt).getTime() < now.getTime() && ["submitted", "in_review"].includes(record.status))
+/** Overdue: the assignment's own Due Date is a day in the COMPANY time zone. Overdue from the next company day,
+ *  and only while the server has not received the inspection (draft, in progress, returned, or queued and not acknowledged).
+ *  Submitted, in review, approved and cancelled are never overdue. There is no separate "review overdue" any more. */
+export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, now: Date | number = new Date(), tz: string = COMPANY_TIMEZONE) {
+  if (!record.dueAt || !(NOT_RECEIVED_STATUSES as readonly string[]).includes(record.status)) return false
+  return localDay(now, tz) > localDay(record.dueAt, tz)
 }
 
 export const inspectionRepository = new LocalInspectionRepository()

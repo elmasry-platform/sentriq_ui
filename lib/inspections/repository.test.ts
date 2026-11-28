@@ -96,17 +96,27 @@ test("a per-template review chain override is respected", () => withStorage((rep
   assert.equal(record.status, "approved")
 }))
 
-test("overdue is derived and resolved inspections are not overdue", () => {
+test("overdue: company due day passed AND the server has not received it (draft, in progress, returned, scheduled)", () => {
   const now = new Date("2026-11-20T12:00:00Z")
-  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-19T12:00:00Z" }, now), true)
+  for (const status of ["draft", "in_progress", "returned", "scheduled"] as const) assert.equal(isOverdue({ status, dueAt: "2026-11-19T12:00:00Z" }, now), true)
   assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-21T12:00:00Z" }, now), false)
-  assert.equal(isOverdue({ status: "submitted", dueAt: "2026-11-19T12:00:00Z" }, now), false)
+  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-20T09:00:00Z" }, now), false) // due today: not overdue yet
+  for (const status of ["submitted", "in_review", "approved", "cancelled"] as const) assert.equal(isOverdue({ status, dueAt: "2026-11-19T12:00:00Z" }, now), false)
+  assert.equal(isOverdue({ status: "draft", dueAt: undefined }, now), false)
 })
 
-test("review overdue = due date passed AND review stage not done; not for finished or unsent inspections", async () => {
-  const { isReviewOverdue, isOverdue } = await import("./repository.ts")
-  const now = new Date("2026-11-28T12:00:00Z"), past = "2026-11-27T12:00:00Z", future = "2026-11-29T12:00:00Z"
-  for (const status of ["submitted", "in_review"] as const) { assert.equal(isReviewOverdue({ status, dueAt: past }, now), true); assert.equal(isReviewOverdue({ status, dueAt: future }, now), false); assert.equal(isOverdue({ status, dueAt: past }, now), false) }
-  for (const status of ["approved", "draft", "returned", "cancelled"] as const) assert.equal(isReviewOverdue({ status, dueAt: past }, now), false)
-  assert.equal(isReviewOverdue({ status: "in_review", dueAt: undefined } as never, now), false)
+test("overdue flips at company midnight (Cairo, date-only and timestamp due dates)", () => {
+  const draft = { status: "draft" as const, dueAt: "2026-11-27" }
+  assert.equal(isOverdue(draft, Date.parse("2026-11-27T21:59:59Z"), "Africa/Cairo"), false) // 23:59:59 Cairo
+  assert.equal(isOverdue(draft, Date.parse("2026-11-27T22:00:01Z"), "Africa/Cairo"), true)  // 00:00:01 Cairo, next day
+  // A due timestamp late in the evening UTC is already the NEXT day in Cairo: its day is the 28th.
+  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27T23:00:00Z" }, Date.parse("2026-11-28T21:59:59Z"), "Africa/Cairo"), false)
+  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27T23:00:00Z" }, Date.parse("2026-11-28T22:00:01Z"), "Africa/Cairo"), true)
+})
+
+test("overdue around DST changes (New York: 23-hour and 25-hour days)", () => {
+  const ny = "America/New_York", d = (day: string) => ({ status: "returned" as const, dueAt: day })
+  assert.equal(isOverdue(d("2026-03-07"), Date.parse("2026-03-08T04:59:59Z"), ny), false); assert.equal(isOverdue(d("2026-03-07"), Date.parse("2026-03-08T05:00:01Z"), ny), true)
+  assert.equal(isOverdue(d("2026-03-08"), Date.parse("2026-03-09T03:59:59Z"), ny), false); assert.equal(isOverdue(d("2026-03-08"), Date.parse("2026-03-09T04:00:01Z"), ny), true) // spring forward day
+  assert.equal(isOverdue(d("2026-11-01"), Date.parse("2026-11-02T04:59:59Z"), ny), false); assert.equal(isOverdue(d("2026-11-01"), Date.parse("2026-11-02T05:00:01Z"), ny), true) // fall back day
 })
