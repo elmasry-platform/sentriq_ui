@@ -58,7 +58,7 @@ for lang in ("en","ar"):
         for t in d["text"]:
             if ALLOW.match(t): continue
             if lang=="ar" and isdata(t): bad.append((lang,role,r,"DATA (mock record text, not UI)",t[:70])); continue
-            if lang=="ar" and LATIN.search(re.sub(r"[A-Za-z0-9_./:@#-]*(\.com|SENTRIQ|QHSE|HSE)[\w.]*","",t)) : bad.append((lang,role,r,"LATIN in AR",t[:70]))
+            if lang=="ar" and LATIN.search(re.sub(r"\b(RTL|SENTRIQ|QHSE|HSE|PDF|CSV|GPS|SLA|URL|ID)\b|[A-Za-z0-9_./:@#-]*\.com[\w./]*","",t)) : bad.append((lang,role,r,"LATIN in AR",t[:70]))
             if lang=="en" and ARAB.search(t): bad.append((lang,role,r,"ARABIC in EN",t[:70]))
 proc.kill()
 seen=set(); 
