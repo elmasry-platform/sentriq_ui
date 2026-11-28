@@ -38,6 +38,15 @@ export function newLifecycle(formId: string, creatorId: string): FormLifecycle {
   return { formId, state: "draft", version: 1, createdBy: creatorId, lastEditedBy: creatorId, hasPublished: false, history: [{ id: "ev_1", at: new Date().toISOString(), actorId: creatorId, type: "created", from: "draft", to: "draft" }] }
 }
 
+/** The lifecycle the screen starts in, from what the saved template says. Published stays published (locked, an edit starts the next version);
+ *  a draft that already has a published version is the NEXT version (hasPublished, so a change note is needed); Archived is retired. Mock only. */
+export function lifecycleFromForm(form: { id: string; status: "Draft" | "Published" | "Archived"; publishedVersions: { version: number }[] }, userId: string): FormLifecycle {
+  const last = Math.max(0, ...form.publishedVersions.map((v) => v.version)), base = newLifecycle(form.id, userId)
+  if (form.status === "Published") return { ...base, state: "published", version: Math.max(1, last), hasPublished: true }
+  if (form.status === "Archived") return { ...base, state: "retired", version: Math.max(1, last), hasPublished: last > 0 }
+  return last > 0 ? { ...base, version: last + 1, hasPublished: true } : base
+}
+
 /** Editing: refused in approval and when retired. A published template is a fixed snapshot: an edit opens a NEW draft at the next version. */
 export function recordEdit(rec: FormLifecycle, actor: Actor): FormLifecycle {
   if (rec.state === "in_approval") throw new LifecycleError("form_locked_in_approval")

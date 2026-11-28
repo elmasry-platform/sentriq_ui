@@ -11,8 +11,9 @@ import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
+import { InspectionBuilder } from "@/components/sentriq/inspection-builder"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
-import { emptyForm, createQuestion, RUNNER_FIELD_TYPES } from "@/lib/forms/domain"
+import { emptyForm, createQuestion, RUNNER_FIELD_TYPES, type FormDefinition } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionRecord } from "@/lib/inspections/repository"
 import { createOutbox, BLOCKING_CODES } from "@/lib/inspections/outbox"
 import { resetDemoData, resetDemoBlobs } from "@/lib/inspections/demo-reset"
@@ -33,6 +34,10 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
   { id: "empty", label: "Form with no questions" },
+  { id: "builder_published", label: "Builder: a Published template (locked banner, first edit starts v2)" },
+  { id: "builder_in_approval", label: "Builder: a template In approval (locked)" },
+  { id: "builder_broken", label: "Builder: broken rules (no title, bad formula, review stages 7), press Publish or Send for approval" },
+  { id: "forms151", label: "Builder: a form with 151 answerable questions (written past the 150 cap, mock only), press Publish" },
   ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
 ]
 
@@ -65,7 +70,30 @@ function buildForm(empty: boolean, all = false, hidden = false) {
   return form
 }
 
+/** Demo only: write template fixtures straight into the local forms store. forms151 goes past the 150 cap on purpose (the normal save refuses it). */
+function seedBuilderFixture(scenario: string): { formId: string; demoState?: "in_approval" } {
+  const KEY = "sentriq.forms.repository.v2"
+  const mkForm = (id: string, title: string, titleAr: string, n: number, calc = false) => {
+    const f = emptyForm(); f.id = id; f.title = { en: title, ar: titleAr }; f.category = "Demo"
+    const sec = { id: `${id}_s1`, title: { en: "Section 1", ar: "القسم 1" }, description: { en: "", ar: "" }, questionIds: [] as string[] }
+    f.sections = [sec]; f.questions = []
+    for (let i = 0; i < n; i++) { const q = createQuestion("short_text", sec.id); q.title = { en: `Check ${i + 1}`, ar: `فحص ${i + 1}` }; f.questions.push(q); sec.questionIds.push(q.id) }
+    if (calc) { const q = createQuestion("calculated", sec.id); q.title = { en: "Total", ar: "المجموع" }; q.config = { ...q.config, formula: "{{nope}} + 1", dependencies: ["nope"] }; f.questions.push(q); sec.questionIds.push(q.id) }
+    return f
+  }
+  let form: FormDefinition, demoState: "in_approval" | undefined
+  if (scenario === "builder_published") { form = mkForm("fx_published", "Fixture: published template", "قالب منشور تجريبي", 3); form.status = "Published"; form.publishedVersions = [{ id: "fx_pv1", version: 1, publishedAt: new Date().toISOString(), snapshot: structuredClone(form) }] }
+  else if (scenario === "builder_in_approval") { form = mkForm("fx_in_approval", "Fixture: template in approval", "قالب قيد الاعتماد", 3); demoState = "in_approval" }
+  else if (scenario === "builder_broken") { form = mkForm("fx_broken", "", "", 2, true); form.reviewStages = 7 }
+  else { form = mkForm("fx_151", "Fixture: 151 questions", "نموذج بـ 151 سؤالًا", 151) }
+  const data = (() => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null"); return x && x.schemaVersion === 2 && Array.isArray(x.forms) ? x : { schemaVersion: 2, forms: [] } } catch { return { schemaVersion: 2, forms: [] } } })()
+  data.forms = [form, ...data.forms.filter((x: { id: string }) => x.id !== form.id)]
+  localStorage.setItem(KEY, JSON.stringify(data))
+  return { formId: form.id, demoState }
+}
+
 export function DemoFixture() {
+  const [builder, setBuilder] = useState<{ formId: string; demoState?: "in_approval"; language: "en" | "ar" } | null>(null)
   const [backOnline, setBackOnline] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
@@ -84,6 +112,7 @@ export function DemoFixture() {
       location.replace("/app/reviews"); return
     }
     const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
+    if (scenario.startsWith("builder_") || scenario === "forms151") { document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"; setBuilder({ ...seedBuilderFixture(scenario), language }); return }
     document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
     const form = buildForm(scenario === "empty", scenario === "all17", scenario === "hidden")
     const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
@@ -119,6 +148,7 @@ export function DemoFixture() {
     }
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])
+  if (builder) return <InspectionBuilder formId={builder.formId} demoState={builder.demoState} language={builder.language} onClose={() => { location.href = "/demo-fixture?s=types" }} />
   if (!state) return null
   if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
