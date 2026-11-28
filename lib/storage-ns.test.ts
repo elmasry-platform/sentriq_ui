@@ -26,3 +26,9 @@ test("repositories under /demo write to prefixed keys only (real repository unto
   new LocalInspectionRepository().create({ workspaceId: "ws_northstar", siteId: "site_central", templateId: "form_safety_walk", templateVersion: 3, title: "real write", inspectorId: "u_inspector" } as never)
   assert.ok([...store.m.keys()].some((k) => !k.startsWith(DEMO_PREFIX))); assert.equal([...store.m.keys()].filter((k) => k.startsWith(DEMO_PREFIX)).length, before)
 })
+test("no external font host anywhere: fonts are self-hosted, CSP does not allow Google font hosts", async () => {
+  const { readFileSync, existsSync } = await import("node:fs")
+  const css = readFileSync(new URL("../app/sentriq.css", import.meta.url), "utf8"), headers = readFileSync(new URL("../public/_headers", import.meta.url), "utf8")
+  assert.doesNotMatch(css, /googleapis|gstatic/); assert.doesNotMatch(headers, /googleapis|gstatic/)
+  for (const f of ["ibm-plex-sans-latin-400-normal.woff2", "ibm-plex-sans-arabic-arabic-700-normal.woff2", "OFL-LICENSE-ibm-plex.txt"]) assert.ok(existsSync(new URL("../public/fonts/" + f, import.meta.url)), f)
+})
