@@ -12,7 +12,7 @@ import type { Question } from "@/lib/forms/domain"
 import { formatAnswerText, type AnswerQuestion } from "@/lib/inspections/format-answer"
 import { sinceReturn, type SinceReturn } from "@/lib/inspections/since-return"
 import { inspectionRepository, isOverdue, reviewStagesOf, type InspectionFinding, type InspectionRecord, type InspectionStatus } from "@/lib/inspections/repository"
-import { can, canReviewAnyStage, demoActor, reviewStagesFor } from "@/lib/sentriq/demo-permissions"
+import { can, canReviewAnyStage, demoActor, demoActorLabel, reviewStagesFor } from "@/lib/sentriq/demo-permissions"
 import { completedLabel, errorMessage, formatDate, formatDateTime, formatNumber, plural, stageLabel, type Language } from "@/lib/sentriq/format"
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { Dialog } from "@/components/sentriq/dialog"
@@ -234,7 +234,6 @@ export function InspectionDetail({ record, template, language, role, fromReviews
   </section>
 }
 
-const demoActorLabel = (userId: string) => ["inspector", "reviewer_1", "reviewer_2", "final_reviewer", "company_admin"].map((role) => demoActor(role)).find((actor) => actor.userId === userId)?.label ?? userId
 
 function Meta({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone?: "danger" }) {
   return <div className={`inspection-meta${tone ? ` is-${tone}` : ""}`}><span>{icon}{label}</span><strong>{value}</strong></div>

@@ -23,13 +23,17 @@ import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/insp
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
 import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
 import { words } from "@/lib/sentriq/inspections-i18n"
+import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
+import { FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
 import { SignaturePad } from "@/components/sentriq/signature-pad"
 import { Dialog } from "@/components/sentriq/dialog"
-import { answersToRows, isAnswered, questionLabel, type Template } from "@/components/sentriq/inspection-shared"
+import { answersToRows, isAnswered, personName, questionLabel, type Template } from "@/components/sentriq/inspection-shared"
 
 type SaveState = "clean" | "dirty" | "saving" | "saved"
 type SyncState = "draft" | "queued" | "syncing" | "submitted" | "conflict" | "blocked"
 type Props = { userId: string; record: InspectionRecord; template?: Template; language: Language; onChange: (record: InspectionRecord) => void; onExit: () => void; /** DEMO fixture only: treat the device as offline so a queued entry stays queued. */ forceOffline?: boolean }
+
+function priorityText(priority: string, language: Language) { const ar: Record<string, string> = { low: "منخفضة", medium: "متوسطة", high: "عالية", critical: "حرجة" }; const en: Record<string, string> = { low: "Low", medium: "Medium", high: "High", critical: "Critical" }; return (language === "ar" ? ar : en)[priority] ?? priority }
 
 export function InspectionRunner({ userId, record: initial, template, language, onChange, onExit, forceOffline = false }: Props) {
   const isOnline = () => !forceOffline && navigator.onLine
@@ -71,6 +75,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [saveState, setSaveState] = useState<SaveState>("clean")
   const [savedTime, setSavedTime] = useState("")
   const [online, setOnline] = useState(!forceOffline)
+  const [stillOffline, setStillOffline] = useState(false)
   const [signedAt, setSignedAt] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const sending = useRef(false)
@@ -140,13 +145,13 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   }
 
   const runFlush = (current: InspectionRecord) => {
-    setSyncState("syncing")
+    setSyncState("syncing"); setStillOffline(false)
     window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
-      if (!result || result.outcome === "offline") setSyncState("queued")
+      if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
       else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
-    }, 0)
+    }, FLUSH_MIN_VISIBLE_MS)
   }
   const flushRef = useRef(runFlush); flushRef.current = runFlush
   const persistRef = useRef(persist); persistRef.current = persist
@@ -228,10 +233,10 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const sectionOfQuestion = (questionId: string) => sections.findIndex((section) => section.questionIds.includes(questionId))
 
   const addFinding = () => {
-    if (!flagging || !draftFinding.title.trim()) return
+    if (!flagging) return
     const findingId = `FND-${Date.now()}`
     // Flag photos are NOT saved on the device yet (no restore, no upload). Build save, restore and upload together with M05.
-    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: draftFinding.title.trim(), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
+    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: draftFinding.title.trim() || questionLabel(flagging, language), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
     setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
   }
 
@@ -303,9 +308,11 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
     <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
-    {syncState === "queued" && <p>{t.syncing}</p>}
+    {syncState === "queued" && <p>{stillOffline ? t.stillOffline : t.syncing}</p>}
+    {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
+
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
-    {syncState === "queued" && <button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button>}
+    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => runFlush(record)}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>}
     <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
@@ -345,8 +352,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <p className="ux-review-summary">{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)} {t.answered} · {plural(language, "finding", findings.length)}</p>
       {errors.length > 0 && <div role="alert" className="runner-errors"><strong>{(errors.length === 1 ? t.missingOne : t.missingN).replace("{n}", formatNumber(errors.length, language))}</strong><ul>{errors.map(({ question, message: error }) => <li key={question.id}><button type="button" onClick={() => jumpTo(question)}>{questionLabel(question, language)}</button><span>{error}</span></li>)}</ul></div>}
       {sections.map((section, index) => <section key={section.id} className="ux-review-section"><div className="ux-review-section-head"><h3>{section.title[language] || section.title.en}</h3><button type="button" className="ux-link" onClick={() => goToSection(index)}>{t.editSection}</button></div>
-        {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {record.inspectorId}{signedAt[question.id] ? ` ${t.signedOn} ${new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}` : ""}</small></span> : <span>{formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
-      {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{finding.priority}</span><FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div>)}</section>}
+        {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {personName(record.inspectorId) !== "—" ? personName(record.inspectorId) : demoActorLabel(record.inspectorId)}{signedAt[question.id] ? ` ${t.signedOn} ${new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}` : ""}</small></span> : <span>{formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
+      {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{priorityText(finding.priority, language)}</span><FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div>)}</section>}
       <p className="ux-submit-hint" role="status">{errors.length ? t.submitBlocked : ""}</p>
     </div> : <>
       {sections.length > 0 && <div className="runner-section-heading"><span>{t.start} {formatNumber(sectionIndex + 1, language)} {t.of} {formatNumber(sections.length, language)}</span><h2>{currentSection?.title[language] || currentSection?.title.en}</h2><p>{currentSection?.description[language] || currentSection?.description.en}</p></div>}
@@ -356,7 +363,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
         const flagged = findings.filter((finding) => finding.questionId === question.id).length
         return <article className={`runner-question${show ? " has-error" : ""}`} id={`question-${question.id}`} key={question.id}>
           <div className="runner-question-title"><span className="ux-qnum">{localDigits(String(visibleQuestions.filter((item) => item.type !== "instruction").indexOf(question) + 1).padStart(2, "0"), language)}</span><label htmlFor={`input-${question.id}`}>{questionLabel(question, language)}{runtime[question.id]?.required && <b aria-label={t.required}> *</b>}</label>
-            <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: questionLabel(question, language), description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button></div>
+            <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button></div>
           {question.help[language] && <p className="ux-help">{question.help[language]}</p>}
           {flaggedIds.has(question.id) && <p className="runner-flagged-chip">{t.flaggedByReviewer}</p>}
           {lockedQuestion(question.id) ? <fieldset disabled className="runner-locked"><legend className="sr-only">{t.lockedNotFlagged}</legend>{field(question)}<small>{t.lockedNotFlagged}</small></fieldset> : field(question)}
@@ -379,15 +386,15 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
     </Dialog>}
     {flagging && <Dialog title={t.raise} closeLabel={t.cancel} onClose={() => setFlagging(null)}>
-      <label>{t.title}<input data-autofocus value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
+      <label>{t.title}<input data-autofocus placeholder={flagging ? questionLabel(flagging, language) : undefined} value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
       <label>{t.description}<textarea value={draftFinding.description} onChange={(event) => setDraftFinding({ ...draftFinding, description: event.target.value })} /></label>
-      <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{language === "ar" ? "منخفضة" : "Low"}</option><option value="medium">{language === "ar" ? "متوسطة" : "Medium"}</option><option value="high">{language === "ar" ? "عالية" : "High"}</option><option value="critical">{language === "ar" ? "حرجة" : "Critical"}</option></select></label>
+      <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{priorityText("low", language)}</option><option value="medium">{priorityText("medium", language)}</option><option value="high">{priorityText("high", language)}</option><option value="critical">{priorityText("critical", language)}</option></select></label>
       {draftFinding.priority === "critical" && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}
       <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size, file: f as File }))] }); event.target.value = "" }} /></label>
       {flagPhotoError && <p className="lc-error" role="alert">{flagPhotoError}</p>}
       <FlagPhotoList language={language} showStatus={false} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
       {draftFinding.photos.length > 0 && <small className="ux-help" role="note">{language === "ar" ? "صور الملاحظة غير محفوظة على الجهاز بعد. إن أغلقت التطبيق قبل الإرسال ستفقدها." : "Flag photos are not saved on the device yet. If you close the app before sending, they are lost."}</small>}
-      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setFlagging(null)}>{t.cancel}</button><button type="button" className="button-primary" disabled={!draftFinding.title.trim()} onClick={addFinding}>{t.saveFinding}</button></div>
+      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setFlagging(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={addFinding}>{t.saveFinding}</button></div>
     </Dialog>}
   </section>
 }
@@ -398,5 +405,6 @@ function formatReviewAnswer(question: Question, value: unknown, language: Langua
   if (typeof value === "boolean") return value ? t.yes : t.no
   if (question.type === "single_select" || question.type === "multi_select") return (Array.isArray(value) ? value : [value]).map((id) => question.config.choices?.find((choice) => choice.id === id)?.label[language] ?? String(id)).join(", ")
   if (Array.isArray(value)) return value.map((file) => (typeof file === "string" ? file : (file as File).name ?? "Evidence")).join(", ")
+  if (question.type === "datetime" && typeof value === "string") { const d = new Date(value); if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(d) }
   return String(value)
 }

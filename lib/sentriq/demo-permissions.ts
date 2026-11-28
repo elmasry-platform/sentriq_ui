@@ -85,3 +85,6 @@ export function demoActor(role: string): { userId: string; label: string } {
 export function hasCompanyAccess(role: string): boolean {
   return can(role, "inspections.read")
 }
+
+/** Name for a demo user id, or the id when unknown. */
+export const demoActorLabel = (userId: string) => ["inspector", "reviewer_1", "reviewer_2", "final_reviewer", "company_admin"].map((role) => demoActor(role)).find((actor) => actor.userId === userId)?.label ?? userId

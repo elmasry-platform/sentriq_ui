@@ -27,7 +27,7 @@ const SCENARIOS: { id: string; label: string }[] = [
 function buildForm(empty: boolean, all = false) {
   const form = emptyForm(); const sec = form.sections[0]
   if (all) {
-    const qs = RUNNER_FIELD_TYPES.map((type, i) => ({ ...createQuestion(type, sec.id), id: `t${i + 1}`, required: i % 4 === 0 && type !== "instruction" && type !== "calculated", title: { en: `${i + 1}. ${type.replaceAll("_", " ")}`, ar: `${i + 1}. ${type.replaceAll("_", " ")}` } }))
+    const qs = RUNNER_FIELD_TYPES.map((type, i) => ({ ...createQuestion(type, sec.id), id: `t${i + 1}`, required: i % 4 === 0 && type !== "instruction" && type !== "calculated", title: { en: `${type.replaceAll("_", " ")}`, ar: `${type.replaceAll("_", " ")}` } }))
     form.questions = qs; sec.questionIds = qs.map((q) => q.id); return form
   }
   if (empty) { form.questions = []; sec.questionIds = []; return form }
@@ -47,6 +47,7 @@ function buildForm(empty: boolean, all = false) {
 }
 
 export function DemoFixture() {
+  const [backOnline, setBackOnline] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
   useEffect(() => {
@@ -95,10 +96,11 @@ export function DemoFixture() {
         {SCENARIOS.map((s) => <a key={s.id} href={`/demo-fixture?s=${s.id.replace(":", "&code=")}`} style={{ textDecoration: s.id === state.scenario ? "underline" : "none" }}>{s.label}</a>)}
       </div>
       <div style={{ marginTop: 6, display: "flex", gap: 8 }}><button type="button" onClick={() => setLang("en")}>EN</button><button type="button" onClick={() => setLang("ar")}>AR</button><button type="button" onClick={reset}>Reset demo data</button></div>
+      {state.scenario === "queued" && <p style={{ margin: "6px 0 0" }}><button type="button" onClick={() => { setBackOnline(true); window.setTimeout(() => window.dispatchEvent(new Event("online")), 50) }}>{backOnline ? "Device is online (demo)" : "Simulate: device back online"}</button></p>}
       {state.scenario === "returned" && <p style={{ margin: "6px 0 0" }}>No-change resubmit box: leave the answers as they are and press Submit.</p>}
     </div>
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
-    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={state.scenario === "queued"} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={state.scenario === "queued" && !backOnline} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
