@@ -218,7 +218,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   useEffect(() => () => Object.values(evidenceUrls).flat().forEach((url) => URL.revokeObjectURL(url)), [evidenceUrls])
 
   const goToSection = (index: number) => { setShowReview(false); setSectionIndex(index); topRef.current?.scrollIntoView({ block: "start" }) }
-  const goNext = () => { setAttempted(true); persist(); if (sectionIndex < sections.length - 1) goToSection(sectionIndex + 1); else { setShowReview(true); topRef.current?.scrollIntoView({ block: "start" }) } }
+  const goNext = () => { persist(); if (sectionIndex < sections.length - 1) { setTouched((current) => new Set([...current, ...visibleQuestions.map((item) => item.id)])); goToSection(sectionIndex + 1) } else { setAttempted(true); setShowReview(true); topRef.current?.scrollIntoView({ block: "start" }) } }
   const jumpTo = (question: Question) => { setAttempted(true); goToSection(Math.max(0, sectionOfQuestion(question.id))); window.setTimeout(() => { const target = document.getElementById(`question-${question.id}`); target?.scrollIntoView({ block: "center" }); target?.querySelector<HTMLElement>("input,textarea,button")?.focus({ preventScroll: true }) }, 60) }
   const submitNow = () => {
     if (sending.current) return
@@ -310,7 +310,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   // Back to editing without losing anything: the answers are already in the draft record.
   const backToEdit = () => { outbox.discard(record.id); const latest = inspectionRepository.get(record.id); if (latest) { setRecord(latest); onChange(latest) } setSyncState("draft"); setSaveState("dirty") }
   const saveCopy = () => { const text = outbox.exportBlocked(record.id) ?? JSON.stringify({ inspectionId: record.id, answers: rowsFor(false), findings }, null, 2); const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); link.download = `${record.id}-answers.json`; link.click(); URL.revokeObjectURL(link.href) }
-  const stateLabel: Record<SyncState, string> = { draft: t.stateDraft, queued: t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
+  const stateLabel: Record<SyncState, string> = { draft: record.status === "returned" ? t.returned : t.stateDraft, queued: t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
 
   if (conflictItems) return <section className="inspection-runner" dir={rtl ? "rtl" : "ltr"}><SyncConflict items={conflictItems} language={language} onResolve={resolveChoices} /></section>
 
@@ -319,6 +319,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : syncState === "syncing" ? <RefreshCw size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
     <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
+    <p className="ux-success-meta">{template?.title[language] ?? record.title} · <bdi dir="ltr" className="record-id-text">{record.id}</bdi></p>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
     {syncState === "queued" && <p>{stillOffline ? (serverProblem ? t.serverProblem : t.stillOffline) : t.syncing}</p>}
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}

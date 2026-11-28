@@ -565,3 +565,8 @@
 .runner-question > .runner-raise { grid-column: 2; grid-row: 1; align-self: center; margin: 0; }
 .runner-question > textarea { margin-bottom: 4px; }
 .status-in-approval { color: #2F4E6B; background: #E6EDF4; }
+/* F60: touch targets at phone width, no matter what the pointer reports. */
+@media (max-width: 760px) {
+  .runner-question .runner-raise, .ux-section-nav button, .inspection-back { min-height: 44px; }
+}
+.ux-success-meta { margin: 4px 0 0; color: var(--muted-strong); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
