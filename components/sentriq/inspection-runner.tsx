@@ -332,6 +332,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
+    {syncState === "queued" && outbox.entry(record.id)?.lastError === "no_independent_reviewer" && <p role="status">{blockedReasonText("no_reviewer", language)}</p>}
     {syncState === "queued" && isWaitCode(outbox.entry(record.id)?.lastError) && <p role="status">{blockedReasonText("wait_rate", language)}</p>}
     {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
