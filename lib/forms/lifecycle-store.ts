@@ -17,6 +17,10 @@ export function demoActorForRole(role: string | null | undefined): Actor {
 }
 export function currentDemoRole(): string { try { return (typeof sessionStorage !== "undefined" && sessionStorage.getItem("sentriq-demo-role")) || "company_admin" } catch { return "company_admin" } }
 
+/** MOCK ONLY. How many independent reviewers the company has. The real number must come from Backend in one server field (DB 062/064 + 075, not built). The demo fixture sets it with sessionStorage "sentriq-demo-reviewers"; when nothing is set the mock assumes 1. A caller that knows the real count passes it to the builder instead. */
+export const MOCK_INDEPENDENT_REVIEWERS_DEFAULT = 1
+export function mockIndependentReviewers(): number { try { const v = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("sentriq-demo-reviewers") : null; const n = v === null ? NaN : Number(v); return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : MOCK_INDEPENDENT_REVIEWERS_DEFAULT } catch { return MOCK_INDEPENDENT_REVIEWERS_DEFAULT } }
+
 /** Dry run before publishing: a blocked approver (for example the author) must not publish. Returns the new record, or the error code. */
 export function tryApprove(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): { ok: true; next: FormLifecycle } | { ok: false; code: LifecycleErrorCode } {
   try { return { ok: true, next: approveAndPublish(rec, actor, ctx) } } catch (e) { return { ok: false, code: e instanceof LifecycleError ? e.code : "no_permission" } }

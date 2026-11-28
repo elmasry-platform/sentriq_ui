@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest, noteAfterStateChange } from "./lifecycle-store.ts"
+import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest, noteAfterStateChange, mockIndependentReviewers, MOCK_INDEPENDENT_REVIEWERS_DEFAULT } from "./lifecycle-store.ts"
 import { newLifecycle, submitForApproval, returnToDraft, recordEdit, returnInfo } from "./lifecycle.ts"
 const mem = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear(), key: () => null, length: 0 } as Storage
@@ -86,4 +86,20 @@ test("the return reason shows to the author until the next send, and survives a 
   const again = submitForApproval(edited, author, "Second try", 0)
   assert.equal(returnInfo(again), undefined)
   assert.equal(returnInfo(returnToDraft(again, approver, "Still wrong")) ?.reason, "Still wrong")
+})
+
+test("independent reviewer count (mock): fixture value 0 blocks publish, 2 allows, unset uses the default", () => {
+  const smem = new Map<string, string>()
+  ;(globalThis as unknown as { sessionStorage: Storage }).sessionStorage = { getItem: (k: string) => smem.get(k) ?? null, setItem: (k: string, v: string) => { smem.set(k, v) }, removeItem: (k: string) => { smem.delete(k) }, clear: () => smem.clear(), key: () => null, length: 0 } as Storage
+  const author = demoActorForRole("company_admin"), other = demoActorForRole("reviewer_1")
+  const sent = submitForApproval(newLifecycle("f9", author.id), author, "note text", 0)
+  assert.equal(mockIndependentReviewers(), MOCK_INDEPENDENT_REVIEWERS_DEFAULT)
+  smem.set("sentriq-demo-reviewers", "0")
+  const blocked = tryApprove(sent, other, { independentReviewers: mockIndependentReviewers() })
+  assert.equal(blocked.ok, false)
+  assert.equal(!blocked.ok && blocked.code, "form_no_independent_reviewer")
+  smem.set("sentriq-demo-reviewers", "2")
+  assert.equal(tryApprove(sent, other, { independentReviewers: mockIndependentReviewers() }).ok, true)
+  smem.set("sentriq-demo-reviewers", "junk")
+  assert.equal(mockIndependentReviewers(), MOCK_INDEPENDENT_REVIEWERS_DEFAULT)
 })

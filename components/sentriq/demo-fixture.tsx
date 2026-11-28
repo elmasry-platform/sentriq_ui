@@ -112,6 +112,8 @@ export function DemoFixture() {
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
   useEffect(() => {
     const p = new URLSearchParams(location.search)
+    // Demo only: &reviewers=0 means the company has no other independent reviewer (publish is blocked); &reviewers=2 means it has some. Mock only.
+    if (p.get("reviewers") !== null) { try { sessionStorage.setItem("sentriq-demo-reviewers", String(Number(p.get("reviewers")) || 0)) } catch { /* mock only */ } }
     const scenario = p.get("s") === "blocked" ? `blocked:${p.get("code") ?? "NOT_FOUND"}` : (p.get("s") ?? "types")
     if (scenario === "reviews12") {
       // Demo only: 12 submitted inspections in the demo workspace, so the reviewer inbox (/app/reviews) has a long list. Local data, mock only. Open as a reviewer role.
