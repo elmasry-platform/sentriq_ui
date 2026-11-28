@@ -47,10 +47,12 @@ const navigation: NavigationItem[] = [
   { label: "Corrective actions", ar: "الإجراءات التصحيحية", href: "/app/actions", icon: HardHat },
   { label: "Forms library", ar: "مكتبة النماذج", href: "/app/forms", icon: ClipboardList },
 ]
+export const SETTINGS_LINK_VISIBLE = false
 const administration: NavigationItem[] = [
   { label: "Reports", ar: "التقارير", href: "/app/reports", icon: ChartNoAxesCombined },
   { label: "People", ar: "الأفراد", href: "/app/people", icon: UsersRound },
-  { label: "Settings", ar: "الإعدادات", href: "/app/admin/workspace", icon: Settings2 },
+  // Settings hidden for now: its page /app/admin/workspace is not ready (Mohamed 30781297 C, relayed by Main). Put the entry back when the page exists.
+  ...(SETTINGS_LINK_VISIBLE ? [{ label: "Settings", ar: "الإعدادات", href: "/app/admin/workspace", icon: Settings2 }] : []),
   { label: "Platform", ar: "المنصة", href: "/portal", icon: ShieldCheck },
 ]
 
