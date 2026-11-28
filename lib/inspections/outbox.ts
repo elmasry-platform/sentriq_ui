@@ -63,7 +63,7 @@ export const firstRejection = (results: OpResult[]): string | undefined => { con
 export const WAITING_FOR_SERVER = "waiting_for_server_support"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
-export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline" | "busy"; record?: InspectionRecord; code?: string }
+export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline" | "busy"; record?: InspectionRecord; code?: string; retryAfter?: string }
 export type OutboxScope = { userId: string; workspaceId: string }
 type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem" | "key" | "length">>
 
@@ -163,7 +163,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         const stuck = !conflict && !BLOCKING_CODES.includes(code) && !retryable && countsAsStuck(code, item.attempts + 1)
         const blocked = BLOCKING_CODES.includes(code) || stuck
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
-        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code })
+        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })
       }
     }
     return results
