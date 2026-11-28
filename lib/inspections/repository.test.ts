@@ -1,3 +1,4 @@
+import { REVIEW_STAGE_DUE_DATE_EXISTS } from "./policy.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { InspectionError, LocalInspectionRepository, RevisionConflictError, isOverdue, isReviewOverdue, type InspectionRecord } from "./repository.ts"
@@ -121,13 +122,10 @@ test("overdue around DST changes (New York: 23-hour and 25-hour days)", () => {
   assert.equal(isOverdue(d("2026-11-01"), Date.parse("2026-11-02T04:59:59Z"), ny), false); assert.equal(isOverdue(d("2026-11-01"), Date.parse("2026-11-02T05:00:01Z"), ny), true) // fall back day
 })
 
-test("Review Overdue stays separate: review stage past its due day and not completed (assignment zone)", () => {
-  const now = new Date("2026-11-28T12:00:00Z"), past = "2026-11-27T12:00:00Z", future = "2026-11-29T12:00:00Z"
-  for (const status of ["submitted", "in_review"] as const) { assert.equal(isReviewOverdue({ status, dueAt: past }, now), true); assert.equal(isReviewOverdue({ status, dueAt: future }, now), false); assert.equal(isOverdue({ status, dueAt: past }, now), false) }
-  for (const status of ["approved", "draft", "returned", "cancelled"] as const) assert.equal(isReviewOverdue({ status, dueAt: past }, now), false)
-  assert.equal(isReviewOverdue({ status: "in_review", dueAt: undefined } as never, now), false)
-  // Midnight in the assignment's own zone (Cairo vs New York give different answers at the same instant).
-  const rec = { status: "in_review" as const, dueAt: "2026-11-27" }, at = Date.parse("2026-11-27T22:30:00Z") // 00:30 on the 28th in Cairo, 17:30 on the 27th in New York
-  assert.equal(isReviewOverdue({ ...rec, dueTimezone: "Africa/Cairo" }, at), true); assert.equal(isReviewOverdue({ ...rec, dueTimezone: "America/New_York" }, at), false)
+test("Review Overdue is off without a per-stage due date; it never uses the inspection due date. Inspection Overdue uses the assignment zone", () => {
+  const now = new Date("2026-11-28T12:00:00Z"), past = "2026-11-27T12:00:00Z"
+  for (const status of ["submitted", "in_review"] as const) { assert.equal(isReviewOverdue({ status, dueAt: past } as never, now), false); assert.equal(isReviewOverdue({ status, stageDueAt: past }, now), false); assert.equal(isOverdue({ status, dueAt: past }, now), false) }
+  assert.equal(REVIEW_STAGE_DUE_DATE_EXISTS, false)
+  const at = Date.parse("2026-11-27T22:30:00Z") // 00:30 on the 28th in Cairo, 17:30 on the 27th in New York
   assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27", dueTimezone: "Africa/Cairo" }, at), true); assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27", dueTimezone: "America/New_York" }, at), false)
 })
