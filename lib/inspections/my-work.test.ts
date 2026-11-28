@@ -26,7 +26,19 @@ test("actions come from data: untouched draft starts, draft with revision above 
   assert.equal(myWorkAction({ status: "draft", revision: 1 }), "start"); assert.equal(myWorkAction({ status: "draft", revision: 3 }), "continue")
   assert.equal(myWorkAction({ status: "returned", revision: 5 }), "fix"); assert.equal(myWorkAction({ status: "in_review", revision: 4 }), "view")
 })
-test("mapper joins title and site; falls back to the row title and site id", () => {
+test("mapper joins title and site; falls back to the row title and a plain word for the site", () => {
   const v = { id: "i", workspaceId: "w", siteId: "s9", templateId: "t9", templateVersion: 1, title: "Fallback", inspectorId: "u1", status: "draft", revision: 1, createdAt: "x", updatedAt: "y" }
-  assert.deepEqual([toMyWorkRow(v, { templates: { t9: "Fire" }, sites: { s9: "Plant" } }).templateTitle, toMyWorkRow(v, { templates: {}, sites: {} }).siteName], ["Fire", "s9"])
+  assert.deepEqual([toMyWorkRow(v, { templates: { t9: "Fire" }, sites: { s9: "Plant" } }).templateTitle, toMyWorkRow(v, { templates: {}, sites: {} }).siteName], ["Fire", "Site"]) // never the raw site id
+  assert.equal(toMyWorkRow(v, { templates: {}, sites: {}, siteFallback: "الموقع" }).siteName, "الموقع")
+})
+test("switch off: a card carries no due date even if the row has one; switch on keeps it", () => {
+  const rows = [row("a", "draft", "2026-12-01"), row("b", "returned", "2026-11-01")]
+  assert.deepEqual(buildMyWork(rows, "u1", now, false).flatMap((g) => g.items.map((i) => i.dueDate)), [null, null])
+  assert.deepEqual(buildMyWork(rows, "u1", now, true).flatMap((g) => g.items.map((i) => i.dueDate)), ["2026-11-01", "2026-12-01"])
+})
+test("order inside a group: due date soonest first, then newest update first, then id", () => {
+  const rows = [row("old", "draft", null, "u1", 1, "2026-11-01T10:00:00Z"), row("new", "draft", null, "u1", 1, "2026-11-20T10:00:00Z"), row("tieB", "draft", null, "u1", 1, "2026-11-10T10:00:00Z"), row("tieA", "draft", null, "u1", 1, "2026-11-10T10:00:00Z")]
+  assert.deepEqual(buildMyWork(rows, "u1", now, false)[0].items.map((i) => i.id), ["new", "tieA", "tieB", "old"])
+  const due = [row("b", "draft", "2026-12-03", "u1", 1, "2026-11-20T10:00:00Z"), row("a", "draft", "2026-12-02", "u1", 1, "2026-11-01T10:00:00Z"), row("n", "draft", null, "u1", 1, "2026-11-25T10:00:00Z")]
+  assert.deepEqual(buildMyWork(due, "u1", now, true).flatMap((g) => g.items.map((i) => i.id)), ["a", "b", "n"])
 })

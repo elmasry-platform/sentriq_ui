@@ -10,8 +10,8 @@ export type InspectionViewRow = { id: string; workspaceId: string; siteId: strin
 export type MyWorkRow = InspectionViewRow & { templateTitle: string; siteName: string; returnedReason?: string | null; dueDate?: string | null }
 
 /** The only place that joins the view row with the lookups. */
-export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
-  return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? view.siteId, returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
+export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; /** Plain word when the site is unknown (never the raw id). Pass the translated word. */ siteFallback?: string; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
+  return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
 }
 
 export type MyWorkGroupId = "returned" | "draft" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"
@@ -44,11 +44,13 @@ export function myWorkGroup(row: Pick<MyWorkRow, "status" | "dueDate">, now: Dat
 /** The signed-in person's rows, grouped and sorted. Empty groups are left out. Approved and other statuses are not listed. */
 export function buildMyWork(rows: MyWorkRow[], inspectorId: string, now = new Date(), dueGroups = MY_WORK_DUE_GROUPS): { group: MyWorkGroupId; items: MyWorkItem[] }[] {
   const mine = rows.filter((row) => row.inspectorId === inspectorId && (OPEN.includes(row.status) || WAITING.includes(row.status)))
-  const items: MyWorkItem[] = mine.map((row) => {
+  const items: MyWorkItem[] = mine.map((source) => {
+    const row = dueGroups ? source : { ...source, dueDate: null } // switch off: no due dates are shown (none exist on the server until 069)
     const group = myWorkGroup(row, now, dueGroups)
     return { ...row, group, action: myWorkAction(row), daysLate: group === "overdue" && row.dueDate ? dayNumber(now) - dueDay(row.dueDate) : 0 }
   })
   const dueOf = (item: MyWorkItem) => (item.dueDate ? dueDay(item.dueDate) : Number.MAX_SAFE_INTEGER)
+  // ORDER INSIDE A GROUP: 1) due date, soonest first (only when the due-date switch is on; no date sorts last); 2) last update, NEWEST first; 3) id, so the order is stable.
   const byUpdated = (a: MyWorkItem, b: MyWorkItem) => b.updatedAt.localeCompare(a.updatedAt) // newest first when there is no due date
   const order = dueGroups ? MY_WORK_DUE_ORDER : MY_WORK_STATUS_ORDER
   return order.map((group) => ({ group, items: items.filter((item) => item.group === group).sort((a, b) => dueOf(a) - dueOf(b) || byUpdated(a, b) || a.id.localeCompare(b.id)) })).filter((entry) => entry.items.length > 0)

@@ -168,7 +168,7 @@ function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: strin
   ]
   const longTitle = "Quarterly Hazardous Materials Storage and Handling Compliance Inspection for the Eastern Distribution Annex Building"
   const many = Array.from({ length: 34 }, (_, i) => row(`INS-91${String(i).padStart(2, "0")}`, i % 5 === 0 ? longTitle : `Routine Check ${i + 1}`, i % 3 === 0 ? "East Logistics Hub, Loading Dock Area Number Four" : "Warehouse B", i % 7 === 0 ? "returned" : i % 11 === 0 ? "submitted" : "draft", i % 4 === 0 ? null : day((i % 15) - 4), i % 7 === 0 ? reason + " " + reason : null, "u_inspector", i % 2 ? 1 : 2))
-  // The real list has no due dates yet (no due date on inspections). Only the switched-on scenario carries mock ones.
+  // The real list has no due dates yet (none on inspections until 069). Only the mywork_due scenario (switch on) keeps the mock dates; the other two strip them.
   const noDue = (list: MyWorkRow[]) => (scenario === "mywork_due" ? list : list.map((r) => ({ ...r, dueDate: null })))
   const rows = noDue(scenario === "mywork_many" ? many : base)
   // Demo only: every Start, Continue and Fix link opens the one demo inspection that exists here, so the run page opens.
