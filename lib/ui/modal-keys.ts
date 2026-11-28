@@ -9,9 +9,15 @@ export function trapTarget(count: number, activeIndex: number, shift: boolean): 
   return null
 }
 
-/** Escape closes the screen only when no smaller dialog on top is open (that one handles its own Escape). */
-export function escapeClosesScreen(key: string, nestedDialogOpen: boolean, defaultPrevented: boolean): boolean {
-  return key === "Escape" && !nestedDialogOpen && !defaultPrevented
+/** Escape closes the screen only when no smaller dialog is on top, nothing handled it, it is not part of IME text entry,
+ *  and it is not on a select (there Escape closes the open list, not the screen). */
+export function escapeClosesScreen(key: string, nestedDialogOpen: boolean, defaultPrevented: boolean, composing = false, targetTag = ""): boolean {
+  return key === "Escape" && !nestedDialogOpen && !defaultPrevented && !composing && targetTag.toUpperCase() !== "SELECT"
+}
+
+/** The screen's Tab trap steps aside when a smaller dialog is on top (that dialog has its own trap). */
+export function screenTrapsTab(key: string, nestedDialogOpen: boolean, defaultPrevented: boolean): boolean {
+  return key === "Tab" && !nestedDialogOpen && !defaultPrevented
 }
 
 /** Close with the unsaved check: with unsaved edits, save first and close only if the save worked. Never drops edits. */
