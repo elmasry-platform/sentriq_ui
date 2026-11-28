@@ -30,6 +30,7 @@ export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(no
 export function codeFromHttp(status: number, body: { code?: string; reason?: string } | undefined): string {
   if (status === 503) return "busy_retry"
   if (status === 413) return "payload_too_large"
+  if (status === 429) return normalizeServerCode(body?.code ?? body?.reason) === "UNKNOWN" ? "rate_limited" : normalizeServerCode(body?.code ?? body?.reason)
   if (status === 502) return "database_error"
   return normalizeServerCode(body?.code ?? body?.reason)
 }

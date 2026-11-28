@@ -12,7 +12,7 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
  *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
 export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspection_revision_conflict", "P0409"]
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
-export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
+export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "reply_invalid", "duplicate_client_op_id", "invalid_uuid", "tenant_mismatch", "not_permitted", "inspection_already_submitted", "inspection_already_exists", "template_version_retired_or_missing", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */

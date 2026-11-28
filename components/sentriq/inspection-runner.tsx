@@ -328,7 +328,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code" dir="ltr">{t.referenceLabel}: {outbox.entry(record.id)?.lastError}</small>}
-    {syncState === "blocked" && (blockedReason(outbox.entry(record.id)?.lastError) === "needs_reply"
+    {syncState === "blocked" && (["needs_reply", "reply_required_when_unchanged", "reply_invalid"].includes(blockedReason(outbox.entry(record.id)?.lastError))
       ? <div className="ux-success-actions"><button type="button" className="button-primary" onClick={backToEdit}>{t.openInspection}</button><button type="button" className="button-outline" onClick={saveCopy}>{t.saveCopy}</button></div>
       : <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>)}
     <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
