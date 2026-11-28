@@ -34,7 +34,7 @@ TXT="""(()=>{const o=[];const w=document.createTreeWalker(document.body,NodeFilt
 for(const e of document.querySelectorAll('[placeholder],[aria-label],[title],option')){for(const a of ['placeholder','aria-label','title']){const v=e.getAttribute&&e.getAttribute(a);if(v)o.push(v)}}return {lang:document.documentElement.lang,dir:document.documentElement.dir,text:o}})()"""
 ALLOW=re.compile(r"^(app\.sentriq\.com/\S*|English|EN|عربي|العربية|SENTRIQ\.?|QHSE|HSE|PDF|CSV|GPS|ID|OK|AM|PM|[A-Z]{1,5}-?\d[\w-]*|INS-[\w-]+|v\d+|ISO \d+|\d+)$")
 LATIN=re.compile(r"[A-Za-z]{3,}"); ARAB=re.compile(r"[\u0600-\u06FF]")
-bad=[]; DATA=set()
+bad=[]; DATA=set(); visits=[]
 def collect(x):
     if isinstance(x,dict):
         if set(x.keys())>={"en","ar"}: return
@@ -54,6 +54,7 @@ for lang in ("en","ar"):
         call("Page.navigate",{"url":f"http://127.0.0.1:{PORT}{r}"}); time.sleep(1.4)
         d=ev(TXT) or {"lang":"?","dir":"?","text":[]}
         want="rtl" if lang=="ar" else "ltr"
+        nb=len(bad); visits.append([lang,role,r,ev("location.pathname"),d["lang"],d["dir"],len(d["text"]),nb])
         if d["lang"]!=lang or d["dir"]!=want: bad.append((lang,role,r,"WRONG lang/dir",f'{d["lang"]}/{d["dir"]}'))
         for t in d["text"]:
             if ALLOW.match(t): continue
@@ -61,6 +62,8 @@ for lang in ("en","ar"):
             if lang=="ar" and LATIN.search(re.sub(r"\b(RTL|SENTRIQ|QHSE|HSE|PDF|CSV|GPS|SLA|URL|ID)\b|[A-Za-z0-9_./:@#-]*\.com[\w./]*","",t)) : bad.append((lang,role,r,"LATIN in AR",t[:70]))
             if lang=="en" and ARAB.search(t): bad.append((lang,role,r,"ARABIC in EN",t[:70]))
 proc.kill()
+for v in visits: print("VISIT lang=%s role=%s route=%s at=%s html_lang=%s dir=%s texts=%d"%tuple(v[:7]))
+print("visits=%d"%len(visits))
 seen=set(); 
 for b in bad:
     k=(b[0],b[3],b[4]) 
