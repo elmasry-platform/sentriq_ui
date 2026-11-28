@@ -1,6 +1,6 @@
 "use client"
 // My Work: the inspector's open work in the order to do it. UI only, mock only: rows come from the caller (a v_inspections-shaped mock for now).
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { buildMyWork, lateText, type MyWorkRow } from "@/lib/inspections/my-work"
 import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { formatDate, formatNumber, type Language } from "@/lib/sentriq/format"

@@ -18,6 +18,7 @@ export function writeLanguage(language: SiteLanguage, local: Store, session?: St
 export function applyLanguage(language: SiteLanguage) {
   try { writeLanguage(language, window.localStorage, window.sessionStorage) } catch { /* no storage */ }
   document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
+  try { window.dispatchEvent(new Event("sentriq-language")) } catch { /* no events */ }
 }
 export function storedLanguage(): SiteLanguage { try { return readLanguage(window.localStorage, window.sessionStorage) } catch { return "en" } }
 /** Runs before first paint on every route, so lang and dir are right before React starts. */

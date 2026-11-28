@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { actionHref, inspectionHref } from "@/lib/sentriq/routes"
 import { ArrowRight, CheckCircle2, ClipboardCheck, Clock3, ListChecks } from "lucide-react"
 import type { DashboardData } from "@/lib/sentriq/dashboard-service"

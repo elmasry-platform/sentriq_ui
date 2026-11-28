@@ -6,12 +6,14 @@ export const DEMO_BANNER = { en: "Demo Mode - Sample Data", ar: "وضع العر
 
 /** Roles offered on /demo, Forms & Inspections only. Where each one lands. */
 export const DEMO_ENTRY_ROLES: { value: DemoRole; en: string; ar: string; path: string }[] = [
-  { value: "inspector", en: "Inspector", ar: "مفتش", path: "/app/my-work" },
-  { value: "reviewer_1", en: "Reviewer", ar: "مراجع", path: "/app/reviews" },
-  { value: "company_admin", en: "Company Admin", ar: "مدير الشركة", path: "/app/inspections" },
-  { value: "form_designer", en: "Form Designer", ar: "مصمم النماذج", path: "/app/forms" },
+  { value: "inspector", en: "Inspector", ar: "مفتش", path: "/demo/my-work" },
+  { value: "reviewer_1", en: "Reviewer", ar: "مراجع", path: "/demo/reviews" },
+  { value: "company_admin", en: "Company Admin", ar: "مدير الشركة", path: "/demo/inspections" },
+  { value: "form_designer", en: "Form Designer", ar: "مصمم النماذج", path: "/demo/forms" },
 ]
-export const demoEntryPath = (role: string): string => DEMO_ENTRY_ROLES.find((item) => item.value === role)?.path ?? "/app/inspections"
+/** Demo routes (static export). Forms & Inspections only, plus corrective actions that inspections link to. */
+export const DEMO_ROUTES = ["my-work", "forms", "inspections", "inspections/view", "inspections/run", "reviews", "reviews/view", "actions", "actions/view"].map((r) => r)
+export const demoEntryPath = (role: string): string => DEMO_ENTRY_ROLES.find((item) => item.value === role)?.path ?? "/demo/inspections"
 
 /** Reset: remove only keys with the demo prefix "sentriq-demo:". Real keys are never touched. No network. */
 export function resetDemoStorage(local: Pick<Storage, "length" | "key" | "removeItem">, session: Pick<Storage, "length" | "key" | "removeItem">) { resetDemoPrefix(local, session) }

@@ -1,7 +1,7 @@
 "use client"
 
 import { actionHref, inspectionHref } from "@/lib/sentriq/routes"
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowLeft, CalendarClock, Check, FileText, MapPin, Paperclip, Search, UserRound } from "lucide-react"
 import mockData from "@/data/mock-data.json"

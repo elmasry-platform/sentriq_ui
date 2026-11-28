@@ -1,11 +1,13 @@
 "use client"
 
+import { rebase } from "@/components/sentriq/app-link"
+import { isDemoPath } from "@/lib/storage-ns"
 import { IsoDateInput } from "@/components/sentriq/iso-date-input"
 import { isSkewed, skewMinutes, skewNote } from "@/lib/inspections/clock"
 import { actionHref, inspectionHref, reviewHref, runHref } from "@/lib/sentriq/routes"
 import { FlagPhotoList } from "./flag-photo-list"
 import { usePortalSession } from "@/lib/portal/session"
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Check, ClipboardCheck, Clock3, FilePlus2, MapPin, Search, ShieldCheck, UserRound } from "lucide-react"
 import { actionRepository, type ActionRecord } from "@/lib/actions/repository"
@@ -164,7 +166,7 @@ function NewInspectionDialog({ templates, language, role, workspaceId, onClose }
     if (!template || !siteId) return
     try {
       const created = inspectionRepository.create({ workspaceId, siteId, templateId: template.id, templateVersion: template.version, title: template.title[language], inspectorId: access.actor.userId, dueAt: dueAt || undefined })
-      window.location.href = runHref(created.id)
+      window.location.href = rebase(runHref(created.id), isDemoPath() ? "/demo" : "/app")
     } catch (caught) { setError(errorMessage(language, caught)) }
   }
   return <Dialog title={t.create} closeLabel={t.cancel} onClose={onClose}>

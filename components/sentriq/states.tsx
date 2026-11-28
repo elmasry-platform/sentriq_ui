@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock3, Inbox, Lock, ShieldCheck } from "lucide-react"
 import type { Language } from "@/lib/sentriq/format"
 
