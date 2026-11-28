@@ -11,7 +11,7 @@ export const S = {
   overdue: { en: "overdue", ar: "متأخر" }, none: { en: "No overdue", ar: "لا متأخر" }, pinned: { en: "Pinned to version", ar: "مثبّت على الإصدار" },
   useLatest: { en: "Use latest version", ar: "استخدام أحدث إصدار" }, 
   
-  occurrences: { en: "Occurrences", ar: "مرّات التنفيذ" }, reassign: { en: "Reassign", ar: "أعِد التعيين" }, cancelSeries: { en: "Cancel the series", ar: "ألغِ السلسلة" },
+  occurrences: { en: "Occurrences", ar: "مرّات التنفيذ" }, reassign: { en: "Reassign", ar: "أعِد التعيين" }, cancelSeries: { en: "Cancel the schedule", ar: "ألغِ الجدول" },
   cancelledOn: { en: "Cancelled on {date}", ar: "أُلغي في {date}" }, reason: { en: "Reason for the next cancel (cleared after use)", ar: "سبب الإلغاء التالي (يُمسح بعد الاستخدام)" }, confirmSeries: { en: "Tap again to cancel the whole schedule", ar: "اضغط مرة أخرى لإلغاء الجدول كاملًا" }, tzHint: { en: "Pick from the list", ar: "اختر من القائمة" }, confirm: { en: "Confirm", ar: "أكّد" }, open: { en: "Open", ar: "مفتوح" }, done: { en: "Done", ar: "منجز" }, cancelled: { en: "Cancelled", ar: "ملغى" },
   history: { en: "Assigned to", ar: "أُسند إلى" }, empty: { en: "No schedules yet.", ar: "لا توجد جداول بعد." }, note: { en: "UI preview only. The server generates and dates the occurrences.", ar: "معاينة للواجهة فقط. الخادم هو من ينشئ المرّات ويحدد تواريخها." },
   titleLabel: { en: "Title", ar: "العنوان" }, endDate: { en: "End date (optional)", ar: "تاريخ الانتهاء (اختياري)" }, reviewer: { en: "Reviewer (optional)", ar: "المراجع (اختياري)" }, noReviewer: { en: "No reviewer", ar: "بلا مراجع" },
