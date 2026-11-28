@@ -18,7 +18,7 @@ const errors: Record<LifecycleErrorCode, { en: string; ar: string }> = {
 export const lifecycleError = (code: LifecycleErrorCode, lang: Lang) => localDigits(errors[code][lang], lang)
 
 export const stateLabel: Record<LifecycleState, { en: string; ar: string }> = {
-  draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "قيد الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "مؤرشف" },
+  draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "بانتظار الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "مؤرشف" },
 }
 export const lockBanner: Partial<Record<LifecycleState, { en: string; ar: string }>> = {
   in_approval: errors.form_locked_in_approval,

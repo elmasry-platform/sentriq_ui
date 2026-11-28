@@ -83,7 +83,7 @@ function seedBuilderFixture(scenario: string): { formId: string; demoState?: "in
   }
   let form: FormDefinition, demoState: "in_approval" | undefined
   if (scenario === "builder_published") { form = mkForm("fx_published", "Fixture: published template", "قالب منشور تجريبي", 3); form.status = "Published"; form.publishedVersions = [{ id: "fx_pv1", version: 1, publishedAt: new Date().toISOString(), snapshot: structuredClone(form) }] }
-  else if (scenario === "builder_in_approval") { form = mkForm("fx_in_approval", "Fixture: template in approval", "قالب قيد الاعتماد", 3); demoState = "in_approval" }
+  else if (scenario === "builder_in_approval") { form = mkForm("fx_in_approval", "Fixture: template in approval", "قالب بانتظار الاعتماد", 3); demoState = "in_approval" }
   else if (scenario === "builder_broken") { form = mkForm("fx_broken", "", "", 2, true); form.reviewStages = 7 }
   else { form = mkForm("fx_151", "Fixture: 151 questions", "نموذج بـ 151 سؤالًا", 151) }
   const data = (() => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null"); return x && x.schemaVersion === 2 && Array.isArray(x.forms) ? x : { schemaVersion: 2, forms: [] } } catch { return { schemaVersion: 2, forms: [] } } })()

@@ -516,3 +516,16 @@
   .forms-library .forms-table .form-status { justify-self: start; }
   .forms-library .forms-table .form-row-actions { gap: 8px; flex-wrap: wrap; }
 }
+/* F50: errors are errors, locked editor, panel and 44px controls at touch widths. */
+.forms-notice-error { border-color: #E3B7A8; color: #8A3B1F; background: #FBEDE6; }
+.fb-lock { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.fb-lock:disabled input, .fb-lock:disabled select, .fb-lock:disabled textarea, .fb-workspace input:disabled, .fb-workspace select:disabled { opacity: .6; cursor: not-allowed; }
+.fb-workspace button:disabled { opacity: .45; cursor: not-allowed; }
+.lc-diff ul { max-height: 132px; overflow: auto; }
+.lc-toggle { margin-inline-start: auto; background: none; border: 0; color: #426D65; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0 8px; }
+@media (max-width: 1100px) {
+  .fb-workspace button, .fb-workspace input:not([type=checkbox]):not([type=radio]), .fb-workspace select { min-height: 44px; }
+  .fb-workspace .ib-icon-button { min-width: 44px; min-height: 44px; }
+  .fb-workspace .fb-reorder button { min-width: 44px; min-height: 44px; }
+  .lc-panel { max-height: 34dvh; }
+}

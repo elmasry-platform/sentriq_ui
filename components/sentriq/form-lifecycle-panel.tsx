@@ -1,6 +1,6 @@
 "use client"
 // Template lifecycle panel. UI only, mock only: the server decides (api.form_* RPCs).
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { availableActions, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "@/lib/forms/lifecycle"
 import type { FormDiff } from "@/lib/forms/diff"
 import { lifecycleError, lockBanner, stateLabel, t, ui, type Lang } from "@/lib/forms/lifecycle-messages"
@@ -13,11 +13,14 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
   rec: FormLifecycle; actor: Actor; ctx: ApprovalContext; diff?: FormDiff; titleOf: (id: string) => string; sectionTitleOf: (id: string) => string; problems?: { questionId?: string; text: string }[]; onJump: (questionId: string) => void; lang: Lang; error?: LifecycleErrorCode; handlers: LifecycleHandlers
 }) {
   const [note, setNote] = useState(""), [reason, setReason] = useState("")
+  const [open, setOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1100)
+  useEffect(() => { if (error || problems.length) setOpen(true) }, [error, problems.length])
   const can = availableActions(rec, actor, ctx)
   const banner = lockBanner[rec.state]
   return <section className="lc-panel" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={t(stateLabel[rec.state], lang)}>
-    <div className="lc-head"><span className={`lc-badge lc-${rec.state}`}>{t(stateLabel[rec.state], lang)}</span><span className="lc-version">v{rec.version}</span></div>
+    <div className="lc-head"><span className={`lc-badge lc-${rec.state}`}>{t(stateLabel[rec.state], lang)}</span><span className="lc-version">v{rec.version}</span><button type="button" className="lc-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (lang === "ar" ? "إخفاء التفاصيل" : "Hide details") : (lang === "ar" ? "التفاصيل والإجراءات" : "Details and actions")}</button></div>
     {banner && <p className="lc-banner" role="status">{t(banner, lang)}</p>}
+    {open && <>
     {rec.history.some((e) => e.type === "approved" && e.selfApproved === true) && <p className="lc-banner" role="status">{t(ui.selfApproved, lang)}</p>}
     {can.approveBlockedBecauseAuthor && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_approver_must_differ_from_author", lang)}</p>}
     {(rec.state === "draft" || rec.state === "in_approval") && diff && <div className="lc-diff"><strong>{t(ui.diffTitle, lang)}</strong>
@@ -41,5 +44,6 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
       {can.retire && <button type="button" className="ib-secondary" onClick={() => handlers.onRetire(reason)}>{t(ui.retire, lang)}</button>}
       {can.clone && <button type="button" className="ib-secondary" onClick={handlers.onClone}>{t(ui.clone, lang)}</button>}
     </div>
+    </>}
   </section>
 }

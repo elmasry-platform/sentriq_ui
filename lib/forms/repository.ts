@@ -3,7 +3,12 @@ import { answerableCount, duplicateForm, emptyForm, type FormDefinition } from "
 const STORAGE_KEY = "sentriq.forms.repository.v2"
 const LEGACY_KEY = "sentriq-forms-library-demo-v1"
 type StoredData = { schemaVersion: 2; forms: FormDefinition[] }
-export interface FormRepository { list(): FormDefinition[]; get(id: string): FormDefinition | undefined; save(form: FormDefinition): FormDefinition; duplicate(id: string): FormDefinition | undefined; setStatus(id: string, status: FormDefinition["status"]): void }
+export interface FormRepository { list(): FormDefinition[]; get(id: string): FormDefinition | undefined; getEditable(id: string): FormDefinition | undefined; save(form: FormDefinition): FormDefinition; duplicate(id: string): FormDefinition | undefined; setStatus(id: string, status: FormDefinition["status"]): void }
+export function editableView(f: FormDefinition): FormDefinition {
+  if (f.status !== "Published" || !f.nextDraft) return f
+  const { nextDraft, ...live } = f
+  return { ...live, ...structuredClone(nextDraft), status: "Draft", publishedVersions: live.publishedVersions }
+}
 export class LocalFormRepository implements FormRepository {
   private read(): StoredData {
     if (typeof localStorage === "undefined") return { schemaVersion: 2, forms: [] }
@@ -21,6 +26,8 @@ export class LocalFormRepository implements FormRepository {
   private write(data: StoredData) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { throw new Error("Your changes could not be saved in this browser. Check available storage and try again.") } }
   list() { return structuredClone(this.read().forms) }
   get(id: string) { return structuredClone(this.read().forms.find((form) => form.id === id)) }
+  /** What the builder edits: the live form, or its next-version draft (shown as Draft) when one exists. */
+  getEditable(id: string) { const f = this.get(id); return f && editableView(f) }
   save(form: FormDefinition) {
     const data = this.read()
     const index = data.forms.findIndex((item) => item.id === form.id)
@@ -33,7 +40,15 @@ export class LocalFormRepository implements FormRepository {
       const preservesHistory = history.every((version, versionIndex) => JSON.stringify(requestedHistory[versionIndex]) === JSON.stringify(version))
       savedForm.publishedVersions = [...structuredClone(history), ...(preservesHistory ? structuredClone(requestedHistory.slice(history.length)) : [])]
       const normalized = (value: FormDefinition) => JSON.stringify({ ...value, status: "", revision: 0, modifiedAt: "", publishedVersions: [] })
-      if (existing.status === "Published" && normalized(existing) !== normalized(savedForm) && savedForm.publishedVersions.length === history.length) savedForm.status = "Draft"
+      if (existing.status === "Published" && savedForm.publishedVersions.length === history.length) {
+        // The live version stays Published and usable. The edit is kept as a separate draft of the next version.
+        const { nextDraft: _drop, ...liveRest } = existing
+        const { publishedVersions: _h, nextDraft: _n, ...draftContent } = savedForm
+        const changed = normalized(existing) !== normalized(savedForm)
+        const stored = { ...liveRest, revision: form.revision + 1, modifiedAt: new Date().toISOString(), ...(changed ? { nextDraft: { ...draftContent, status: "Draft" as const } } : {}) }
+        data.forms[index] = stored; this.write(data)
+        return structuredClone(editableView(stored))
+      }
     }
     const saved = { ...savedForm, revision: form.revision + 1, modifiedAt: new Date().toISOString() }
     if (index < 0) data.forms.unshift(saved); else data.forms[index] = saved
