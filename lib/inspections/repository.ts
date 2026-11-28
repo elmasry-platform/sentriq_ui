@@ -1,3 +1,4 @@
+import { appLocal } from "../storage-ns.ts"
 import { charCount, returnPath, resubmitCheck, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, REVIEW_STAGE_DUE_DATE_EXISTS, NOT_RECEIVED_STATUSES } from "./policy.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
@@ -144,9 +145,9 @@ export class LocalInspectionRepository implements InspectionRepository {
   private readonly key = "sentriq.inspections.repository.v1"
 
   private read(): InspectionRecord[] {
-    if (typeof localStorage === "undefined") return structuredClone(mockData.inspections as InspectionRecord[])
+    if (!appLocal()) return structuredClone(mockData.inspections as InspectionRecord[])
     try {
-      const raw = localStorage.getItem(this.key)
+      const raw = appLocal()!.getItem(this.key)
       if (!raw) return structuredClone(mockData.inspections as InspectionRecord[])
       const parsed = JSON.parse(raw) as unknown
       if (!Array.isArray(parsed)) throw new Error("Invalid inspection data")
@@ -158,7 +159,7 @@ export class LocalInspectionRepository implements InspectionRepository {
 
   private write(records: InspectionRecord[]) {
     try {
-      if (typeof localStorage !== "undefined") localStorage.setItem(this.key, JSON.stringify(records))
+      if (!!appLocal()) appLocal()!.setItem(this.key, JSON.stringify(records))
     } catch {
       throw new InspectionError("STORAGE_FAILED")
     }

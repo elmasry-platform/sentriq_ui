@@ -1,5 +1,6 @@
 "use client"
 
+import { appLocal } from "@/lib/storage-ns"
 import { syncHeadingKey } from "@/lib/inspections/sync-heading"
 import { validationMessage } from "@/lib/forms/validation-messages"
 import { inspectionHref } from "@/lib/sentriq/routes"
@@ -64,8 +65,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [reply, setReply] = useState("")
   const [replyAsked, setReplyAsked] = useState(false)
   const confirmedKey = confirmedHiddenKey({ workspaceId: initial.workspaceId, userId }, initial.id)
-  const [confirmedHidden, setConfirmedHidden] = useState<string[]>(() => (typeof localStorage === "undefined" ? [] : loadConfirmedHidden(localStorage, confirmedKey)))
-  useEffect(() => { if (typeof localStorage !== "undefined") saveConfirmedHidden(localStorage, confirmedKey, confirmedHidden) }, [confirmedHidden, confirmedKey])
+  const [confirmedHidden, setConfirmedHidden] = useState<string[]>(() => (!appLocal() ? [] : loadConfirmedHidden(appLocal()!, confirmedKey)))
+  useEffect(() => { if (appLocal()) saveConfirmedHidden(appLocal()!, confirmedKey, confirmedHidden) }, [confirmedHidden, confirmedKey])
   const [pendingHide, setPendingHide] = useState<{ question: Question; value: unknown; hiddenIds: string[] } | null>(null)
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})

@@ -1,5 +1,6 @@
 "use client"
 
+import { appLocal } from "@/lib/storage-ns"
 import { roleLabel } from "@/lib/sentriq/role-label"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
@@ -43,7 +44,7 @@ export function OverviewDashboard({ data, language, search, role = "company_supe
   }, [id, retry])
   useEffect(() => {
     setView("mine"); setSiteId(""); setQuery(""); setSelected(null); setNotice("")
-    try { const value: unknown = JSON.parse(localStorage.getItem(savedKey(id, role)) ?? "[]"); setSaved(Array.isArray(value) ? value.filter((v): v is SavedView => !!v && ["mine", "workspace", "reviews", "overdue"].includes(v.view) && typeof v.siteId === "string" && typeof v.query === "string").slice(0, 5) : []) } catch { setSaved([]) }
+    try { const value: unknown = JSON.parse(appLocal()!.getItem(savedKey(id, role)) ?? "[]"); setSaved(Array.isArray(value) ? value.filter((v): v is SavedView => !!v && ["mine", "workspace", "reviews", "overdue"].includes(v.view) && typeof v.siteId === "string" && typeof v.query === "string").slice(0, 5) : []) } catch { setSaved([]) }
   }, [id, role])
   useEffect(() => { setLimit(6) }, [view, siteId, query, search])
   const model = useMemo(() => buildOverview({ ...data, ...(live ?? {}) }, role, now), [data, live, role, now])
@@ -66,7 +67,7 @@ export function OverviewDashboard({ data, language, search, role = "company_supe
   const next = (r: WorkItem) => r.review ? r.kind === "action" ? t.verify : t.review : overdueAt(r.dueAt, now) ? t.follow : ["draft", "returned"].includes(r.status) ? t.resume : t.view
   const clear = () => { setQuery(""); setSiteId(""); setView("mine") }
   const persist = (nextSaved: SavedView[]) => {
-    try { localStorage.setItem(savedKey(id, role), JSON.stringify(nextSaved)); setSaved(nextSaved); setNotice(t.savedNote) } catch { setNotice(t.saveError) }
+    try { appLocal()!.setItem(savedKey(id, role), JSON.stringify(nextSaved)); setSaved(nextSaved); setNotice(t.savedNote) } catch { setNotice(t.saveError) }
   }
   if (!hasCompanyAccess(role)) return <section className="sq-overview" dir={rtl ? "rtl" : "ltr"}><div className="sq-empty"><Check /><h1>{t.noAccess}</h1><p>{t.roleHint}</p></div></section>
   return <div className="sq-overview" dir={rtl ? "rtl" : "ltr"}>

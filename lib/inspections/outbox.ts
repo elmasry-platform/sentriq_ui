@@ -1,3 +1,4 @@
+import { appLocal } from "../storage-ns.ts"
 import { OUTBOX_MAX_AGE_DAYS, OUTBOX_WARN_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY, clampReply } from "./policy.ts"
 import { countsAsStuck, isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
@@ -89,7 +90,7 @@ const NOTICE = "sentriq.inspections.outbox.notice:"
 const FAILED = "sentriq.inspections.failed.v1:"
 export const SAME_FAILED_PAYLOAD = "SAME_FAILED_PAYLOAD"
 const newClientId = () => globalThis.crypto?.randomUUID?.() ?? `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
-const defaultStore = (): Store | undefined => (typeof localStorage === "undefined" ? undefined : localStorage)
+const defaultStore = (): Store | undefined => (appLocal())
 
 /** Remove every queue on this device (sign out). Also removes the old shared queue key. */
 export function wipeAllOutboxes(store: Store | undefined = defaultStore()) {
