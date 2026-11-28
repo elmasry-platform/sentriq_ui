@@ -6,7 +6,8 @@ import { useEffect, useState } from "react"
 import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
 import { formRepository } from "@/lib/forms/repository"
 import { inspectionHref, runHref } from "@/lib/sentriq/routes"
-import type { MyWorkRow } from "@/lib/inspections/my-work"
+import { toMyWorkRow, type MyWorkRow } from "@/lib/inspections/my-work"
+import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
@@ -27,7 +28,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "returned_sig", label: "Returned with a flagged signature question" },
   { id: "mywork", label: "My Work list (mock rows shaped like v_inspections, grouped by status)" },
   { id: "mywork_due", label: "My Work list with the due-date groups switched on (mock due dates)" },
-  { id: "mywork_many", label: "My Work list with 34 rows and long titles" },
+  { id: "mywork_many", label: "My Work list with 35 rows, long titles and one unknown site" },
   { id: "all17", label: "All 17 question types in one form" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
@@ -170,7 +171,9 @@ function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: strin
   const many = Array.from({ length: 34 }, (_, i) => row(`INS-91${String(i).padStart(2, "0")}`, i % 5 === 0 ? longTitle : `Routine Check ${i + 1}`, i % 3 === 0 ? "East Logistics Hub, Loading Dock Area Number Four" : "Warehouse B", i % 7 === 0 ? "returned" : i % 11 === 0 ? "submitted" : "draft", i % 4 === 0 ? null : day((i % 15) - 4), i % 7 === 0 ? reason + " " + reason : null, "u_inspector", i % 2 ? 1 : 2))
   // The real list has no due dates yet (none on inspections until 069). Only the mywork_due scenario (switch on) keeps the mock dates; the other two strip them.
   const noDue = (list: MyWorkRow[]) => (scenario === "mywork_due" ? list : list.map((r) => ({ ...r, dueDate: null })))
-  const rows = noDue(scenario === "mywork_many" ? many : base)
+  // One row whose site is not in the sites list: it must show the plain word "Site" / "الموقع", never the id (built through the real mapper).
+  const unknownSite = toMyWorkRow({ id: "INS-9199", workspaceId: "ws_demo", siteId: "3f2a9c1e-7b44-4d0e-9a51-c0ffee123456", templateId: "t1", templateVersion: 1, title: "Gate Security Round", inspectorId: "u_inspector", status: "returned", revision: 2, createdAt: "2026-11-01T08:00:00Z", updatedAt: "2026-12-31T08:00:00Z" }, { templates: {}, sites: {}, siteFallback: myWorkWords[language].site, reasons: { "INS-9199": reason } })
+  const rows = noDue(scenario === "mywork_many" ? [unknownSite, ...many] : base)
   // Demo only: every Start, Continue and Fix link opens the one demo inspection that exists here, so the run page opens.
   const hrefFor = (_id: string, kind: "run" | "view") => (kind === "run" ? runHref(targetId) : inspectionHref(targetId))
   return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
