@@ -112,3 +112,11 @@ test("retire needs a reason of 5+ characters, un-retire returns to published, bo
   const back = unretire(gone, approver); assert.equal(back.state, UNRETIRE_TARGET); assert.equal(UNRETIRE_TARGET, "published"); assert.equal(back.version, gone.version); assert.equal(back.hasPublished, true); assert.equal(back.history.at(-1)?.to, "published"); assert.equal(back.history.at(-1)?.from, "retired"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
   assert.equal(availableActions(gone, approver, ctx).unretire, true); assert.equal(availableActions(pub, approver, ctx).unretire, false)
 })
+
+test("History label: summary.event unretired reads Un-retired even when the status row says published", async () => {
+  const { historyLabel, eventLabel } = await import("./lifecycle-messages.ts")
+  assert.equal(historyLabel("published", "unretired").en, "Un-retired")
+  assert.equal(historyLabel("published").en, "Published")
+  assert.equal(historyLabel("published", "something_new").en, "Published") // unknown event name: fall back to the status
+  assert.equal(eventLabel.unretired.en, "Un-retired"); assert.ok(eventLabel.unretired.ar.length > 3)
+})
