@@ -1,4 +1,4 @@
-import { charCount, returnPath, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, NOT_RECEIVED_STATUSES } from "./policy.ts"
+import { charCount, returnPath, resubmitCheck, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, NOT_RECEIVED_STATUSES } from "./policy.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
 
@@ -78,6 +78,7 @@ export type InspectionErrorCode =
   | "SELF_REVIEW"
   | "ALREADY_REVIEWED"
   | "REPLY_REQUIRED"
+  | "NO_REAL_CHANGE"
   | "REOPEN_NOT_APPROVED"
   | "REOPEN_LOCKED"
   | "STORAGE_UNREADABLE"
@@ -95,7 +96,8 @@ const messages: Record<InspectionErrorCode, string> = {
   ALREADY_REVIEWED: "You already approved an earlier stage of this inspection.",
   REOPEN_NOT_APPROVED: "Only an approved inspection can be reopened.",
   REOPEN_LOCKED: "This inspection is locked. The reopen period has ended.",
-  REPLY_REQUIRED: `Nothing was changed after the return. Write why, at least ${MIN_UNCHANGED_REPLY} characters.`,
+  REPLY_REQUIRED: `Nothing was really changed after the return. A note alone is not enough.`,
+  NO_REAL_CHANGE: "Nothing was really corrected after the return. Change a flagged question before sending again. A note alone is not enough.",
   STORAGE_UNREADABLE: "Saved inspection data could not be read. It has not been overwritten.",
   STORAGE_FAILED: "Your changes could not be saved in this browser. Check available storage and try again.",
 }
@@ -231,10 +233,9 @@ export class LocalInspectionRepository implements InspectionRepository {
       const lastReturn = [...record.reviewHistory].reverse().find((entry) => entry.decision === "returned" || entry.decision === "reopened")
       const resubmission = lastReturn && (lastReturn.cycle ?? 0) === (record.cycle ?? 0) // a draft save keeps the return open
       const decided = resubmission ? returnPath({ returnedStage: lastReturn.stage, firstStage: stages[0], flaggedQuestionIds: lastReturn.flaggedQuestionIds ?? [], returned: lastReturn.answersAtReturn ?? record.answers, resubmitted: answers, returnedFindings: lastReturn.findingsAtReturn ?? findingsBefore, resubmittedFindings: findings }) : undefined
-      const unchanged = !!decided && decided.changedQuestionIds.length === 0
+      if (decided && resubmitCheck(lastReturn!.flaggedQuestionIds ?? [], decided.changedQuestionIds) !== "ok") throw new InspectionError("NO_REAL_CHANGE") // data is kept: nothing was written
       const reply = meta.reply?.trim()
-      if (unchanged && charCount(reply) < MIN_UNCHANGED_REPLY) throw new InspectionError("REPLY_REQUIRED")
-      record.submissionHistory = [...(record.submissionHistory ?? []), { id: newId("sub"), at: new Date().toISOString(), cycle: (record.cycle ?? 0) + 1, kind: decided ? (unchanged ? "resubmitted_without_change" : "resubmitted") : "submitted", changedQuestionIds: decided?.changedQuestionIds ?? [], path: decided?.path, stage: decided?.stage, ...(unchanged ? { reply } : {}), ...(meta.droppedHidden?.length ? { droppedHidden: meta.droppedHidden } : {}) }]
+      record.submissionHistory = [...(record.submissionHistory ?? []), { id: newId("sub"), at: new Date().toISOString(), cycle: (record.cycle ?? 0) + 1, kind: decided ? "resubmitted" : "submitted", changedQuestionIds: decided?.changedQuestionIds ?? [], path: decided?.path, stage: decided?.stage, ...(reply ? { reply } : {}), ...(meta.droppedHidden?.length ? { droppedHidden: meta.droppedHidden } : {}) }]
       record.status = "submitted"
       record.currentStage = (decided?.stage as InspectionStage | undefined) ?? stages[0]
       record.submittedAt = new Date().toISOString()

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { criticalSendBlocked, minReviewStages, defaultReviewerValid } from "./policy.ts"
+import { criticalSendBlocked, minReviewStages, defaultReviewerValid, resubmitCheck } from "./policy.ts"
 import { criticalBlockedText } from "./messages.ts"
 
 const crit = [{ priority: "critical" }], low = [{ priority: "low" }]
@@ -28,4 +28,12 @@ test("Default Reviewer: final_reviewer permission, active, same company, site ac
   assert.equal(defaultReviewerValid([m({ siteIds: ["s2"] })], ctx), false)
   assert.equal(defaultReviewerValid([m({ permissions: ["reviewer_1"] })], ctx), false)
   assert.equal(defaultReviewerValid([], ctx), false)
+})
+test("resubmitCheck: flagged questions need a real change on one of them; no flags = any change; nothing = refused", () => {
+  assert.equal(resubmitCheck(["q1"], []), "no_change")
+  assert.equal(resubmitCheck(["q1"], ["q2"]), "only_unflagged")
+  assert.equal(resubmitCheck(["q1"], ["q1"]), "ok")
+  assert.equal(resubmitCheck(["q1"], ["q1", "q2"]), "ok") // the review then restarts at stage 1 (returnPath)
+  assert.equal(resubmitCheck([], ["q2"]), "ok")
+  assert.equal(resubmitCheck([], []), "no_change")
 })

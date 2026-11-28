@@ -80,6 +80,7 @@ const errorText: Record<Language, Record<string, string>> = {
     SELF_VERIFY: "The action owner cannot verify their own action.",
     STORAGE_UNREADABLE: "Saved data could not be read. It has not been overwritten.",
     STORAGE_FAILED: "Your changes could not be saved in this browser.",
+    NO_REAL_CHANGE: "Nothing was really corrected. Change a flagged question before sending again. A note alone is not enough.",
     UNKNOWN: "Something went wrong. Please try again.",
   },
   ar: {
@@ -97,6 +98,7 @@ const errorText: Record<Language, Record<string, string>> = {
     SELF_VERIFY: "لا يمكن لمسؤول الإجراء التحقق من إجرائه.",
     STORAGE_UNREADABLE: "تعذرت قراءة البيانات المحفوظة ولم يتم استبدالها.",
     STORAGE_FAILED: "تعذر حفظ تغييراتك في هذا المتصفح.",
+    NO_REAL_CHANGE: "لم يُصحَّح شيء فعليًا. غيّر سؤالًا عليه ملاحظة قبل الإرسال مرة أخرى. الرد وحده لا يكفي.",
     UNKNOWN: "حدث خطأ ما. حاول مرة أخرى.",
   },
 }

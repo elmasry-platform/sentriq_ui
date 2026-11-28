@@ -18,7 +18,7 @@ import { minReviewStages, wipeFilesAfterSubmit, criticalSendBlocked, type Review
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChange, loadConfirmedHidden, saveConfirmedHidden, visibilityAnswers } from "@/lib/inspections/hidden"
-import { changedQuestions, charCount, MAX_REPLY_LENGTH, MIN_UNCHANGED_REPLY_LENGTH, clampReply } from "@/lib/inspections/policy"
+import { changedQuestions, MAX_REPLY_LENGTH, clampReply, resubmitCheck, type ResubmitCheck } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
 import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
@@ -228,12 +228,12 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const submitNow = () => {
     if (sending.current || criticalBlocked) return
     if (errors.length) { jumpTo(errors[0].question); return }
-    if (replyMissing) { setReplyAsked(true); setMessage(""); return }
+    if (resubmit !== "ok") { setReplyAsked(true); setMessage(""); return } // blocked: nothing is sent and nothing is lost
     sending.current = true; setSubmitting(true)
     const saved = persist()
     if (!saved) { sending.current = false; setSubmitting(false); return }
     // Write to the device queue first, then send. Same client id on every retry.
-    outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(unchanged ? { reply: reply.trim() } : {}), confirmHiddenQuestionIds: confirmedHidden.filter((id) => findings.some((finding) => finding.questionId === id)), droppedHidden: form ? droppedAnswers(form, values) : [] } })
+    outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(openReturn && reply.trim() ? { reply: reply.trim() } : {}), confirmHiddenQuestionIds: confirmedHidden.filter((id) => findings.some((finding) => finding.questionId === id)), droppedHidden: form ? droppedAnswers(form, values) : [] } })
     sending.current = false; setSubmitting(false)
     runFlush(saved)
   }
@@ -244,8 +244,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   }, [record])
   const flaggedIds = new Set(openReturn?.flaggedQuestionIds ?? [])
   const lockedQuestion = (id: string) => !!openReturn && flaggedIds.size > 0 && !flaggedIds.has(id)
-  const unchanged = !!openReturn && form !== undefined && changedQuestions({ answers: openReturn.answersAtReturn ?? [], findings: openReturn.findingsAtReturn }, { answers: rowsFor(true), findings }).length === 0
-  const replyMissing = unchanged && charCount(reply) < MIN_UNCHANGED_REPLY_LENGTH
+  const resubmit: ResubmitCheck = openReturn && form !== undefined ? resubmitCheck([...flaggedIds], changedQuestions({ answers: openReturn.answersAtReturn ?? [], findings: openReturn.findingsAtReturn }, { answers: rowsFor(true), findings })) : "ok"
   const sectionOfQuestion = (questionId: string) => sections.findIndex((section) => section.questionIds.includes(questionId))
 
   const addFinding = () => {
@@ -351,7 +350,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     {!online && <p className="inspection-offline" role="status"><WifiOff size={15} aria-hidden="true" />{t.offline}</p>}
     {openReturn && <div className="runner-returned" role="note"><strong>{t.returnedTitle}</strong><p dir="auto">{openReturn.reason}</p><small>{flaggedIds.size ? t.returnedFlagged : t.returnedAny}</small>
-      {unchanged && replyAsked && <label>{t.unchangedLabel}<textarea value={reply} maxLength={MAX_REPLY_LENGTH} onChange={(event) => setReply(clampReply(event.target.value))} aria-describedby="reply-hint" /><small id="reply-hint" role={replyMissing ? "alert" : undefined} className={replyMissing ? "inspection-alert" : undefined}>{t.unchangedHint}</small></label>}</div>}
+      {resubmit !== "ok" && <p id="resubmit-block" role={replyAsked ? "alert" : "note"} className="inspection-alert">{resubmit === "only_unflagged" ? t.noChangeOnlyUnflagged : flaggedIds.size ? t.noChangeFlagged : t.noChangeAny}</p>}
+      <label>{t.replyOptional}<textarea value={reply} maxLength={MAX_REPLY_LENGTH} onChange={(event) => setReply(clampReply(event.target.value))} aria-describedby="reply-hint" /><small id="reply-hint">{t.replyOptionalHint}</small></label></div>}
     {message && <p className="inspection-alert" role="alert">{message}</p>}
     {conflict && <div className="inspection-conflict" role="alert"><strong>{t.conflict}</strong>
       <button type="button" onClick={startResolve}>{t.reload}</button>

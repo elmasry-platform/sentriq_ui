@@ -51,14 +51,27 @@ test("repository: a draft edit before resubmitting does not move the baseline; a
   assert.deepEqual(out.submissionHistory!.at(-1)!.changedQuestionIds, ["q2"]); assert.equal(out.currentStage, "final_reviewer")
 })
 
-test("repository: unchanged resubmission needs a written reply of 10 characters, resumes at the returning stage, and is marked in history", () => {
+test("repository (gate 327-5): no real change is refused, a long reply never helps, only-unflagged change is refused, the data is kept", () => {
   const { repo, rec } = returned(["q1"])
-  assert.throws(() => repo.submit(rec.id, base, rec.revision), { code: "REPLY_REQUIRED" })
-  assert.throws(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "too short" }), { code: "REPLY_REQUIRED" }) // 9 characters
-  const out = repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "Checked again, all is fine." })
+  const note = "Checked again, all is fine, nothing to correct."
+  assert.throws(() => repo.submit(rec.id, base, rec.revision), { code: "NO_REAL_CHANGE" })
+  assert.throws(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: note }), { code: "NO_REAL_CHANGE" })
+  assert.throws(() => repo.submit(rec.id, [r("q1", "a"), r("q2", "other"), base[2]], rec.revision, [], undefined, { reply: note }), { code: "NO_REAL_CHANGE" }) // only q2 (not flagged) changed
+  assert.equal(repo.get(rec.id)!.status, "returned") // nothing was sent, nothing was lost
+  const out = repo.submit(rec.id, [r("q1", "z"), ...base.slice(1)], rec.revision, [], undefined, { reply: note })
   assert.equal(out.currentStage, "final_reviewer")
   const last = out.submissionHistory!.at(-1)!
-  assert.deepEqual([last.kind, last.path, last.reply], ["resubmitted_without_change", "resume", "Checked again, all is fine."])
+  assert.deepEqual([last.kind, last.path, last.reply], ["resubmitted", "resume", note])
+})
+test("repository: a flagged change with an unflagged change beside it restarts at stage 1", () => {
+  const { repo, rec } = returned(["q1"])
+  const out = repo.submit(rec.id, [r("q1", "z"), r("q2", "other"), base[2]], rec.revision)
+  assert.equal(out.currentStage, "reviewer_1")
+})
+test("repository: a return with no flags accepts any real change and refuses none", () => {
+  const { repo, rec } = returned([])
+  assert.throws(() => repo.submit(rec.id, base, rec.revision), { code: "NO_REAL_CHANGE" })
+  assert.equal(repo.submit(rec.id, [r("q2", "other"), r("q1", "a"), base[2]], rec.revision).currentStage, "reviewer_1")
 })
 test("repository: audit of dropped hidden answers is stored with the submission", () => {
   const { repo, rec } = returned(["q1"])
@@ -100,8 +113,8 @@ test("reply length counts what people see: Arabic, emoji (1 each) and trimmed sp
   assert.equal(charCount("  مرحبا  "), 5); assert.equal(charCount("👍👍👍"), 3); assert.equal(charCount(undefined), 0)
   assert.equal(charCount("👍".repeat(10)), 10) // 10 emoji = 10 characters, enough
   const { repo, rec } = returned(["q1"])
-  assert.throws(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "مراجعة تمت" .slice(0, 9) }), { code: "REPLY_REQUIRED" })
-  assert.doesNotThrow(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "تمت المراجعة مرة أخرى" }))
+  assert.throws(() => repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "تمت المراجعة مرة أخرى" }), { code: "NO_REAL_CHANGE" }) // a note alone is never enough
+  assert.doesNotThrow(() => repo.submit(rec.id, [r("q1", "z"), ...base.slice(1)], rec.revision, [], undefined, { reply: "تمت المراجعة مرة أخرى" }))
 })
 
 test("charCount matches the DB rule: code points after removing all whitespace", () => {
@@ -121,16 +134,16 @@ test("charCount strips the exact shared set (DE list) and counts the rest as cod
 test("since return: flagged first, then other changes, unchanged are counted not shown; null before resubmission and for a draft", () => {
   const { repo, rec } = returned(["q2"])
   assert.equal(sinceReturn(rec), null)
-  const out = repo.submit(rec.id, [r("q1", "z"), r("q2", "b"), base[2]], rec.revision)
+  const out = repo.submit(rec.id, [r("q1", "z"), r("q2", "c"), base[2]], rec.revision)
   const s = sinceReturn(out, "rev_f")!
-  assert.deepEqual(s.rows.map((x) => [x.questionId, x.flagged, x.changed]), [["q2", true, false], ["q1", false, true]])
+  assert.deepEqual(s.rows.map((x) => [x.questionId, x.flagged, x.changed]), [["q2", true, true], ["q1", false, true]])
   assert.deepEqual([s.rows[1].before, s.rows[1].after, s.unchangedCount, s.withoutChange], ["a", "z", 1, false])
 })
-test("since return: unchanged resubmission shows withoutChange and the reply", () => {
+test("since return: the optional note is shown beside a real change", () => {
   const { repo, rec } = returned(["q1"])
-  const out = repo.submit(rec.id, base, rec.revision, [], undefined, { reply: "Checked again, same result" })
+  const out = repo.submit(rec.id, [r("q1", "z"), ...base.slice(1)], rec.revision, [], undefined, { reply: "Replaced the reading" })
   const s = sinceReturn(out)!
-  assert.equal(s.withoutChange, true); assert.equal(s.reply, "Checked again, same result"); assert.deepEqual(s.rows.map((x) => [x.questionId, x.changed]), [["q1", false]])
+  assert.equal(s.withoutChange, false); assert.equal(s.reply, "Replaced the reading"); assert.deepEqual(s.rows.map((x) => [x.questionId, x.changed]), [["q1", true]])
 })
 
 test("answer text: choices show the label not the id, units are kept, booleans are words", () => {
