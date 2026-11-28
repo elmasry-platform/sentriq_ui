@@ -26,3 +26,10 @@ test("changing an answer that hides a question with a finding is reported, so th
   assert.deepEqual(hiddenWithFindings(f, { a: true, b: "bad" }, { a: true, b: "ok" }, findings), [])
   assert.deepEqual(hiddenWithFindings(f, { a: false, b: "bad" }, { a: false, b: "bad" }, findings), []) // already hidden
 })
+test("a finding on an UNANSWERED question still asks before the question is hidden", () => {
+  const f = form()
+  assert.deepEqual(hiddenWithFindings(f, { a: true }, { a: false }, [{ questionId: "b" }]), ["b"])
+  assert.deepEqual(hiddenWithFindings(f, { a: true }, { a: false }, [{ questionId: "c" }]), []) // c was already hidden (b empty)
+  assert.deepEqual(hiddenWithFindings(f, { a: true }, { a: false }, []), []) // no finding, no dialog
+  assert.deepEqual(hiddenWithFindings(f, { a: false }, { a: false }, [{ questionId: "b" }]), []) // already hidden
+})

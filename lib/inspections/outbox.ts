@@ -88,6 +88,9 @@ export function pendingCount(store: Store | undefined = defaultStore()): number 
 export function wipeOtherUsers(userId: string, store: Store | undefined = defaultStore()) {
   const mine = `:${encodeURIComponent(userId)}`
   allKeys(store).filter((key) => !key.endsWith(mine)).forEach((key) => store!.removeItem?.(key))
+  // Confirmed-hidden keys are workspace:user:inspection. Remove other users' too.
+  const CONF = "sentriq.inspections.confirmed.v1:"
+  if (store?.key && store.length !== undefined) { const stale: string[] = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(CONF) && k.slice(CONF.length).split(":")[1] !== encodeURIComponent(userId)) stale.push(k) } stale.forEach((k) => store!.removeItem?.(k)) }
 }
 
 export function createOutbox(scope: OutboxScope, store: Store | undefined = defaultStore()) {

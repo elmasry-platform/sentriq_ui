@@ -113,6 +113,14 @@ test("signing in as someone else removes the old user's queue, keeps your own", 
   assert.equal(outbox.read().length, 0); assert.equal(other.read().length, 1)
 })
 
+test("signing in as someone else also removes their confirmed-hidden keys, keeps your own", () => {
+  const { store } = setup()
+  const mine = "sentriq.inspections.confirmed.v1:ws_1:u_b:INS-1", theirs = "sentriq.inspections.confirmed.v1:ws_1:u_a:INS-1"
+  store.setItem(mine, '["q1"]'); store.setItem(theirs, '["q1"]')
+  wipeOtherUsers("u_b", store)
+  assert.equal(store.getItem(theirs), null); assert.equal(store.getItem(mine), '["q1"]')
+})
+
 test("purge is never silent: takePurged reports how many were removed once, then zero", () => {
   const { store, record, outbox } = setup()
   outbox.enqueue(input(record, "yes"))
