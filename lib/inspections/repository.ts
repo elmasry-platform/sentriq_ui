@@ -6,7 +6,7 @@ export type InspectionStatus = "draft" | "submitted" | "in_review" | "approved" 
 export type InspectionStage = "reviewer_1" | "reviewer_2" | "final_reviewer" | null
 export type ReviewStageId = Exclude<InspectionStage, null>
 export type InspectionAnswer = { questionId: string; value: unknown }
-export type ReviewEntry = { id: string; stage: string; decision: "approved" | "returned" | "reopened"; actorId: string; at: string; reason?: string; revision: number; cycle?: number; flaggedQuestionIds?: string[]; answersAtReturn?: InspectionAnswer[]; notified?: string[] }
+export type ReviewEntry = { id: string; stage: string; decision: "approved" | "returned" | "reopened"; actorId: string; at: string; reason?: string; revision: number; cycle?: number; flaggedQuestionIds?: string[]; answersAtReturn?: InspectionAnswer[]; findingsAtReturn?: InspectionFinding[]; notified?: string[] }
 export type SubmissionEvent = { id: string; at: string; cycle: number; kind: "submitted" | "resubmitted" | "resubmitted_without_change"; changedQuestionIds: string[]; path?: "resume" | "restart"; stage?: string; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
 export type SubmitMeta = { /** Device clock when the inspector sent it (stored beside the server time, C2-14). */ deviceAt?: string; confirmHiddenQuestionIds?: string[]; reply?: string; droppedHidden?: { questionId: string; ruleIds: string[]; reason: string }[] }
 export type InspectionFinding = {
@@ -124,7 +124,7 @@ export interface InspectionRepository {
 
 /** Stable fingerprint of what is being submitted (key order does not matter). Local stand-in: the server must use SHA-256 of the canonical answers. */
 export function payloadFingerprint(answers: InspectionAnswer[], findings: InspectionFinding[] = []): string {
-  const text = JSON.stringify([[...answers].sort((a, b) => a.questionId.localeCompare(b.questionId)).map((a) => [a.questionId, a.value]), findings.map((f) => [f.questionId, f.title, f.description, f.priority])])
+  const text = JSON.stringify([[...answers].sort((a, b) => a.questionId.localeCompare(b.questionId)).map((a) => [a.questionId, a.value]), findings.map((f) => [f.questionId, f.title, f.description, f.priority, (f.photos?.length ? f.photos.map((p) => p.name) : f.photoName ? [f.photoName] : [])])])
   let hash = 2166136261
   for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619) >>> 0 }
   return `${text.length}:${hash.toString(16)}`
@@ -222,12 +222,13 @@ export class LocalInspectionRepository implements InspectionRepository {
     return this.update(id, expectedRevision, (record) => {
       if (!EDITABLE.includes(record.status)) throw new InspectionError("NOT_EDITABLE")
       if (clientId) record.submissionKeys = { ...(record.submissionKeys ?? {}), [clientId]: fingerprint }
+      const findingsBefore = record.findings ?? []
       record.answers = structuredClone(answers)
       record.findings = structuredClone(findings)
       const stages = reviewStagesOf(record)
       const lastReturn = [...record.reviewHistory].reverse().find((entry) => entry.decision === "returned" || entry.decision === "reopened")
       const resubmission = lastReturn && (lastReturn.cycle ?? 0) === (record.cycle ?? 0) // a draft save keeps the return open
-      const decided = resubmission ? returnPath({ returnedStage: lastReturn.stage, firstStage: stages[0], flaggedQuestionIds: lastReturn.flaggedQuestionIds ?? [], returned: lastReturn.answersAtReturn ?? record.answers, resubmitted: answers }) : undefined
+      const decided = resubmission ? returnPath({ returnedStage: lastReturn.stage, firstStage: stages[0], flaggedQuestionIds: lastReturn.flaggedQuestionIds ?? [], returned: lastReturn.answersAtReturn ?? record.answers, resubmitted: answers, returnedFindings: lastReturn.findingsAtReturn ?? findingsBefore, resubmittedFindings: findings }) : undefined
       const unchanged = !!decided && decided.changedQuestionIds.length === 0
       const reply = meta.reply?.trim()
       if (unchanged && charCount(reply) < MIN_UNCHANGED_REPLY) throw new InspectionError("REPLY_REQUIRED")
@@ -255,7 +256,7 @@ export class LocalInspectionRepository implements InspectionRepository {
       const lastApproval = approvals[approvals.length - 1]
       if (input.lockAfterDays !== undefined && lastApproval && Date.now() - Date.parse(lastApproval.at) > input.lockAfterDays * 86_400_000) throw new InspectionError("REOPEN_LOCKED")
       const stages = reviewStagesOf(record)
-      record.reviewHistory.push({ id: newId("review"), stage: stages[stages.length - 1], decision: "reopened", actorId: input.actorId, at: new Date().toISOString(), reason, revision: record.revision + 1, cycle, flaggedQuestionIds: [], answersAtReturn: structuredClone(record.answers), notified: [...new Set(approvals.map((entry) => entry.actorId))] })
+      record.reviewHistory.push({ id: newId("review"), stage: stages[stages.length - 1], decision: "reopened", actorId: input.actorId, at: new Date().toISOString(), reason, revision: record.revision + 1, cycle, flaggedQuestionIds: [], answersAtReturn: structuredClone(record.answers), findingsAtReturn: structuredClone(record.findings ?? []), notified: [...new Set(approvals.map((entry) => entry.actorId))] })
       record.status = "returned"
       record.currentStage = null
     })
@@ -273,7 +274,7 @@ export class LocalInspectionRepository implements InspectionRepository {
       const approvedEarlier = record.reviewHistory.some((entry) => (entry.cycle ?? 0) === cycle && entry.decision === "approved" && entry.actorId === decision.actorId)
       if (decision.decision === "approved" && approvedEarlier) throw new InspectionError("ALREADY_REVIEWED")
 
-      record.reviewHistory.push({ id: newId("review"), stage, decision: decision.decision, actorId: decision.actorId, at: new Date().toISOString(), reason, revision: record.revision + 1, cycle, ...(decision.decision === "returned" ? { flaggedQuestionIds: [...(decision.flaggedQuestionIds ?? [])], answersAtReturn: structuredClone(record.answers) } : {}) })
+      record.reviewHistory.push({ id: newId("review"), stage, decision: decision.decision, actorId: decision.actorId, at: new Date().toISOString(), reason, revision: record.revision + 1, cycle, ...(decision.decision === "returned" ? { flaggedQuestionIds: [...(decision.flaggedQuestionIds ?? [])], answersAtReturn: structuredClone(record.answers), findingsAtReturn: structuredClone(record.findings ?? []) } : {}) })
 
       if (decision.decision === "returned") {
         record.status = "returned"

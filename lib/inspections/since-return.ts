@@ -1,8 +1,8 @@
 // Reviewer view: "what changed since my return". Pure and UI only. The server must build the same view from its own before/after rows.
-import { changedAnswers, type ReturnAnswer } from "./policy.ts"
+import { changedFindings, changedQuestions, type ReturnAnswer } from "./policy.ts"
 import type { InspectionRecord } from "./repository.ts"
 
-export type SinceRow = { questionId: string; flagged: boolean; changed: boolean; before: unknown; after: unknown }
+export type SinceRow = { questionId: string; flagged: boolean; changed: boolean; findingsChanged: boolean; before: unknown; after: unknown }
 export type SinceReturn = { returnedAt: string; reason?: string; reply?: string; withoutChange: boolean; rows: SinceRow[]; unchangedCount: number; hiddenByRule: string[] }
 
 const val = (list: ReturnAnswer[], id: string) => list.find((a) => a.questionId === id)?.value
@@ -18,10 +18,11 @@ export function sinceReturn(record: InspectionRecord, reviewerId?: string): Sinc
   const event = [...(record.submissionHistory ?? [])].pop()
   // An answer dropped because a rule hid its question is not a change by the inspector. It is listed apart (audit: droppedHidden).
   const hiddenByRule = (event?.droppedHidden ?? []).map((d) => d.questionId)
-  const changed = new Set(changedAnswers(before, after).filter((id) => !hiddenByRule.includes(id)))
+  const changed = new Set(changedQuestions({ answers: before, findings: last.findingsAtReturn }, { answers: after, findings: record.findings }).filter((id) => !hiddenByRule.includes(id)))
   const flagged = last.flaggedQuestionIds ?? []
   const ids = [...flagged, ...[...changed].filter((id) => !flagged.includes(id))]
-  const rows = ids.map((questionId) => ({ questionId, flagged: flagged.includes(questionId), changed: changed.has(questionId), before: val(before, questionId), after: val(after, questionId) }))
+  const findingIds = new Set(changedFindings((last.findingsAtReturn ?? []) as never, (record.findings ?? []) as never))
+  const rows = ids.map((questionId) => ({ questionId, flagged: flagged.includes(questionId), changed: changed.has(questionId), findingsChanged: findingIds.has(questionId), before: val(before, questionId), after: val(after, questionId) }))
   const all = new Set([...before, ...after].map((a) => a.questionId).filter((id) => !hiddenByRule.includes(id)))
   return { returnedAt: last.at, reason: last.reason, reply: event?.reply, withoutChange: changed.size === 0, rows, unchangedCount: [...all].filter((id) => !ids.includes(id)).length, hiddenByRule }
 }

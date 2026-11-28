@@ -147,3 +147,25 @@ test("since return: an answer dropped by a hiding rule is not shown as changed",
   const s = sinceReturn(out)!
   assert.deepEqual(s.rows.map((x) => x.questionId), ["q1"]); assert.deepEqual(s.hiddenByRule, ["q2"]); assert.equal(s.unchangedCount, 1)
 })
+
+// Gate 327-6: the comparison covers answers, evidence and findings.
+import { changedFindings, changedQuestions } from "./policy.ts"
+const f = (questionId: string, o: object = {}) => ({ questionId, title: "Leak", description: "", priority: "high", ...o })
+test("a new finding on a question counts as a change on that question", () => assert.deepEqual(changedFindings([], [f("q2")]), ["q2"]))
+test("an edited finding, or a changed finding photo, counts; id and photo order do not", () => {
+  assert.deepEqual(changedFindings([f("q2")], [f("q2", { priority: "critical" })]), ["q2"])
+  assert.deepEqual(changedFindings([f("q2", { photos: [{ name: "a.jpg" }] })], [f("q2", { photos: [{ name: "b.jpg" }] })]), ["q2"])
+  assert.deepEqual(changedFindings([f("q2", { photos: [{ name: "a.jpg" }, { name: "b.jpg" }] })], [f("q2", { photos: [{ name: "b.jpg" }, { name: "a.jpg" }] })]), [])
+  assert.deepEqual(changedFindings([f("q2")], []), ["q2"]) // removed
+})
+test("evidence answers (photo/file names) are compared as answers", () => assert.deepEqual(changedQuestions({ answers: [r("p", ["a.jpg"])] }, { answers: [r("p", ["b.jpg"])] }), ["p"]))
+test("a finding change on an UNFLAGGED question restarts at stage 1; on a flagged question it resumes", () => {
+  const same = { returnedStage: "reviewer_2", firstStage: "reviewer_1", returned: base, resubmitted: [r("q1", "z"), ...base.slice(1)] }
+  assert.equal(returnPath({ ...same, flaggedQuestionIds: ["q1"], returnedFindings: [], resubmittedFindings: [f("q2")] }).path, "restart")
+  assert.equal(returnPath({ ...same, flaggedQuestionIds: ["q1"], returnedFindings: [], resubmittedFindings: [f("q1")] }).path, "resume")
+})
+test("repository: a finding added on an unflagged question restarts the review at stage 1", () => {
+  const { repo, rec } = returned(["q1"])
+  const out = repo.submit(rec.id, [r("q1", "z"), ...base.slice(1)], rec.revision, [f("q2")] as never)
+  assert.equal(out.currentStage, "reviewer_1"); assert.deepEqual(out.submissionHistory!.at(-1)!.changedQuestionIds, ["q1", "q2"])
+})
