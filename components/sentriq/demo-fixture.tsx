@@ -26,6 +26,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
+  { id: "wait429", label: "Queued, server busy (429)" },
   { id: "queue3", label: "Queue of 3, the middle one blocked" },
   { id: "hidden", label: "Hidden question: say Yes to a leak, flag the description, then say No (hide dialog)" },
   { id: "returned_sig", label: "Returned with a flagged signature question" },
@@ -148,10 +149,10 @@ export function DemoFixture() {
       r = x
     }
     const ob = createOutbox({ userId, workspaceId: ws })
-    const queuedLike = scenario === "queued" || scenario === "conflict" || scenario.startsWith("blocked:")
+    const queuedLike = scenario === "queued" || scenario === "wait429" || scenario === "conflict" || scenario.startsWith("blocked:")
     if (queuedLike && !ob.entry(r.id)) {
       ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: form.questions[0]?.config.choices?.[0]?.id ?? "" }], findings: [] })
-      const code = scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
+      const code = scenario === "wait429" ? "rate_limited" : scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
       if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code }) } } as never, true)
     }
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
@@ -182,7 +183,7 @@ export function DemoFixture() {
     </div>
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
-    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={state.scenario === "queued" && !backOnline} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={(state.scenario === "queued" && !backOnline) || state.scenario === "wait429"} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
 
