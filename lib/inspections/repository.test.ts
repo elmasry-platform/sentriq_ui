@@ -129,3 +129,17 @@ test("Review Overdue is off without a per-stage due date; it never uses the insp
   const at = Date.parse("2026-11-27T22:30:00Z") // 00:30 on the 28th in Cairo, 17:30 on the 27th in New York
   assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27", dueTimezone: "Africa/Cairo" }, at), true); assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27", dueTimezone: "America/New_York" }, at), false)
 })
+
+test("Inspection Overdue: Cairo DST end (29 to 30 Oct 2026, 25-hour day) and DST start (24 Apr 2026) use the assignment zone", () => {
+  const rec = { status: "draft" as const, dueTimezone: "Africa/Cairo" }
+  assert.equal(isOverdue({ ...rec, dueAt: "2026-10-28" }, Date.parse("2026-10-28T21:30:00Z")), true)  // 00:30 EEST on 29 Oct
+  assert.equal(isOverdue({ ...rec, dueAt: "2026-10-29" }, Date.parse("2026-10-29T21:30:00Z")), false) // 23:30 EET, still the 29th
+  assert.equal(isOverdue({ ...rec, dueAt: "2026-10-29" }, Date.parse("2026-10-29T22:30:00Z")), true)  // 00:30 on 30 Oct
+  assert.equal(isOverdue({ ...rec, dueAt: "2026-04-23" }, Date.parse("2026-04-23T21:30:00Z")), false) // 23:30 EET on 23 Apr
+  assert.equal(isOverdue({ ...rec, dueAt: "2026-04-23" }, Date.parse("2026-04-23T22:30:00Z")), true)  // 00:30 on 24 Apr
+})
+test("Inspection Overdue with the entry still in the phone queue (offline, not acknowledged): record stays not received, so it is still Overdue; once the server accepts it, it is not", () => {
+  const past = "2026-11-20T10:00:00Z", now = Date.parse("2026-11-28T12:00:00Z")
+  for (const status of ["draft", "in_progress", "returned", "scheduled"] as const) assert.equal(isOverdue({ status, dueAt: past }, now), true)
+  for (const status of ["submitted", "in_review", "approved", "cancelled"] as const) assert.equal(isOverdue({ status, dueAt: past }, now), false)
+})
