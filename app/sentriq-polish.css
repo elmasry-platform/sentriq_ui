@@ -601,3 +601,5 @@
 .lc-history small { color: #475569; font-size: 12px }
 .inspection-hint{display:block;margin:12px 0;padding:10px 12px;border:1px solid #d6d3c9;background:#f4f2ea;color:#3d4a50;font-size:13px}
 .button-primary:disabled { opacity:.5; cursor:not-allowed; } /* F99.28 a disabled Submit must look disabled; the reason is the red alert above it */
+.iso-date-error { display:block; color:#9b1c1c; font-size:12px; margin-top:4px; } input[aria-invalid="true"] { border-color:#9b1c1c; }
+@media (max-width:680px){ .login-page .login-content { align-items:start; padding:24px 0; } } /* F99.29 phone: card sits under the header, not centred in an empty screen */

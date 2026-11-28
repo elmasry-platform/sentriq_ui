@@ -57,3 +57,14 @@ export async function sha256Hex(file: { arrayBuffer: () => Promise<ArrayBuffer> 
   const digest = await subtle.digest("SHA-256", await file.arrayBuffer())
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
+
+/** The mime string for the upload intent, from the NAME (the DB allows only .jpg .jpeg .png .heic .pdf). A browser may send an empty mime for .heic, or image/heif for it: both go as image/heic. A given jpeg/png/pdf mime is kept. Mock only: the client does not call api.evidence_create_intent yet. */
+export function evidenceMimeFor(file: { name: string; type: string }): string | undefined {
+  const ext = extensionOf(file.name)
+  const t = file.type.toLowerCase()
+  if (ext === "heic") return "image/heic"
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg"
+  if (ext === "png") return "image/png"
+  if (ext === "pdf") return "application/pdf"
+  return t || undefined
+}
