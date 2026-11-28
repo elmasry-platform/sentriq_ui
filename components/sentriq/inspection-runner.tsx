@@ -25,6 +25,7 @@ import { errorMessage, formatNumber, localDigits, plural, type Language } from "
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
 import { FINDING_TITLE_MAX, FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
+import { createWaitResender } from "@/lib/inspections/resend"
 import { MAX_AUTO_RETRIES, isWaitCode, retryAfterMs } from "@/lib/inspections/server-contract"
 import { SignaturePad } from "@/components/sentriq/signature-pad"
 import { Dialog } from "@/components/sentriq/dialog"
@@ -83,8 +84,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const busyRetries = useRef(0)
   const [serverProblem, setServerProblem] = useState(false)
   const busyTimer = useRef<number | undefined>(undefined)
+  const resender = useRef(createWaitResender())
   const flushTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => { window.clearTimeout(busyTimer.current); window.clearTimeout(flushTimer.current) }, [])
+  useEffect(() => () => { resender.current.cancel(initial.id); window.clearTimeout(busyTimer.current); window.clearTimeout(flushTimer.current) }, [])
   const [signedAt, setSignedAt] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const sending = useRef(false)
@@ -158,10 +160,10 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     window.clearTimeout(busyTimer.current)
     flushTimer.current = window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
-      if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true); setServerProblem(result.code === "database_error") } }
-      else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
-      else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); setConfirmedHidden([]); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
-      else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
+      if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true); setServerProblem(result.code === "database_error"); resender.current.schedule(current.id, result.code, () => flushRef.current(current), result.retryAfter) } }
+      else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true); if (result && isWaitCode(result.code)) resender.current.schedule(current.id, result.code, () => flushRef.current(current), result.retryAfter) }
+      else if (result.outcome === "submitted") { resender.current.cancel(current.id); if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); setConfirmedHidden([]); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
+      else { resender.current.cancel(current.id); setSyncState(result.outcome === "conflict" ? "conflict" : "blocked") }
     }, FLUSH_MIN_VISIBLE_MS)
   }
   const flushRef = useRef(runFlush); flushRef.current = runFlush
@@ -308,7 +310,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     setConflictItems(null); setSaveState("dirty")
   }
   // Back to editing without losing anything: the answers are already in the draft record.
-  const backToEdit = () => { outbox.discard(record.id); const latest = inspectionRepository.get(record.id); if (latest) { setRecord(latest); onChange(latest) } setSyncState("draft"); setSaveState("dirty") }
+  const backToEdit = () => { resender.current.cancel(record.id); outbox.discard(record.id); const latest = inspectionRepository.get(record.id); if (latest) { setRecord(latest); onChange(latest) } setSyncState("draft"); setSaveState("dirty") }
   const saveCopy = () => { const text = outbox.exportBlocked(record.id) ?? JSON.stringify({ inspectionId: record.id, answers: rowsFor(false), findings }, null, 2); const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); link.download = `${record.id}-answers.json`; link.click(); URL.revokeObjectURL(link.href) }
   const stateLabel: Record<SyncState, string> = { draft: record.status === "returned" ? t.returned : t.stateDraft, queued: t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
 
