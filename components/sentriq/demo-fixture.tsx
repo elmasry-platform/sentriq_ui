@@ -26,7 +26,7 @@ import { createIndexedDbBlobStore } from "@/lib/inspections/blob-store"
 
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
-  { id: "overdue_both", label: "Inspection Overdue (draft, returned: not on the server) and Review Overdue (submitted, past due) side by side. &view=reviews for the review inbox (mock)" },
+  { id: "overdue_both", label: "Inspection Overdue only (draft, returned: not on the server). Review Overdue is OFF: no per-stage review due date exists yet. &view=reviews for the review inbox (mock)" },
   { id: "critical_block", label: "Critical flag, 0 review stages, the only final reviewers are the inspector, inactive, or on another site: send is blocked (mock company data)" },
   { id: "schedule_cancel_started", label: "Same schedule, but day 3 already has a STARTED inspection (answers, evidence, history): cancel leaves it open, the empty drafts become Cancelled (mock)" },
   { id: "schedule_cancel", label: "Schedules panel with one daily schedule: open it, write a reason, cancel the series (mock)" },
@@ -143,8 +143,8 @@ export function DemoFixture() {
         const mk = (title: string, n: number) => inspectionRepository.create({ workspaceId: WS, siteId: site, templateId: "form_demo", templateVersion: 1, title: `Overdue demo: ${title}`, inspectorId: "u_inspector", dueAt: due(n) })
         mk("draft, not sent, 3 days late", -3); mk("draft, due in 2 days", 2)
         const ret = mk("returned, 1 day late", -1); try { const s = inspectionRepository.submit(ret.id, [], ret.revision); inspectionRepository.review(ret.id, { decision: "returned", actorId: "u_r1", reason: "Please check again.", flaggedQuestionIds: [], expectedRevision: s.revision } as never) } catch { /* mock only */ }
-        const sub = mk("submitted, review 2 days late", -2); try { inspectionRepository.submit(sub.id, [], sub.revision) } catch { /* mock only */ }
-        const sub2 = mk("submitted, review not due yet", 4); try { inspectionRepository.submit(sub2.id, [], sub2.revision) } catch { /* mock only */ }
+        const sub = mk("submitted, inspection due 2 days ago (not Overdue: it reached the server)", -2); try { inspectionRepository.submit(sub.id, [], sub.revision) } catch { /* mock only */ }
+        const sub2 = mk("submitted, due in 4 days", 4); try { inspectionRepository.submit(sub2.id, [], sub2.revision) } catch { /* mock only */ }
       }
       setListRoute(p.get("view") === "reviews" ? "/app/reviews" : "/app/inspections")
       document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"; setListLang(language); return

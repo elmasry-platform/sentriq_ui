@@ -1,4 +1,4 @@
-import { charCount, returnPath, resubmitCheck, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, NOT_RECEIVED_STATUSES } from "./policy.ts"
+import { charCount, returnPath, resubmitCheck, localDay, ASSIGNMENT_TIMEZONE_FALLBACK, REVIEW_STAGE_DUE_DATE_EXISTS, NOT_RECEIVED_STATUSES } from "./policy.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
 
@@ -305,12 +305,12 @@ export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt"> & {
   return localDay(now, zone) > localDay(record.dueAt, zone)
 }
 
-/** Review Overdue (stays; Mohamed 28 Nov 5:33 PM, relayed by Main): a review stage whose due date has passed and is not completed (inspection still submitted or in review). Red in the inbox and on the card.
- *  Same due date and same assignment zone as Inspection Overdue. */
-export function isReviewOverdue(record: Pick<InspectionRecord, "status" | "dueAt"> & { dueTimezone?: string }, now: Date | number = new Date(), tz?: string) {
-  if (!record.dueAt || !["submitted", "in_review"].includes(record.status)) return false
+/** Review Overdue: a review STAGE whose own due date has passed and is not completed (Mohamed 30763249, relayed by Main). No per-stage due date exists yet, so this is off (REVIEW_STAGE_DUE_DATE_EXISTS) and never falls back to the inspection due date.
+ *  When a stage due date exists it comes as `stageDueAt` and is read in the assignment zone. Time source must be the server, not the phone (mock uses the passed clock). */
+export function isReviewOverdue(record: Pick<InspectionRecord, "status"> & { stageDueAt?: string; dueTimezone?: string }, now: Date | number = new Date(), tz?: string) {
+  if (!REVIEW_STAGE_DUE_DATE_EXISTS || !record.stageDueAt || !["submitted", "in_review"].includes(record.status)) return false
   const zone = tz ?? record.dueTimezone ?? ASSIGNMENT_TIMEZONE_FALLBACK
-  return localDay(now, zone) > localDay(record.dueAt, zone)
+  return localDay(now, zone) > localDay(record.stageDueAt, zone)
 }
 
 export const inspectionRepository = new LocalInspectionRepository()

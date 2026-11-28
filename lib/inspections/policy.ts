@@ -170,3 +170,6 @@ export function localDay(value: string | number | Date, tz: string = ASSIGNMENT_
 }
 /** Statuses the server has NOT received (or not accepted). Only these can be overdue. A queued, unsent entry leaves the record in one of them. */
 export const NOT_RECEIVED_STATUSES = ["scheduled", "draft", "in_progress", "returned"] as const
+
+/** Review Overdue needs a due date PER REVIEW STAGE. None exists in the schema or the mock (Mohamed 30763249, relayed by Main: do not use the inspection due date instead; the team defines the review due date or SLA first). Stays false until then, so nothing is red for review. */
+export const REVIEW_STAGE_DUE_DATE_EXISTS = false
