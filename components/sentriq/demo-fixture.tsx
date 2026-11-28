@@ -2,6 +2,7 @@
 // DEMO ONLY. Mock data in this browser (localStorage). Not a product page. Lets QA reach states that are hard to reach by hand:
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
 // Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=reviews12 (12 review rows, then opens /app/reviews) or /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
+import { applyLanguage, storedLanguage } from "@/lib/sentriq/language"
 import { defaultReviewerValid } from "@/lib/inspections/policy"
 import { useEffect, useState } from "react"
 import { SchedulesPanel } from "@/components/sentriq/schedules-panel"
@@ -134,7 +135,7 @@ export function DemoFixture() {
       })
       location.replace("/app/reviews"); return
     }
-    const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
+    const language = (storedLanguage()) as "en" | "ar"
     if (scenario === "overdue_both") {
       // Demo only, mock data in this browser: past-due records in every state. Due days are in the assignment zone (Africa/Cairo).
       const WS = "ws_northstar", insp = people.find((x) => x.id === "u_inspector"), site = insp?.siteIds?.[0] ?? "s1", day = 86_400_000
@@ -207,9 +208,9 @@ export function DemoFixture() {
   if (builder) return <InspectionBuilder formId={builder.formId} demoState={builder.demoState} language={builder.language} onClose={() => { location.href = "/demo-fixture?s=types" }} />
   if (!state) return null
   if (state.scenario === "schedule_cancel" || state.scenario === "schedule_cancel_started") return <SchedDemo language={state.language} started={state.scenario === "schedule_cancel_started"} />
-  if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
-  if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
-  const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
+  if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { applyLanguage(l); location.reload() }} />
+  if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { applyLanguage(l); location.reload() }} />
+  const setLang = (l: "en" | "ar") => { applyLanguage(l); location.reload() }
   const compareForm = (() => {
     if (state.scenario !== "compare") return null
     const f = buildForm(false); const { publishedVersions: _omit, ...snap1 } = structuredClone(f)

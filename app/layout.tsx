@@ -1,3 +1,4 @@
+import { LANGUAGE_BOOT_SCRIPT } from "@/lib/sentriq/language"
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './sentriq.css'
@@ -30,7 +31,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: PORTAL_LANG_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT + PORTAL_LANG_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>

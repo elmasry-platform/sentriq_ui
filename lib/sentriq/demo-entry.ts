@@ -16,7 +16,7 @@ export const demoEntryPath = (role: string): string => DEMO_ENTRY_ROLES.find((it
 export function resetDemoStorage(local: Pick<Storage, "length" | "key" | "removeItem">, session: Pick<Storage, "length" | "key" | "removeItem">) {
   for (const store of [local, session]) {
     const keys: string[] = []
-    for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.toLowerCase().startsWith("sentriq")) keys.push(k) }
+    for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.toLowerCase().startsWith("sentriq") && !/lang/i.test(k)) keys.push(k) }
     keys.forEach((k) => store.removeItem(k))
   }
 }
