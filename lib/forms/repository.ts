@@ -1,3 +1,4 @@
+import { appLocal } from "../storage-ns.ts"
 import { answerableCount, duplicateForm, emptyForm, type FormDefinition } from "./domain.ts"
 
 const STORAGE_KEY = "sentriq.forms.repository.v2"
@@ -11,11 +12,11 @@ export function editableView(f: FormDefinition): FormDefinition {
 }
 export class LocalFormRepository implements FormRepository {
   private read(): StoredData {
-    if (typeof localStorage === "undefined") return { schemaVersion: 2, forms: [] }
+    if (!appLocal()) return { schemaVersion: 2, forms: [] }
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
+      const raw = appLocal()!.getItem(STORAGE_KEY)
       if (raw) { const parsed = JSON.parse(raw) as Partial<StoredData>; if (parsed.schemaVersion === 2 && Array.isArray(parsed.forms)) return parsed as StoredData }
-      const legacy = localStorage.getItem(LEGACY_KEY)
+      const legacy = appLocal()!.getItem(LEGACY_KEY)
       if (legacy) {
         const forms = (JSON.parse(legacy) as { id?: string; en?: string; ar?: string; category?: string; status?: string }[]).map((row) => { const form = emptyForm(); return { ...form, id: row.id || form.id, title: { en: row.en || "Untitled form", ar: row.ar || "نموذج بدون عنوان" }, category: row.category || "Custom", status: (row.status === "Published" || row.status === "Archived" ? row.status : "Draft") as FormDefinition["status"] } })
         const migrated = { schemaVersion: 2 as const, forms }; this.write(migrated); return migrated
@@ -23,7 +24,7 @@ export class LocalFormRepository implements FormRepository {
     } catch { throw new Error("Saved form data could not be read. It has not been overwritten.") }
     return { schemaVersion: 2, forms: [] }
   }
-  private write(data: StoredData) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { throw new Error("Your changes could not be saved in this browser. Check available storage and try again.") } }
+  private write(data: StoredData) { try { appLocal()!.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { throw new Error("Your changes could not be saved in this browser. Check available storage and try again.") } }
   list() { return structuredClone(this.read().forms) }
   get(id: string) { return structuredClone(this.read().forms.find((form) => form.id === id)) }
   /** What the builder edits: the live form, or its next-version draft (shown as Draft) when one exists. */

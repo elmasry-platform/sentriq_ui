@@ -1,3 +1,4 @@
+import { appLocal } from "../storage-ns.ts"
 import mockData from "../../data/mock-data.json" with { type: "json" }
 import { newId } from "../forms/domain.ts"
 
@@ -79,9 +80,9 @@ export class LocalActionRepository implements ActionRepository {
     return structuredClone(mockData.actions as unknown as ActionRecord[]).map((item) => ({ ...item, updates: item.updates ?? [], evidenceIds: item.evidenceIds ?? [], evidenceNames: [] }))
   }
   private read(): ActionRecord[] {
-    if (typeof localStorage === "undefined") return this.seed()
+    if (!appLocal()) return this.seed()
     try {
-      const raw = localStorage.getItem(this.key)
+      const raw = appLocal()!.getItem(this.key)
       if (!raw) return this.seed()
       const parsed = JSON.parse(raw) as unknown
       if (!Array.isArray(parsed)) throw new Error("Invalid action data")
@@ -89,7 +90,7 @@ export class LocalActionRepository implements ActionRepository {
     } catch { throw new ActionError("STORAGE_UNREADABLE") }
   }
   private write(records: ActionRecord[]) {
-    try { if (typeof localStorage !== "undefined") localStorage.setItem(this.key, JSON.stringify(records)) } catch { throw new ActionError("STORAGE_FAILED") }
+    try { if (!!appLocal()) appLocal()!.setItem(this.key, JSON.stringify(records)) } catch { throw new ActionError("STORAGE_FAILED") }
   }
 
   list(workspaceId?: string) { return structuredClone(this.read().filter((record) => !workspaceId || record.workspaceId === workspaceId)) }

@@ -11,6 +11,7 @@ export interface BlobStore {
   /** Remove everything in one transaction (sign out). */
   clear(): Promise<void>
 }
+import { evidenceDbName } from "../storage-ns.ts"
 export const DB_NAME = "sentriq-evidence"
 const STORE = "files"
 
@@ -29,7 +30,7 @@ export function createMemoryBlobStore(): BlobStore & { size(): number } {
 
 export function createIndexedDbBlobStore(factory: IDBFactory = indexedDB): BlobStore {
   const open = () => new Promise<IDBDatabase>((resolve, reject) => {
-    const request = factory.open(DB_NAME, 1)
+    const request = factory.open(evidenceDbName(DB_NAME), 1)
     request.onupgradeneeded = () => { request.result.createObjectStore(STORE) }
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error)
   })

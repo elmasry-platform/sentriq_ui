@@ -9,9 +9,10 @@ test("demo entry: banner text, roles exist, paths stay under /app list pages", (
   assert.equal(demoEntryPath("nope"), "/app/inspections")
 })
 function fake(init: Record<string, string>) { const m = new Map(Object.entries(init)); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => { m.delete(k) } } }
-test("reset removes only sentriq-prefixed keys in both stores, never other keys", () => {
-  const l = fake({ "sentriq.forms.repository.v2": "x", "sentriq-demo-language": "ar", other: "keep" }), s = fake({ "sentriq-demo-role": "inspector", keep2: "1" })
-  resetDemoStorage(l, s); assert.deepEqual([...l.m.keys()], ["sentriq-demo-language", "other"]) // language is kept; assert.deepEqual([...s.m.keys()], ["keep2"])
+test("reset removes only demo-prefixed keys (language kept); the real outbox and wipe keys survive", () => {
+  const l = fake({ "sentriq-demo:sentriq.inspections.repository.v1": "x", "sentriq-demo:sentriq.inspections.outbox.v2:u1": "q", "sentriq-demo:sentriq-demo-language": "ar", "sentriq.inspections.outbox.v2:u1": "REAL", "sentriq.wipe-files-on-next-sign-in": "1", "sentriq.forms.repository.v2": "REAL", other: "keep" }), s = fake({ "sentriq-demo:x": "1", keep2: "1" })
+  resetDemoStorage(l, s)
+  assert.deepEqual([...l.m.keys()].sort(), ["other", "sentriq-demo:sentriq-demo-language", "sentriq.forms.repository.v2", "sentriq.inspections.outbox.v2:u1", "sentriq.wipe-files-on-next-sign-in"].sort()); assert.deepEqual([...s.m.keys()], ["keep2"])
 })
 test("demo entry makes no network call", async () => {
   const { readFileSync } = await import("node:fs")
