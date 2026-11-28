@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { BUILDER_AR, fieldsCount, questionsCountEn, sectionsCountEn, trBuilder } from "./builder-i18n.ts"
+import { emptyForm } from "./domain.ts"
 import { lifecycleFromForm, recordEdit } from "./lifecycle.ts"
 
 const src = readFileSync(new URL("../../components/sentriq/inspection-builder.tsx", import.meta.url), "utf8")
@@ -30,3 +31,8 @@ test("in-approval / retired lock: title, category, stages, date, Save draft, Pub
   for (const needle of ['<input disabled={locked} value={form.title.en}', '<input disabled={locked} value={form.title.ar}', '<input disabled={locked} value={form.category}', 'DEFAULT_REVIEW_STAGES} disabled={locked}', '<IsoDateInput disabled={locked}', 'className="ib-primary" disabled={locked} onClick', 'disabled={locked || life.state === "published"} onClick={publish}', '<fieldset className="fb-lock" disabled={locked}>', 'disabled={locked} onClick={addSection}']) assert.ok(src.includes(needle), needle)
 })
 test("error notices use the error style", () => { assert.match(src, /forms-notice-error/); assert.match(src, /errors\.map\(\(item\) => localizeValidation\(item\.message, language\)\)\.join\(" "\), true\)/) })
+test("a new form without a title still falls back to Untitled; the demo fixture form has a real title", () => {
+  const e = emptyForm(); assert.equal(e.title.en, "Untitled form"); assert.equal(e.title.ar, "نموذج بدون عنوان")
+  const demo = readFileSync(new URL("../../components/sentriq/demo-fixture.tsx", import.meta.url), "utf8")
+  assert.ok(demo.includes('{ en: "Demo inspection form", ar: "نموذج فحص تجريبي" }'))
+})

@@ -42,7 +42,7 @@ const SCENARIOS: { id: string; label: string }[] = [
 ]
 
 function buildForm(empty: boolean, all = false, hidden = false) {
-  const form = emptyForm(); const sec = form.sections[0]
+  const form = emptyForm(); form.title = { en: "Demo inspection form", ar: "نموذج فحص تجريبي" }; const sec = form.sections[0]
   if (hidden) {
     const mk = (type: Parameters<typeof createQuestion>[0], id: string, en: string, ar: string, required = false) => ({ ...createQuestion(type, sec.id), id, required, title: { en, ar } })
     const q1 = mk("boolean", "h1", "Is there a leak?", "هل يوجد تسرب؟", true)
