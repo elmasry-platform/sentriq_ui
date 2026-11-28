@@ -393,3 +393,12 @@ for (const code of ["evidence_ref_invalid", "evidence_ref_duplicate"]) test(`${c
   assert.deepEqual(removed, [{ questionId: "q_photo", value: ["ev_1"] }, { questionId: "q2", value: ["keep"] }])
   assert.doesNotThrow(() => outbox.enqueue({ ...withIds([]), answers: removed }))
 })
+
+test("evidence_ref_invalid: the server's question and evidence id are kept on the entry for the remove-id action", () => {
+  const { record, outbox } = setup()
+  outbox.enqueue({ ...input(record, "x"), answers: [{ questionId: "q_photo", value: ["ev_1", "ev_2"] }] })
+  const server = { applyOps: (_id: string, ops: BatchOp[]): OpResult[] => ops.map((_op, i) => i === 0 ? { ok: false as const, code: "evidence_ref_invalid", questionId: "q_photo", evidenceId: "ev_2" } : { ok: false as const, code: "previous_op_rejected" }) }
+  assert.equal(outbox.flush(server as never, true)[0].outcome, "blocked")
+  assert.deepEqual(outbox.entry(record.id)!.detail, { questionId: "q_photo", evidenceId: "ev_2" })
+  assert.equal(outbox.entry(record.id)!.lastError, "evidence_ref_invalid")
+})
