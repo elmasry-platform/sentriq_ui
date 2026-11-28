@@ -37,9 +37,11 @@ export function droppedAnswers(form: FormDefinition, answers: Record<string, unk
 
 /** Questions that become hidden by changing one answer, and that carry a finding. Hiding must never delete the finding: the person confirms, the finding stays. */
 export function hiddenWithFindings(form: FormDefinition, before: Record<string, unknown>, after: Record<string, unknown>, findings: { questionId: string }[]): string[] {
-  const was = new Set(droppedAnswers(form, before).map((d) => d.questionId)), now = droppedAnswers(form, after).map((d) => d.questionId)
+  // Compare what is hidden before and after, answered or not: a flag on an unanswered question must also ask first.
+  const hiddenSet = (answers: Record<string, unknown>) => { const states = getQuestionRuntimeStates(form, visibilityAnswers(form, answers)); return new Set(form.questions.filter((q) => states[q.id] && !states[q.id].visible).map((q) => q.id)) }
+  const was = hiddenSet(before), now = hiddenSet(after)
   const withFinding = new Set(findings.map((f) => f.questionId))
-  return now.filter((id) => !was.has(id) && withFinding.has(id))
+  return [...now].filter((id) => !was.has(id) && withFinding.has(id))
 }
 
 /** The answers to evaluate visibility on. Single pass: the raw answers. Chained: the answers that count. */

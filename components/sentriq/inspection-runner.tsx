@@ -246,6 +246,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const addFinding = () => {
     if (!flagging) return
     const findingId = `FND-${Date.now()}`
+    setConfirmedHidden((current) => current.filter((id) => id !== flagging.id)) // a new finding on this question: ask again before hiding it
     // Flag photos are NOT saved on the device yet (no restore, no upload). Build save, restore and upload together with M05.
     setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: (draftFinding.title.trim() || questionLabel(flagging, language)).slice(0, FINDING_TITLE_MAX), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
     setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
@@ -298,7 +299,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     const diffs = differingAnswers(mine, latest.answers)
     setRecord(latest); onChange(latest); setServerRows(latest.answers)
     setAnswers(Object.fromEntries(mine.map((row) => [row.questionId, row.value])))
-    if (entry) outbox.discard(record.id)
+    if (entry) { outbox.discard(record.id); setConfirmedHidden([]) }
     setSyncState("draft"); setConflict(false); setSaveState("dirty")
     if (diffs.length) setConflictItems(diffs.map((id) => { const question = form?.questions.find((item) => item.id === id); const pick = (rows: InspectionAnswer[]) => question ? formatReviewAnswer(question, rows.find((row) => row.questionId === id)?.value, language) : String(rows.find((row) => row.questionId === id)?.value ?? "—"); return { questionId: id, label: question ? questionLabel(question, language) : id, mine: pick(mine), server: pick(latest.answers) } }))
   }
