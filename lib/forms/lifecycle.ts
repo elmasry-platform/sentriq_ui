@@ -18,7 +18,7 @@ export type FormLifecycle = {
 }
 export type LifecycleErrorCode =
   | "form_locked_in_approval" | "form_status_transition_not_allowed" | "form_return_reason_required" | "form_change_note_required"
-  | "form_reason_required" | "form_approver_must_differ_from_author" | "form_no_independent_reviewer" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
+  | "form_reason_required" | "form_approver_must_differ_from_author" | "form_no_independent_reviewer" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission" | "form_unretire_not_permitted" | "form_unretire_version_mismatch"
 export class LifecycleError extends Error {
   readonly code: LifecycleErrorCode
   constructor(code: LifecycleErrorCode) { super(code); this.code = code }
@@ -107,8 +107,9 @@ export function retire(rec: FormLifecycle, actor: Actor, reason: string): FormLi
 export const UNRETIRE_TARGET: "draft" | "published" = "published"
 /** Un-retire: back to UNRETIRE_TARGET. Same version number (nothing new is created). Logged in History. No new reason needed; one may be given. */
 export function unretire(rec: FormLifecycle, actor: Actor, reason?: string): FormLifecycle {
-  if (!actor.canRetire) throw new LifecycleError("no_permission")
+  if (!actor.canRetire) throw new LifecycleError("form_unretire_not_permitted") // server: 403
   if (rec.state !== "retired") throw new LifecycleError("form_status_transition_not_allowed")
+  if (!rec.hasPublished) throw new LifecycleError("form_unretire_version_mismatch") // server: 409. Mock rule: there must be a previously published version to go back to.
   return ev(rec, actor, "unretired", UNRETIRE_TARGET, reason?.trim() ? { reason: reason.trim() } : {})
 }
 
@@ -141,4 +142,12 @@ export function returnInfo(rec: FormLifecycle): { reason: string; actorId: strin
   if (rec.state !== "draft") return undefined
   const last = [...rec.history].reverse().find((e) => e.type === "returned" || e.type === "submitted")
   return last && last.type === "returned" ? { reason: last.reason ?? "", actorId: last.actorId, at: last.at } : undefined
+}
+
+/** Server answer to un-retire (Backend, relayed by Reviewer 341): 403 form_unretire_not_permitted, 409 form_unretire_version_mismatch. Anything else: null (the caller keeps its generic text). */
+export function unretireCodeFromHttp(status: number, body?: { code?: string; reason?: string }): LifecycleErrorCode | null {
+  const name = body?.code ?? body?.reason
+  if (name === "form_unretire_not_permitted" || (status === 403 && !name)) return "form_unretire_not_permitted"
+  if (name === "form_unretire_version_mismatch" || (status === 409 && !name)) return "form_unretire_version_mismatch"
+  return null
 }

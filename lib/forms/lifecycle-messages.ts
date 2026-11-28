@@ -14,6 +14,8 @@ const errors: Record<LifecycleErrorCode, { en: string; ar: string }> = {
   form_publish_requires_approval: { en: "Send it for approval first.", ar: "أرسله للاعتماد أولًا." },
   form_validation_failed: { en: "Fix the problems listed, then send it.", ar: "أصلح المشكلات المذكورة ثم أرسله." },
   form_retired: { en: "This template is retired. Un-retire it to edit.", ar: "هذا النموذج موقوف. تراجع عن إيقافه للتعديل." },
+  form_unretire_not_permitted: { en: "You are not allowed to un-retire this template.", ar: "ليست لديك صلاحية لإلغاء إيقاف هذا النموذج." },
+  form_unretire_version_mismatch: { en: "This template has no published version to go back to, or it changed. Reload and try again.", ar: "لا توجد نسخة منشورة سابقة لهذا النموذج للعودة إليها، أو أنه تغيّر. أعد التحميل وحاول مرة أخرى." },
   no_permission: { en: "You don't have permission for this.", ar: "ليست لديك صلاحية لهذا الإجراء." },
 }
 export const lifecycleError = (code: LifecycleErrorCode, lang: Lang) => localDigits(errors[code][lang], lang)
