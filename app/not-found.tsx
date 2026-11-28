@@ -1,5 +1,6 @@
 "use client"
 
+import { storedLanguage } from "@/lib/sentriq/language"
 import { useEffect, useState } from "react"
 import { legacyDetailTarget } from "@/lib/sentriq/routes"
 
@@ -8,7 +9,7 @@ export default function NotFound() {
   const [redirecting, setRedirecting] = useState(false)
   const [ar, setAr] = useState(false)
   useEffect(() => {
-    try { setAr((window.localStorage.getItem("sentriq-demo-language") ?? window.sessionStorage.getItem("sentriq-demo-language")) === "ar") } catch { /* no storage: English */ }
+    try { setAr(storedLanguage() === "ar") } catch { /* no storage: English */ }
     const target = legacyDetailTarget(window.location.pathname)
     if (target) { setRedirecting(true); window.location.replace(target) }
   }, [])

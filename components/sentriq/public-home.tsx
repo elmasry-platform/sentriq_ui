@@ -1,5 +1,6 @@
 "use client"
 
+import { applyLanguage, storedLanguage } from "@/lib/sentriq/language"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Check, ClipboardCheck, FolderOpen, ShieldCheck } from "lucide-react"
@@ -80,8 +81,8 @@ const groupIcons = [ClipboardCheck, ShieldCheck, FolderOpen, ChartNoAxesCombined
 
 export function PublicHome() {
   const [language, setLanguageState] = useState<Language>("en")
-  useEffect(() => { try { if (window.localStorage.getItem("sentriq-portal-lang") === "ar") setLanguageState("ar") } catch {} }, [])
-  const setLanguage = (next: Language) => { setLanguageState(next); try { window.localStorage.setItem("sentriq-portal-lang", next) } catch {} }
+  useEffect(() => { setLanguageState(storedLanguage()) }, [])
+  const setLanguage = (next: Language) => { setLanguageState(next); applyLanguage(next) }
   const t = content[language]
   const rtl = language === "ar"
   const data = useMemo(() => mockSentriqDashboardService.getDashboard("ws_northstar"), [])

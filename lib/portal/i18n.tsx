@@ -1,5 +1,6 @@
 "use client"
 
+import { applyLanguage, readLanguage } from "@/lib/sentriq/language"
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState } from "react"
 import { COPY } from "./copy"
 
@@ -38,12 +39,12 @@ export function useT() {
 export function useStoredPortalLang(): [PortalLang, (next: PortalLang) => void] {
   const [lang, setLang] = useState<PortalLang>("en")
   useEffect(() => {
-    const saved = window.localStorage.getItem("sentriq-portal-lang")
+    const saved = readLanguage(window.localStorage, window.sessionStorage)
     if (saved === "ar" || saved === "en") setLang(saved)
   }, [])
   // Painted pages stay hidden (see layout) until the stored language is applied, so there is no English flash.
   useLayoutEffect(() => {
-    const saved = window.localStorage.getItem("sentriq-portal-lang")
+    const saved = readLanguage(window.localStorage, window.sessionStorage)
     if (saved === "ar" || saved === "en") setLang(saved)
     document.documentElement.removeAttribute("data-portal-pending")
   }, [])
@@ -54,7 +55,7 @@ export function useStoredPortalLang(): [PortalLang, (next: PortalLang) => void] 
   }, [lang])
   const change = useCallback((next: PortalLang) => {
     setLang(next)
-    window.localStorage.setItem("sentriq-portal-lang", next)
+    applyLanguage(next)
   }, [])
   return [lang, change]
 }

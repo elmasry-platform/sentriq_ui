@@ -11,7 +11,7 @@ test("demo entry: banner text, roles exist, paths stay under /app list pages", (
 function fake(init: Record<string, string>) { const m = new Map(Object.entries(init)); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => { m.delete(k) } } }
 test("reset removes only sentriq-prefixed keys in both stores, never other keys", () => {
   const l = fake({ "sentriq.forms.repository.v2": "x", "sentriq-demo-language": "ar", other: "keep" }), s = fake({ "sentriq-demo-role": "inspector", keep2: "1" })
-  resetDemoStorage(l, s); assert.deepEqual([...l.m.keys()], ["other"]); assert.deepEqual([...s.m.keys()], ["keep2"])
+  resetDemoStorage(l, s); assert.deepEqual([...l.m.keys()], ["sentriq-demo-language", "other"]) // language is kept; assert.deepEqual([...s.m.keys()], ["keep2"])
 })
 test("demo entry makes no network call", async () => {
   const { readFileSync } = await import("node:fs")

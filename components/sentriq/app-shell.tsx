@@ -1,5 +1,6 @@
 "use client"
 
+import { applyLanguage, storedLanguage } from "@/lib/sentriq/language"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { normalizeDetailRoute } from "@/lib/sentriq/routes"
@@ -144,7 +145,7 @@ function AppShellInner({ route }: { route: string }) {
   useEffect(() => {
     const savedRole = window.sessionStorage.getItem("sentriq-demo-role")
     if (savedRole && demoRoles.some((item) => item.value === savedRole)) setRole(savedRole as DemoRole)
-    const savedLanguage = window.localStorage.getItem("sentriq-demo-language") ?? window.sessionStorage.getItem("sentriq-demo-language")
+    const savedLanguage = storedLanguage()
     if (savedLanguage === "en" || savedLanguage === "ar") {
       setLanguage(savedLanguage)
       document.documentElement.lang = savedLanguage
@@ -194,8 +195,7 @@ function AppShellInner({ route }: { route: string }) {
 
   const setLanguageAndPersist = (nextLanguage: Language) => {
     setLanguage(nextLanguage)
-    window.localStorage.setItem("sentriq-demo-language", nextLanguage)
-    window.sessionStorage.setItem("sentriq-demo-language", nextLanguage)
+    applyLanguage(nextLanguage)
     document.documentElement.lang = nextLanguage
     document.documentElement.dir = nextLanguage === "ar" ? "rtl" : "ltr"
   }
