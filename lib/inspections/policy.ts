@@ -93,6 +93,13 @@ export const SERVER_ACCEPTS_REPLY = false
 export const CRITICAL_FLAG_MIN_REVIEW_STAGES = 1
 export const minReviewStages = (templateStages: number, findings: { priority: string }[]): number => (findings.some((f) => f.priority === "critical") ? Math.max(templateStages, CRITICAL_FLAG_MIN_REVIEW_STAGES) : templateStages)
 
+/** Critical flag, 0 review stages on the template, and the company has no valid Default Reviewer Role: the send is BLOCKED (decision 28 Nov).
+ *  With 0 stages a critical flag goes to the company's Default Reviewer Role; if there is none the person must be told, not left with a lost flag.
+ *  UI preview only: the server decides. `routing` is unknown (undefined) until the real company data is wired: then nothing is blocked here. */
+export type ReviewRouting = { templateStages: number; defaultReviewerValid: boolean }
+export const criticalSendBlocked = (routing: ReviewRouting | undefined, findings: { priority: string }[]): boolean =>
+  !!routing && routing.templateStages === 0 && !routing.defaultReviewerValid && findings.some((f) => f.priority === "critical")
+
 /** The server gets file NAMES only until M05 uploads and confirms each file. Until then the bytes on the device are the only copy: do NOT wipe them after a
  *  submit. Set true only when M05 confirms every file. Sign out still wipes (and warns when files wait). */
 export const EVIDENCE_UPLOADED_BEFORE_WIPE = false

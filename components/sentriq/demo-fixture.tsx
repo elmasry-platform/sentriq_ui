@@ -23,6 +23,7 @@ import { createIndexedDbBlobStore } from "@/lib/inspections/blob-store"
 
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
+  { id: "critical_block", label: "Critical flag, 0 review stages, no Default Reviewer Role: send is blocked (mock company data)" },
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
@@ -132,6 +133,9 @@ export function DemoFixture() {
     if (form.questions.some((q) => q.type !== "instruction")) formRepository.save({ ...structuredClone(form), id: "form_demo", status: "Published", publishedVersions: [{ id: "pv_demo", version: 1, publishedAt: new Date().toISOString(), snapshot: structuredClone(form) as never }] } as never)
     let r = inspectionRepository.list(ws)[0]
     if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: people.find((person) => person.id === "u_inspector")?.siteIds[0] ?? "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: "u_inspector" })
+    if (scenario === "critical_block" && r.status === "draft" && !(r.findings?.length)) {
+      r = inspectionRepository.saveDraft(r.id, [{ questionId: "q1", value: form.questions[0]?.config.choices?.[0]?.id ?? "" }], r.revision, [{ id: "fnd_demo", questionId: "q1", title: "Gas smell near the dock", description: "", priority: "critical" }])
+    }
     if (scenario === "returned_sig" && r.status === "draft") {
       const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
       let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q5", value: png }], r.revision)
@@ -186,7 +190,7 @@ export function DemoFixture() {
     </div>
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
-    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={(state.scenario === "queued" && !backOnline) || state.scenario === "wait429" || state.scenario === "expiring"} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={(state.scenario === "queued" && !backOnline) || state.scenario === "wait429" || state.scenario === "expiring"} userId="u_demo" reviewRouting={state.scenario === "critical_block" ? { templateStages: 0, defaultReviewerValid: false } : undefined} record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
 

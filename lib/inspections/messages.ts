@@ -20,6 +20,11 @@ export function expiringNotice(daysLeft: number, language: "en" | "ar"): string 
     : `This inspection has not been sent. It will be removed from this phone in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} if it is not sent. Send it before then.`
 }
 
+/** Shown when a critical flag has no reviewer to go to. The send is blocked until an admin sets a Default Reviewer Role. Arabic is a draft for native review. */
+export const criticalBlockedText = (language: "en" | "ar"): string => language === "ar"
+  ? "لا يمكن الإرسال: فيه ملاحظة حرجة ولا يوجد مراجع لها. اطلب من المسؤول تعيين دور المراجع الافتراضي. إجاباتك محفوظة على هذا الهاتف."
+  : "Cannot send: a critical finding has no reviewer. Ask an admin to set the Default Reviewer Role. Your answers are saved on this phone."
+
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed yet. Keep the mapping in one place. */
 export type BlockedReason = "hidden_finding" | "needs_reply" | "reply_required_when_unchanged" | "reply_invalid" | "duplicate_op" | "invalid_uuid" | "wait_rate" | "held_behind" | "already_submitted" | "too_large" | "access_revoked" | "task_gone" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
