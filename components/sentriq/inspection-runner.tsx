@@ -14,7 +14,7 @@ import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
 import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
-import { removeEvidenceId, EVIDENCE_REF_CODES } from "@/lib/inspections/outbox"
+import { removeEvidenceId, inferBadEvidenceId, EVIDENCE_REF_CODES } from "@/lib/inspections/outbox"
 import { blockedReason, blockedReasonText, criticalFlagNote, criticalBlockedText } from "@/lib/inspections/messages"
 import { minReviewStages, wipeFilesAfterSubmit, criticalSendBlocked, type ReviewRouting } from "@/lib/inspections/policy"
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
@@ -320,11 +320,11 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const backToEdit = () => { resender.current.cancel(record.id); outbox.discard(record.id); const latest = inspectionRepository.get(record.id); if (latest) { setRecord(latest); onChange(latest) } setSyncState("draft"); setSaveState("dirty") }
   /** evidence_ref_invalid / duplicate: drop the refused id from that question, go back to edit. The old payload stays remembered, so only the changed one can be sent. */
   const removeRefusedEvidence = () => {
-    const entryNow = outbox.entry(record.id), detail = entryNow?.detail; if (!detail?.questionId || !detail.evidenceId) return
+    const entryNow = outbox.entry(record.id), detail = entryNow?.detail; if (!detail?.questionId) return
     const fromEntry = entryNow?.answers.find((a) => a.questionId === detail.questionId)?.value
     const value = Array.isArray(answers[detail.questionId]) ? answers[detail.questionId] : fromEntry; if (!Array.isArray(value)) return
-    const next = removeEvidenceId([{ questionId: detail.questionId, value }], detail.questionId, detail.evidenceId)[0].value
-    resender.current.cancel(record.id); outbox.discard(record.id); setAnswers((current) => ({ ...current, [detail.questionId!]: next })); mark(detail.questionId); setSyncState("draft"); setSaveState("dirty")
+        const bad = inferBadEvidenceId(value as string[], entryNow?.lastError ?? "", detail.evidenceId); if (!bad) return
+    resender.current.cancel(record.id); outbox.discard(record.id); setAnswers((current) => ({ ...current, [detail.questionId!]: removeEvidenceId([{ questionId: detail.questionId!, value }], detail.questionId!, bad)[0].value })); mark(detail.questionId); setSyncState("draft"); setSaveState("dirty")
   }
   const saveCopy = () => { const text = outbox.exportBlocked(record.id) ?? JSON.stringify({ inspectionId: record.id, answers: rowsFor(false), findings }, null, 2); const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); link.download = `${record.id}-answers.json`; link.click(); URL.revokeObjectURL(link.href) }
   const stateLabel: Record<SyncState, string> = { draft: record.status === "returned" ? t.returned : t.stateDraft, queued: t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
@@ -348,7 +348,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code">{t.referenceLabel}: <bdi dir="ltr">{outbox.entry(record.id)?.lastError}</bdi></small>}
     {syncState === "blocked" && EVIDENCE_REF_CODES.includes(outbox.entry(record.id)?.lastError ?? "") && (() => { const d = outbox.entry(record.id)?.detail; const q = form?.questions.find((item) => item.id === d?.questionId); return d?.questionId ? <p role="status" data-testid="evidence-ref-question">{language === "ar" ? "السؤال: " : "Question: "}<strong>{q ? questionLabel(q, language) : d.questionId}</strong>{d.evidenceId && <> <small className="ux-ref-code"><bdi dir="ltr">{d.evidenceId}</bdi></small></>}</p> : null })()}
-    {syncState === "blocked" && EVIDENCE_REF_CODES.includes(outbox.entry(record.id)?.lastError ?? "") && outbox.entry(record.id)?.detail?.evidenceId && <div className="ux-success-actions"><button type="button" className="button-primary" data-testid="remove-evidence-id" onClick={removeRefusedEvidence}>{language === "ar" ? "إزالة هذا الملف من السؤال" : "Remove this file from the question"}</button></div>}
+    {syncState === "blocked" && EVIDENCE_REF_CODES.includes(outbox.entry(record.id)?.lastError ?? "") && (() => { const en = outbox.entry(record.id), d = en?.detail, v = d?.questionId ? (Array.isArray(answers[d.questionId]) ? answers[d.questionId] : en?.answers.find((a) => a.questionId === d.questionId)?.value) : undefined; return Array.isArray(v) && !!inferBadEvidenceId(v as string[], en?.lastError ?? "", d?.evidenceId) })() && <div className="ux-success-actions"><button type="button" className="button-primary" data-testid="remove-evidence-id" onClick={removeRefusedEvidence}>{language === "ar" ? "إزالة هذا الملف من السؤال" : "Remove this file from the question"}</button></div>}
     {syncState === "blocked" && (["needs_reply", "reply_required_when_unchanged", "reply_invalid"].includes(blockedReason(outbox.entry(record.id)?.lastError))
       ? <div className="ux-success-actions"><button type="button" className="button-primary" onClick={backToEdit}>{t.openInspection}</button><button type="button" className="button-outline" onClick={saveCopy}>{t.saveCopy}</button></div>
       : <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>)}

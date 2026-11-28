@@ -402,3 +402,22 @@ test("evidence_ref_invalid: the server's question and evidence id are kept on th
   assert.deepEqual(outbox.entry(record.id)!.detail, { questionId: "q_photo", evidenceId: "ev_2" })
   assert.equal(outbox.entry(record.id)!.lastError, "evidence_ref_invalid")
 })
+
+test("evidence_ref detail: flat, 422 details[] and sync errors[] (snake_case, detail = evidence id) shapes are all read", async () => {
+  const { parseEvidenceRefDetail, inferBadEvidenceId } = await import("./outbox.ts")
+  assert.deepEqual(parseEvidenceRefDetail({ questionId: "q1", evidenceId: "e1" }), { questionId: "q1", evidenceId: "e1" })
+  assert.deepEqual(parseEvidenceRefDetail({ code: "evidence_ref_invalid", details: [{ questionId: "q1" }] }, "evidence_ref_invalid"), { questionId: "q1" })
+  assert.deepEqual(parseEvidenceRefDetail({ code: "evidence_ref_invalid", details: [{ questionId: "q1", evidenceId: "e9" }] }), { questionId: "q1", evidenceId: "e9" })
+  assert.deepEqual(parseEvidenceRefDetail([{ code: "validation_failed", question_id: "qx" }, { code: "evidence_ref_duplicate", question_id: "q2" }], "evidence_ref_duplicate"), { questionId: "q2" })
+  assert.deepEqual(parseEvidenceRefDetail({ errors: [{ code: "evidence_ref_invalid", question_id: "q3", detail: "uuid-7" }] }, "evidence_ref_invalid"), { questionId: "q3", evidenceId: "uuid-7" })
+  assert.deepEqual(parseEvidenceRefDetail(undefined), {}); assert.deepEqual(parseEvidenceRefDetail("junk"), {})
+})
+test("evidence_ref: bad id from evidenceId when present; from question only it is inferred (duplicate = the repeated id, else the only not-ready id), never guessed", async () => {
+  const { inferBadEvidenceId } = await import("./outbox.ts")
+  assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid", "b"), "b")
+  assert.equal(inferBadEvidenceId(["a", "b", "a"], "evidence_ref_duplicate"), "a")
+  assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid", undefined, (id) => (id === "b" ? "rejected" : "ready")), "b")
+  assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid", undefined, () => "rejected"), undefined)
+  assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid"), undefined)
+  assert.equal(inferBadEvidenceId(["a"], "evidence_ref_invalid", "zzz"), undefined)
+})

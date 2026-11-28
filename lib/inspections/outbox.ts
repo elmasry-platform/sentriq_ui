@@ -80,6 +80,28 @@ export const WAITING_FOR_SERVER = "waiting_for_server_support"
 /** Server refused an evidence id in a file/photo answer (REVIEW 367/370, Backend codes). The entry is kept, the unchanged payload is refused here (same fingerprint rule as validation_failed),
  *  and the person removes the id from that question. A rejected or superseded id keeps failing later saves until it is removed. Re-adding the same bytes (same sha256) is not a change. */
 export const EVIDENCE_REF_CODES: string[] = ["evidence_ref_invalid", "evidence_ref_duplicate"]
+/** Read the refused question and evidence id from any of the server shapes (DE/Backend, relayed by Main; Backend has not confirmed the final names):
+ *  - flat: { questionId, evidenceId? } (mock)   - 422: { code, details: [{ questionId, evidenceId? }] }   - sync errors[] as DE writes them: [{ code, question_id, detail }] where detail may hold the evidence id (076 v4).
+ *  Today only the question is named; the evidence id may be missing. */
+export function parseEvidenceRefDetail(source: unknown, code?: string): { questionId?: string; evidenceId?: string } {
+  const pick = (x: unknown): { questionId?: string; evidenceId?: string } | undefined => {
+    if (!x || typeof x !== "object") return undefined
+    const r = x as Record<string, unknown>
+    if (code && typeof r.code === "string" && r.code !== code) return undefined
+    const q = r.questionId ?? r.question_id, e = r.evidenceId ?? r.evidence_id ?? (typeof r.detail === "string" && r.detail ? r.detail : undefined)
+    return typeof q === "string" || typeof e === "string" ? { ...(typeof q === "string" ? { questionId: q } : {}), ...(typeof e === "string" ? { evidenceId: e } : {}) } : undefined
+  }
+  const list = Array.isArray(source) ? source : Array.isArray((source as { details?: unknown })?.details) ? (source as { details: unknown[] }).details : Array.isArray((source as { errors?: unknown })?.errors) ? (source as { errors: unknown[] }).errors : [source]
+  for (const item of list) { const p = pick(item); if (p) return p }
+  return {}
+}
+/** Which id to remove when the server names only the question: the id the server marks (evidenceId), else the id listed twice (duplicate), else the only id whose status is not ready, else none (never guess). */
+export function inferBadEvidenceId(ids: string[], code: string, evidenceId?: string, statusOf?: (id: string) => string | undefined): string | undefined {
+  if (evidenceId && ids.includes(evidenceId)) return evidenceId
+  if (code === "evidence_ref_duplicate") { const dup = ids.find((id, i) => ids.indexOf(id) !== i); if (dup) return dup }
+  if (statusOf) { const bad = ids.filter((id) => { const s = statusOf(id); return s !== undefined && s !== "ready" && s !== "active" }); if (bad.length === 1) return bad[0] }
+  return undefined
+}
 /** Remove one evidence id from one file/photo question (the answer is a string array of evidence ids). Pure. Other questions and other ids are untouched. */
 export function removeEvidenceId(answers: InspectionAnswer[], questionId: string, evidenceId: string): InspectionAnswer[] {
   return answers.map((a) => a.questionId === questionId && Array.isArray(a.value) ? { ...a, value: (a.value as unknown[]).filter((v) => v !== evidenceId) } : a)
@@ -185,7 +207,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
           }
           const opResults = (repository as unknown as BatchRepository).applyOps(item.inspectionId, planOps(item))
           const code = firstRejection(opResults)
-          if (code) throw Object.assign(new Error(code), { code, blocking: opResults.some((r) => !r.ok && r.blocking === true), ...((): { questionId?: string; evidenceId?: string } => { const b = opResults.find((r) => !r.ok && r.code === code); return b && !b.ok ? { questionId: b.questionId, evidenceId: b.evidenceId } : {} })() })
+          if (code) throw Object.assign(new Error(code), { code, blocking: opResults.some((r) => !r.ok && r.blocking === true), ...((): { questionId?: string; evidenceId?: string } => { const b = opResults.find((r) => !r.ok && r.code === code); return b && !b.ok ? parseEvidenceRefDetail(b, code) : {} })() })
           record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
         } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...cleanMeta(item.meta), deviceAt: new Date().toISOString() /* device time when the request leaves, NOT queuedAt (filled in at): an offline entry synced hours later with a correct clock must not look skewed */ })
         write(read().filter((row) => row.clientId !== item.clientId))
@@ -200,7 +222,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         const held = code === NO_REVIEWER_CODE
         const blocked = !held && (BLOCKING_CODES.includes(code) || stuck || serverBlocking)
         if (code === "validation_failed" || EVIDENCE_REF_CODES.includes(code)) writeFailed({ ...readFailed(), [item.inspectionId]: { fingerprint: item.fingerprint, code } }) // remember WHAT failed, not only that it failed
-        write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code, ...(EVIDENCE_REF_CODES.includes(code) ? { detail: { questionId: (error as { questionId?: string }).questionId, evidenceId: (error as { evidenceId?: string }).evidenceId } } : {}) } : row))
+        write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code, ...(EVIDENCE_REF_CODES.includes(code) ? { detail: parseEvidenceRefDetail(error, code) } : {}) } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })
       }
     }
