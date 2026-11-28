@@ -1,8 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { MAX_REPLY_LENGTH, clampReply } from "./policy.ts"
+import { MAX_REPLY_LENGTH, clampReply, stripLoneSurrogates } from "./policy.ts"
 import { blockedReason, blockedReasonText } from "./messages.ts"
-import { BLOCKING_CODES } from "./outbox.ts"
+import { BLOCKING_CODES, cleanMeta, createOutbox } from "./outbox.ts"
 
 test("reply limit is 2000 and a long reply is cut to it", () => {
   assert.equal(MAX_REPLY_LENGTH, 2000)
@@ -47,4 +47,24 @@ test("reply_invalid and duplicate_client_op_id block the queue with their own te
   assert.ok(blockedReasonText("duplicate_op", "ar").length > 10)
   assert.equal(blockedReason("reply_invalid"), "reply_invalid")
   assert.ok(blockedReasonText("reply_invalid", "ar").length > 10)
+})
+
+const dirty = "abc\ud83ddef\ude00 ghi"
+test("lone surrogates are removed anywhere, in the field value and in the stored and sent reply", () => {
+  assert.equal(stripLoneSurrogates(dirty), "abcdef ghi")
+  assert.equal(clampReply(dirty), "abcdef ghi")
+  assert.equal(clampReply("x😀y\ude00"), "x😀y")
+  assert.equal(clampReply("a".repeat(1999) + "😀"), "a".repeat(1999))
+  assert.equal(cleanMeta<{ reply?: string } | undefined>({ reply: dirty })?.reply, "abcdef ghi")
+  assert.equal(cleanMeta(undefined), undefined)
+  const sent = clampReply("😀".repeat(1500))
+  assert.ok(sent.length <= MAX_REPLY_LENGTH && !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(sent))
+})
+test("the outbox stores the reply clean (what a later send reads)", () => {
+  const data = new Map<string, string>()
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) }
+  const ob = createOutbox({ userId: "u_a", workspaceId: "ws_1" }, store as never)
+  const e = ob.enqueue({ inspectionId: "insp_1", expectedRevision: 1, answers: [], findings: [], meta: { reply: dirty } as never })
+  assert.equal(e.meta?.reply, "abcdef ghi")
+  assert.equal(ob.entry("insp_1")?.meta?.reply, "abcdef ghi")
 })

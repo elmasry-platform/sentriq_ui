@@ -1,4 +1,4 @@
-import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
+import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY, clampReply } from "./policy.ts"
 import { countsAsStuck, isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
@@ -12,6 +12,8 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
  *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
 export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspection_revision_conflict", "P0409"]
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
+/** The reply that is stored and sent never holds a lone surrogate (clampReply). */
+export const cleanMeta = <T extends { reply?: string } | undefined>(meta: T): T => (meta && typeof meta.reply === "string" ? { ...meta, reply: clampReply(meta.reply) } : meta)
 export const BLOCKING_CODES = ["finding_on_hidden_question", "payload_too_large", "23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "reply_required_when_unchanged", "reply_invalid", "duplicate_client_op_id", "invalid_uuid", "tenant_mismatch", "not_permitted", "inspection_already_submitted", "inspection_already_exists", "template_version_retired_or_missing", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
@@ -122,7 +124,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
     const fingerprint = payloadFingerprint(input.answers, input.findings)
     const existing = entries.find((item) => item.inspectionId === input.inspectionId)
     if (existing && existing.fingerprint === fingerprint && (existing.state === "queued" || existing.state === "syncing")) return existing
-    const next: OutboxEntry = { clientId: newClientId(), inspectionId: input.inspectionId, expectedRevision: input.expectedRevision, answers: structuredClone(input.answers), findings: structuredClone(input.findings), meta: input.meta ? structuredClone(input.meta) : undefined, fingerprint, state: "queued", attempts: 0, queuedAt: new Date().toISOString() }
+    const next: OutboxEntry = { clientId: newClientId(), inspectionId: input.inspectionId, expectedRevision: input.expectedRevision, answers: structuredClone(input.answers), findings: structuredClone(input.findings), meta: input.meta ? cleanMeta(structuredClone(input.meta)) : undefined, fingerprint, state: "queued", attempts: 0, queuedAt: new Date().toISOString() }
     write([...entries.filter((item) => item.inspectionId !== input.inspectionId), next])
     return next
   }
@@ -151,7 +153,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
           const code = firstRejection(opResults)
           if (code) throw Object.assign(new Error(code), { code })
           record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
-        } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...item.meta, deviceAt: new Date().toISOString() /* device time when the request leaves, NOT queuedAt (filled in at): an offline entry synced hours later with a correct clock must not look skewed */ })
+        } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...cleanMeta(item.meta), deviceAt: new Date().toISOString() /* device time when the request leaves, NOT queuedAt (filled in at): an offline entry synced hours later with a correct clock must not look skewed */ })
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {

@@ -25,7 +25,7 @@ import { errorMessage, formatNumber, localDigits, plural, type Language } from "
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
 import { FINDING_TITLE_MAX, FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
-import { MAX_AUTO_RETRIES, retryAfterMs } from "@/lib/inspections/server-contract"
+import { MAX_AUTO_RETRIES, isWaitCode, retryAfterMs } from "@/lib/inspections/server-contract"
 import { SignaturePad } from "@/components/sentriq/signature-pad"
 import { Dialog } from "@/components/sentriq/dialog"
 import { answersToRows, isAnswered, personName, questionLabel, type Template } from "@/components/sentriq/inspection-shared"
@@ -325,6 +325,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
+    {syncState === "queued" && isWaitCode(outbox.entry(record.id)?.lastError) && <p role="status">{blockedReasonText("wait_rate", language)}</p>}
     {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code" dir="ltr">{t.referenceLabel}: {outbox.entry(record.id)?.lastError}</small>}
