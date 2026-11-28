@@ -94,5 +94,6 @@ test("sync result rejected + validation_failed with blocking:true maps to a bloc
   assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "validation_failed", blocking: true, clientOpId: "c1", inspectionId: "i1" }), { ok: false, code: "validation_failed", blocking: true })
   assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "validation_failed" }), { ok: false, code: "validation_failed" })
   assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "busy_retry", blocking: "true" as never }), { ok: false, code: "busy_retry" })
-  assert.equal(rejectedToOpResult({ status: "rejected" }).code, "UNKNOWN")
+  assert.equal(rejectedToOpResult({ status: "rejected" })!.code, "UNKNOWN")
+  for (const status of ["applied", "duplicate", "ok", ""]) assert.equal(rejectedToOpResult({ status, reason: "validation_failed", blocking: true }), undefined)
 })
