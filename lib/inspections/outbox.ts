@@ -16,7 +16,7 @@ export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "inspectio
 export const cleanMeta = <T extends { reply?: string } | undefined>(meta: T): T => (meta && typeof meta.reply === "string" ? { ...meta, reply: clampReply(meta.reply) } : meta)
 /** Never auto-deleted: blocked entries, held entries (waiting for server support, or holding flags/reply while the server flags are off) and conflicts. */
 export const isProtectedFromPurge = (row: Pick<OutboxEntry, "state" | "lastError" | "findings" | "meta">): boolean =>
-  row.state === "blocked" || row.state === "conflict" || row.lastError === WAITING_FOR_SERVER || (!SERVER_ACCEPTS_FINDINGS && (row.findings?.length ?? 0) > 0) || (!SERVER_ACCEPTS_REPLY && !!row.meta?.reply)
+  row.state === "blocked" || row.state === "conflict" || row.lastError === WAITING_FOR_SERVER || row.lastError === NO_REVIEWER_CODE || (!SERVER_ACCEPTS_FINDINGS && (row.findings?.length ?? 0) > 0) || (!SERVER_ACCEPTS_REPLY && !!row.meta?.reply)
 /** The purge needs the warning to have been shown at least this long before. */
 export const OUTBOX_WARN_MIN_HOURS = 24
 /** Purge rule: older than the limit AND warned at least 24 h ago. Protected entries never. An entry that was never warned is kept (and warned on next show). */
@@ -75,6 +75,8 @@ export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): 
 /** The reason to show: the code of the FIRST rejected op. previous_op_rejected only if nothing earlier explains it. */
 export const firstRejection = (results: OpResult[]): string | undefined => { const bad = results.filter((r): r is { ok: false; code: string } => !r.ok); return (bad.find((r) => r.code !== "previous_op_rejected") ?? bad[0])?.code }
 export const WAITING_FOR_SERVER = "waiting_for_server_support"
+/** Server rejected: no eligible Default Reviewer yet (REVIEW 350). HELD: entry kept as queued, message shown, not retried in the background (only the person pressing Retry sends it again, the same payload is allowed), never purged. Not the validation_failed fingerprint rule. */
+export const NO_REVIEWER_CODE = "no_independent_reviewer"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string; /** When the person was first shown the purge warning. An entry is purged only 24 h after this. */ warnedAt?: string }
 export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline" | "busy"; record?: InspectionRecord; code?: string; retryAfter?: string }
@@ -162,6 +164,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
     for (const item of read()) {
       if (only && item.inspectionId !== only) continue
       if (item.state === "conflict" || item.state === "blocked") continue
+      if (item.lastError === NO_REVIEWER_CODE && !only) continue // held: background flushes leave it alone, a person pressing Retry (only) sends it again
       if (!online) { results.push({ inspectionId: item.inspectionId, outcome: "offline" }); continue }
       write(read().map((row) => row.clientId === item.clientId ? { ...row, state: "syncing" as const, attempts: row.attempts + 1 } : row))
       try {
@@ -182,11 +185,12 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
         const code = normalizeServerCode((error as { code?: string }).code)
-        const conflict = CONFLICT_CODES.includes(code) && (error as { blocking?: boolean }).blocking !== true
-        const retryable = isRetryable(code) && (error as { blocking?: boolean }).blocking !== true
+        const conflict = code !== NO_REVIEWER_CODE && CONFLICT_CODES.includes(code) && (error as { blocking?: boolean }).blocking !== true
+        const retryable = code !== NO_REVIEWER_CODE && isRetryable(code) && (error as { blocking?: boolean }).blocking !== true
         const stuck = !conflict && !BLOCKING_CODES.includes(code) && !retryable && countsAsStuck(code, item.attempts + 1)
         const serverBlocking = (error as { blocking?: boolean }).blocking === true // the server said retrying cannot help, whatever the reason
-        const blocked = BLOCKING_CODES.includes(code) || stuck || serverBlocking
+        const held = code === NO_REVIEWER_CODE
+        const blocked = !held && (BLOCKING_CODES.includes(code) || stuck || serverBlocking)
         if (code === "validation_failed") writeFailed({ ...readFailed(), [item.inspectionId]: { fingerprint: item.fingerprint, code } }) // remember WHAT failed, not only that it failed
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })

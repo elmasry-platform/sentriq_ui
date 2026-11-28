@@ -360,3 +360,21 @@ test("sign out wipes the failed-payload memory too", () => {
   assert.ok([...store.m.keys()].some((k) => k.includes("failed.v1"))); wipeAllOutboxes(store as never)
   assert.ok(![...store.m.keys()].some((k) => k.includes("failed.v1")))
 })
+
+test("no_independent_reviewer: entry held (queued), kept, not retried in the background, never purged; Retry by the person resends the SAME payload once a reviewer exists", async () => {
+  const { isPurgeable, NO_REVIEWER_CODE } = await import("./outbox.ts")
+  const { blockedReason, blockedReasonText } = await import("./messages.ts")
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  assert.notEqual(outbox.flush(fakeServer(record.revision, { at: 0, code: NO_REVIEWER_CODE }) as never, true)[0].outcome, "blocked")
+  const held = outbox.entry(record.id)!; assert.equal(held.state, "queued"); assert.equal(held.lastError, NO_REVIEWER_CODE); assert.deepEqual(held.answers, rows("mine"))
+  let calls = 0; const counting = new Proxy(fakeServer(record.revision) as object, { get(t, k) { const v = (t as Record<string | symbol, unknown>)[k]; return typeof v === "function" ? (...a: unknown[]) => { calls++; return (v as (...x: unknown[]) => unknown).apply(t, a) } : v } })
+  for (let i = 0; i < 3; i++) outbox.flush(counting as never, true)
+  assert.equal(calls, 0, "no background retry loop"); assert.equal(outbox.read().length, 1)
+  // the 14-day purge never deletes it, even when old and warned
+  const old = { ...held, queuedAt: new Date(Date.now() - 40 * 86_400_000).toISOString(), warnedAt: new Date(Date.now() - 48 * 3_600_000).toISOString() }
+  assert.equal(isPurgeable(old), false)
+  // same payload is allowed again after user action (not the validation_failed fingerprint rule)
+  assert.equal(outbox.flush(counting as never, true, record.id)[0].outcome, "submitted"); assert.ok(calls > 0); assert.equal(outbox.read().length, 0)
+  assert.equal(blockedReason(NO_REVIEWER_CODE), "no_reviewer"); assert.match(blockedReasonText("no_reviewer", "en"), /assign a final reviewer/); assert.ok(blockedReasonText("no_reviewer", "ar").length > 30)
+  void store
+})
