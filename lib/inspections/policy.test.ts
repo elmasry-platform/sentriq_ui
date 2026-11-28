@@ -52,12 +52,19 @@ test("note-only resubmit is blocked (no change + note = NO_REAL_CHANGE); change 
   assert.equal(resubmitCheck(["q1"], ["q1"]), "ok")
 })
 
-test("file picker accept list is exactly the allowed types; heif counts as the heic family; webp, svg, zip stay refused", async () => {
+test("file picker accept list is exactly the allowed types; .heif names are refused, image/heif is only a mime of .heic; webp, svg, zip stay refused", async () => {
   const { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } = await import("./policy.ts"); const { checkEvidence, sha256Hex } = await import("./evidence.ts")
   assert.doesNotMatch(EVIDENCE_PHOTO_ACCEPT, /\*|webp|svg/); assert.doesNotMatch(EVIDENCE_FILE_ACCEPT, /\*|zip/)
-  for (const t of [".jpg", ".jpeg", ".png", ".heic", ".heif", "image/heif"]) assert.ok(EVIDENCE_PHOTO_ACCEPT.includes(t), t)
+  for (const t of [".jpg", ".jpeg", ".png", ".heic", "image/heif"]) assert.ok(EVIDENCE_PHOTO_ACCEPT.includes(t), t)
+  assert.ok(!EVIDENCE_PHOTO_ACCEPT.includes(".heif"), "no .heif names")
   assert.equal(EVIDENCE_FILE_ACCEPT, ".pdf,application/pdf")
-  assert.equal(checkEvidence({ name: "a.heif", type: "image/heif", size: 100 }), undefined)
+  assert.equal(checkEvidence({ name: "a.heic", type: "image/heic", size: 100 }), undefined)
+  assert.equal(checkEvidence({ name: "a.heic", type: "image/heif", size: 100 }), undefined) // image/heif is a mime of a .heic name
+  assert.equal(checkEvidence({ name: "a.heic", type: "", size: 100 }), undefined) // browser sent no mime
+  assert.equal(checkEvidence({ name: "a.heif", type: "image/heif", size: 100 }), "evidence_type_not_allowed") // .heif NAME refused
+  assert.equal(checkEvidence({ name: "a.jpg", type: "image/webp", size: 100 }), "evidence_type_not_allowed") // name ok, mime not
+  assert.equal(checkEvidence({ name: "a.pdf", type: "image/png", size: 100 }), "evidence_type_not_allowed")
+  assert.equal(checkEvidence({ name: "a.png", type: "application/pdf", size: 100 }), "evidence_type_not_allowed")
   assert.equal(checkEvidence({ name: "a.webp", type: "image/webp", size: 100 }), "evidence_type_not_allowed")
   assert.equal(checkEvidence({ name: "p.pdf", type: "application/pdf", size: 25 * 1024 * 1024 }), undefined)
   assert.equal(checkEvidence({ name: "p.pdf", type: "application/pdf", size: 25 * 1024 * 1024 + 1 }), "evidence_too_large")

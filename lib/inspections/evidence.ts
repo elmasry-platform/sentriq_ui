@@ -1,6 +1,6 @@
 // Evidence limits (brief EV-2). NAME/TYPE CHECK ONLY, UI preview: a name and a MIME type are claimed by the client and can lie.
 // The real check is server side (M05): size, file signature, virus scan, total. 1 MB = 1,048,576 bytes.
-import { EVIDENCE_IMAGE_MAX_MB, EVIDENCE_FILE_MAX_MB, EVIDENCE_TOTAL_MAX_MB, EVIDENCE_PHOTO_EXT, EVIDENCE_FILE_EXT, EVIDENCE_ARCHIVES_ALLOWED, EVIDENCE_ARCHIVE_EXT } from "./policy.ts"
+import { EVIDENCE_IMAGE_MAX_MB, EVIDENCE_FILE_MAX_MB, EVIDENCE_TOTAL_MAX_MB, EVIDENCE_PHOTO_EXT, EVIDENCE_PHOTO_MIME, EVIDENCE_FILE_MIME, EVIDENCE_FILE_EXT, EVIDENCE_ARCHIVES_ALLOWED, EVIDENCE_ARCHIVE_EXT } from "./policy.ts"
 export type EvidenceCode = "evidence_too_large" | "evidence_total_too_large" | "evidence_video_not_allowed" | "evidence_executable_blocked" | "evidence_type_not_allowed"
 export const EXECUTABLE_EXT = /\.(exe|bat|cmd|com|msi|sh|js|jar|apk|scr|ps1|vbs|app|dll|lnk|reg|vbe|wsf|hta|cpl|pif|bin|run|dmg|pkg|deb|rpm|iso|py|php|pl|rb|mjs|cjs|ps1xml|psm1|psd1|html|htm|svg|xhtml|docm|xlsm|pptm)$/i
 /** Cleaned name: control and zero-width characters, NUL, narrow no-break space removed; "::$DATA" streams, trailing dots and spaces dropped; folder parts dropped. */
@@ -22,6 +22,9 @@ export function checkEvidence(file: { name: string; type: string; size: number }
   const allowedFiles: readonly string[] = EVIDENCE_ARCHIVES_ALLOWED ? [...EVIDENCE_FILE_EXT, ...EVIDENCE_ARCHIVE_EXT] : EVIDENCE_FILE_EXT
   const isPhoto = (EVIDENCE_PHOTO_EXT as readonly string[]).includes(ext)
   if (!isPhoto && !allowedFiles.includes(ext)) return "evidence_type_not_allowed"
+  // name AND mime together: a browser may leave the mime empty (some send none for .heic); a mime that is given must match the kind of the name
+  if (type && isPhoto && !(EVIDENCE_PHOTO_MIME as readonly string[]).includes(type)) return "evidence_type_not_allowed"
+  if (type && !isPhoto && allowedFiles.includes(ext) && ext === "pdf" && !(EVIDENCE_FILE_MIME as readonly string[]).includes(type)) return "evidence_type_not_allowed"
   const max = (isPhoto ? EVIDENCE_IMAGE_MAX_MB : EVIDENCE_FILE_MAX_MB) * MB
   if (file.size > max) return "evidence_too_large"
   if (usedBytes + file.size > EVIDENCE_TOTAL_MAX_MB * MB) return "evidence_total_too_large"
