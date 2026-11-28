@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest, noteAfterStateChange, mockIndependentReviewers, MOCK_INDEPENDENT_REVIEWERS_DEFAULT } from "./lifecycle-store.ts"
-import { newLifecycle, submitForApproval, returnToDraft, recordEdit, returnInfo } from "./lifecycle.ts"
+import { newLifecycle, submitForApproval, returnToDraft, recordEdit, returnInfo, availableActions } from "./lifecycle.ts"
 const mem = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear(), key: () => null, length: 0 } as Storage
 
@@ -102,4 +102,15 @@ test("independent reviewer count (mock): fixture value 0 blocks publish, 2 allow
   assert.equal(tryApprove(sent, other, { independentReviewers: mockIndependentReviewers() }).ok, true)
   smem.set("sentriq-demo-reviewers", "junk")
   assert.equal(mockIndependentReviewers(), MOCK_INDEPENDENT_REVIEWERS_DEFAULT)
+})
+
+test("no independent reviewer: the send itself is refused, the template stays a draft", () => {
+  const author = demoActorForRole("company_admin")
+  const draft = newLifecycle("f10", author.id)
+  const r = publishRequest(draft, author, 0, "a real change note", { independentReviewers: 0 })
+  assert.equal(r.kind, "error")
+  assert.equal(r.kind === "error" && r.code, "form_no_independent_reviewer")
+  assert.equal(publishRequest(draft, author, 0, "a real change note", { independentReviewers: 1 }).kind, "sent")
+  assert.equal(availableActions(draft, author, { independentReviewers: 0 }).submitBlocked, true)
+  assert.equal(availableActions(draft, author, { independentReviewers: 1 }).submitBlocked, false)
 })

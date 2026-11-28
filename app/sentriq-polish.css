@@ -589,3 +589,8 @@
 .lc-retire-box .lc-actions { display:flex; gap:8px; flex-wrap:wrap; }
 
 .ux-success .ux-ref-code { display: block; margin-top: 10px; }
+
+.ux-flag-pick .ux-flag-row { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 4px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.ux-flag-pick .ux-flag-row input { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; margin-top: 2px; accent-color: var(--teal); }
+.ux-flag-pick .ux-flag-num { flex: none; min-width: 24px; font-weight: 700; color: var(--teal); }
+.ux-flag-pick .ux-flag-text { flex: 1; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }

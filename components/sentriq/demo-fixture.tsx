@@ -26,6 +26,7 @@ import { createIndexedDbBlobStore } from "@/lib/inspections/blob-store"
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
   { id: "critical_block", label: "Critical flag, 0 review stages, no Default Reviewer Role: send is blocked (mock company data)" },
+  { id: "schedule_cancel_started", label: "Same schedule, but day 3 already has a STARTED inspection (answers, evidence, history): cancel leaves it open, the empty drafts become Cancelled (mock)" },
   { id: "schedule_cancel", label: "Schedules panel with one daily schedule: open it, write a reason, cancel the series (mock)" },
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
@@ -40,6 +41,10 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "mywork_due", label: "My Work list with the due-date groups switched on (mock due dates)" },
   { id: "mywork_many", label: "My Work list with 35 rows, long titles and one unknown site" },
   { id: "all17", label: "All 17 question types in one form" },
+  { id: "review_stage2", label: "Reviewer 2 screen: open Return, flag questions (question number + text), mock" },
+  { id: "returned_stage2", label: "Returned by reviewer 2 (stage 2), 2 flagged questions: inspector view" },
+  { id: "resumed_stage2", label: "After return from stage 2, only a flagged answer changed: History shows it resumes at reviewer 2" },
+  { id: "restarted_stage2", label: "After return from stage 2, another answer also changed: History shows it restarts at reviewer 1" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
   { id: "empty", label: "Form with no questions" },
@@ -154,6 +159,17 @@ export function DemoFixture() {
       x = inspectionRepository.review(r.id, { decision: "returned", actorId: "u_r1", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
       r = x
     }
+    if (scenario.endsWith("_stage2") && r.status === "draft") {
+      const tick = () => { const t = Date.now(); while (Date.now() - t < 3) { /* demo only: distinct timestamps so History keeps the real order */ } }
+      const C = form.questions[0].config.choices ?? []
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: C[1]?.id ?? "" }, { questionId: "q4", value: "Fire exit was blocked by boxes." }], r.revision)
+      tick(); x = inspectionRepository.review(r.id, { decision: "approved", actorId: "u_r1", expectedRevision: x.revision, stage: "reviewer_1" } as never)
+      if (scenario !== "review_stage2") {
+        tick(); x = inspectionRepository.review(r.id, { decision: "returned", actorId: "u_r2", reason: "Photo is not clear, please check again.", flaggedQuestionIds: ["q1", "q2"], expectedRevision: x.revision } as never)
+        tick(); if (scenario !== "returned_stage2") x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: C[0]?.id ?? "" }, { questionId: "q4", value: scenario === "restarted_stage2" ? "Fire exit was cleared and checked." : "Fire exit was blocked by boxes." }], x.revision)
+      }
+      r = x
+    }
     if (scenario === "approved" && r.status === "draft") {
       let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[0]?.id ?? "" }], r.revision, [], undefined, { deviceAt: new Date(Date.now() - 20 * 60000).toISOString() })
       for (const stage of ["reviewer_1", "reviewer_2", "final_reviewer"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: ({ reviewer_1: "u_r1", reviewer_2: "u_r2", final_reviewer: "u_final" } as const)[stage], expectedRevision: x.revision, stage } as never)
@@ -173,7 +189,7 @@ export function DemoFixture() {
   if (libLang) return <main style={{ padding: 16 }} dir={libLang === "ar" ? "rtl" : "ltr"}><FormsLibrary language={libLang} /></main>
   if (builder) return <InspectionBuilder formId={builder.formId} demoState={builder.demoState} language={builder.language} onClose={() => { location.href = "/demo-fixture?s=types" }} />
   if (!state) return null
-  if (state.scenario === "schedule_cancel") return <SchedDemo language={state.language} />
+  if (state.scenario === "schedule_cancel" || state.scenario === "schedule_cancel_started") return <SchedDemo language={state.language} started={state.scenario === "schedule_cancel_started"} />
   if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
@@ -196,7 +212,8 @@ export function DemoFixture() {
     </div>
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
-    {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={(state.scenario === "queued" && !backOnline) || state.scenario === "wait429" || state.scenario === "expiring"} userId="u_demo" reviewRouting={state.scenario === "critical_block" ? { templateStages: 0, defaultReviewerValid: false } : undefined} record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+    {["review_stage2", "resumed_stage2", "restarted_stage2"].includes(state.scenario) && <InspectionDetail record={state.record} template={state.template} language={state.language} role="reviewer_2" fromReviews={true} onChange={(r) => setState({ ...state, record: r })} />}
+    {state.scenario !== "approved" && state.scenario !== "compare" && !["review_stage2", "resumed_stage2", "restarted_stage2"].includes(state.scenario) && <InspectionRunner forceOffline={(state.scenario === "queued" && !backOnline) || state.scenario === "wait429" || state.scenario === "expiring"} userId="u_demo" reviewRouting={state.scenario === "critical_block" ? { templateStages: 0, defaultReviewerValid: false } : undefined} record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
   </main>
 }
 
@@ -216,9 +233,12 @@ function QueueDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: 
 }
 
 /** DEMO ONLY: My Work with mock rows. Column names are a guess at a v_inspections row, not DE's list. Dates are set from today so the groups stay filled. */
-function SchedDemo({ language }: { language: "en" | "ar" }) {
+function SchedDemo({ language, started = false }: { language: "en" | "ar"; started?: boolean }) {
   const [initial] = useState(() => { const day = 86_400_000, iso = (n: number) => new Date(Date.now() + n * day).toISOString().slice(0, 10)
-    return [createSchedule({ id: "sch_demo", template: { id: "t1", version: 1, state: "published", title: "Fire Prevention Checklist" }, siteId: "s1", siteTimezone: "Africa/Cairo", assigneeId: "u_inspector", frequency: "daily", startDate: iso(1), endDate: iso(5), dueAfterDays: 0, actor: "admin", title: "Daily fire check" })] })
+    const made = [createSchedule({ id: "sch_demo", template: { id: "t1", version: 1, state: "published", title: "Fire Prevention Checklist" }, siteId: "s1", siteTimezone: "Africa/Cairo", assigneeId: "u_inspector", frequency: "daily", startDate: iso(1), endDate: iso(5), dueAfterDays: 0, actor: "admin", title: "Daily fire check" })]
+    // Mock only: day 3 is started (the inspector wrote answers), so cancel must leave it alone.
+    if (started) made[0] = { ...made[0], occurrences: made[0].occurrences.map((o, k) => k === 2 ? { ...o, touched: true } : o) }
+    return made })
   return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · Schedules, mock only</div>
     <SchedulesPanel lang={language} actor="admin" templates={[{ id: "t1", version: 1, state: "published", title: "Fire Prevention Checklist" }]} sites={[{ id: "s1", label: "Warehouse B", timezone: "Africa/Cairo" }]} people={[{ id: "u_inspector", label: "Youssef Nabil" }, { id: "admin", label: "Admin" }]} initial={initial} />

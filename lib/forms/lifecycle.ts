@@ -55,9 +55,11 @@ export function recordEdit(rec: FormLifecycle, actor: Actor): FormLifecycle {
   return { ...rec, lastEditedBy: actor.id }
 }
 
-export function submitForApproval(rec: FormLifecycle, actor: Actor, changeNote: string | undefined, validationErrorCount: number): FormLifecycle {
+export function submitForApproval(rec: FormLifecycle, actor: Actor, changeNote: string | undefined, validationErrorCount: number, ctx?: ApprovalContext): FormLifecycle {
   if (rec.state === "in_approval") throw new LifecycleError("form_locked_in_approval")
   if (rec.state !== "draft") throw new LifecycleError("form_status_transition_not_allowed")
+  /** No single-approver mode: with no independent reviewer the send itself is refused, so the template stays a draft and editable. */
+  if (ctx && ctx.independentReviewers < 1) throw new LifecycleError("form_no_independent_reviewer")
   if (validationErrorCount > 0) throw new LifecycleError("form_validation_failed")
   if (charCount(changeNote) < MIN_CHANGE_NOTE) throw new LifecycleError("form_change_note_required")
   return { ...ev(rec, actor, "submitted", "in_approval", { changeNote: changeNote?.trim() }), submittedBy: actor.id, changeNote: changeNote?.trim() }
@@ -128,7 +130,8 @@ export function availableActions(rec: FormLifecycle, actor: Actor, ctx: Approval
     unretire: rec.state === "retired" && !!actor.canRetire,
     clone: !!actor.canClone && rec.state !== "draft",
     approveBlockedBecauseAuthor: rec.state === "in_approval" && !!actor.canApprove && author,
-    noIndependentReviewer: rec.state === "in_approval" && ctx.independentReviewers < 1,
+    noIndependentReviewer: (rec.state === "in_approval" || rec.state === "draft") && ctx.independentReviewers < 1,
+    submitBlocked: rec.state === "draft" && ctx.independentReviewers < 1,
   }
 }
 

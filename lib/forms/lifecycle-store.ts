@@ -28,8 +28,8 @@ export function tryApprove(rec: FormLifecycle, actor: Actor, ctx: ApprovalContex
 
 /** The toolbar Publish button never publishes by itself: it sends the template for approval. Every send needs a change note of at least 5
  *  characters (DB rule, form_change_note_required), also the first one. Without a note the caller opens Details and actions. Only a different person can approve. */
-export function publishRequest(rec: FormLifecycle, actor: Actor, validationErrorCount: number, changeNote?: string): { kind: "sent"; next: FormLifecycle } | { kind: "needs_note" } | { kind: "error"; code: LifecycleErrorCode } {
-  try { return { kind: "sent", next: submitForApproval(rec, actor, changeNote, validationErrorCount) } } catch (e) {
+export function publishRequest(rec: FormLifecycle, actor: Actor, validationErrorCount: number, changeNote?: string, ctx?: ApprovalContext): { kind: "sent"; next: FormLifecycle } | { kind: "needs_note" } | { kind: "error"; code: LifecycleErrorCode } {
+  try { return { kind: "sent", next: submitForApproval(rec, actor, changeNote, validationErrorCount, ctx) } } catch (e) {
     const code = e instanceof LifecycleError ? e.code : "no_permission"
     return code === "form_change_note_required" ? { kind: "needs_note" } : { kind: "error", code }
   }
