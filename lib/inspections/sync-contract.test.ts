@@ -88,3 +88,11 @@ test("held ops have EN and AR text", () => {
   assert.equal(blockedReason("held_behind_parked_op"), "held_behind")
   assert.ok(blockedReasonText("held_behind", "en").length > 10); assert.ok(blockedReasonText("held_behind", "ar").length > 10)
 })
+
+test("sync result rejected + validation_failed with blocking:true maps to a blocking op result; other values never block", async () => {
+  const { rejectedToOpResult } = await import("./sync-contract.ts")
+  assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "validation_failed", blocking: true, clientOpId: "c1", inspectionId: "i1" }), { ok: false, code: "validation_failed", blocking: true })
+  assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "validation_failed" }), { ok: false, code: "validation_failed" })
+  assert.deepEqual(rejectedToOpResult({ status: "rejected", reason: "busy_retry", blocking: "true" as never }), { ok: false, code: "busy_retry" })
+  assert.equal(rejectedToOpResult({ status: "rejected" }).code, "UNKNOWN")
+})

@@ -324,3 +324,10 @@ test("without blocking:true an unknown named reason is still limited by the old 
   const server = { applyOps(): OpResult[] { return [{ ok: false as const, code: "busy_retry" }] } }
   assert.equal(outbox.flush(server as never, true)[0].outcome, "busy"); assert.equal(outbox.entry(record.id)!.state, "queued")
 })
+
+test("mixed batch: ok op, then a blocking validation_failed, then previous_op_rejected: the blocking cause is the reason, the entry is blocked, answers kept", () => {
+  const { record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  const server = { applyOps(): OpResult[] { return [{ ok: true as const, revision: 2 }, { ok: false as const, code: "validation_failed", blocking: true }, { ok: false as const, code: "previous_op_rejected" }] } }
+  const r = outbox.flush(server as never, true)[0]
+  assert.equal(r.outcome, "blocked"); assert.equal(r.code, "validation_failed"); assert.equal(outbox.entry(record.id)!.lastError, "validation_failed"); assert.deepEqual(outbox.entry(record.id)!.answers, rows("mine"))
+})
