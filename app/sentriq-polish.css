@@ -577,3 +577,10 @@
 .ux-badge > svg { flex: none; }
 .inspection-record-title, .inspection-detail-heading h1, .inspection-detail-heading > div { overflow-wrap: anywhere; min-width: 0; }
 .inspection-detail-heading { min-width: 0; }
+/* F76: a long unbroken title word wraps on the run page and other title spots instead of widening the page. */
+.runner-header, .runner-header > *, .runner-header h1, .runner-header p { min-width: 0; overflow-wrap: anywhere; }
+.insp-todo h3, .insp-todo h4, .insp-todo strong, .insp-todo a, .insp-todo li { min-width: 0; overflow-wrap: anywhere; }
+/* F76: forms library, a long form name wraps inside its cell. */
+.form-title-button { max-width: 100%; min-width: 0; }
+.form-title-button > span:last-child { min-width: 0; max-width: 100%; }
+.form-title-button strong, .form-title-button small { overflow-wrap: anywhere; min-width: 0; }
