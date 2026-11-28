@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { evidenceMimeFor, checkEvidence } from "./evidence.ts"
 import { criticalSendBlocked, minReviewStages, defaultReviewerValid, resubmitCheck } from "./policy.ts"
 import { criticalBlockedText } from "./messages.ts"
 
@@ -53,7 +54,7 @@ test("note-only resubmit is blocked (no change + note = NO_REAL_CHANGE); change 
 })
 
 test("file picker accept list is exactly the allowed types; .heif names are refused, image/heif is only a mime of .heic; webp, svg, zip stay refused", async () => {
-  const { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } = await import("./policy.ts"); const { checkEvidence, sha256Hex } = await import("./evidence.ts")
+  const { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } = await import("./policy.ts"); const { sha256Hex } = await import("./evidence.ts")
   assert.doesNotMatch(EVIDENCE_PHOTO_ACCEPT, /\*|webp|svg/); assert.doesNotMatch(EVIDENCE_FILE_ACCEPT, /\*|zip/)
   for (const t of [".jpg", ".jpeg", ".png", ".heic", "image/heif"]) assert.ok(EVIDENCE_PHOTO_ACCEPT.includes(t), t)
   assert.ok(!EVIDENCE_PHOTO_ACCEPT.includes(".heif"), "no .heif names")
@@ -77,4 +78,14 @@ test("a disabled primary button looks disabled (critical block keeps the reason 
   const { readFileSync } = await import("node:fs")
   assert.match(readFileSync("app/sentriq-polish.css", "utf8"), /\.button-primary:disabled\s*\{[^}]*opacity/)
   assert.match(readFileSync("components/sentriq/inspection-runner.tsx", "utf8"), /criticalBlocked && <[^>]*role="alert"|role="alert"[^]{0,200}criticalBlockedText|criticalBlockedText/)
+})
+
+test("upload intent mime comes from the name: .heic with empty or heif mime goes as image/heic", () => {
+  assert.equal(evidenceMimeFor({ name: "a.heic", type: "" }), "image/heic")
+  assert.equal(evidenceMimeFor({ name: "a.HEIC", type: "image/heif" }), "image/heic")
+  assert.equal(evidenceMimeFor({ name: "a.jpg", type: "" }), "image/jpeg")
+  assert.equal(evidenceMimeFor({ name: "a.pdf", type: "" }), "application/pdf")
+})
+test("loose UI check only: a .png name with an image/heic mime passes the client check; the server checks the real file", () => {
+  assert.equal(checkEvidence({ name: "a.png", type: "image/heic", size: 100 }), undefined)
 })
