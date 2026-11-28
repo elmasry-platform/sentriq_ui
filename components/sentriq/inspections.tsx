@@ -127,7 +127,7 @@ function InspectionList({ records, templates, language, role, workspaceId, revie
       <table className="inspection-table"><caption className="sr-only">{reviewList ? t.reviews : t.inspections}</caption>
         <thead><tr><th scope="col">{t.id}</th><th scope="col">{t.form}</th><th scope="col">{t.inspector}</th><th scope="col">{t.stage}</th><th scope="col">{t.dueDate}</th><th scope="col">{t.updated}</th><th scope="col">{t.status}</th></tr></thead>
         <tbody>{visible.map((item) => <tr key={item.id}>
-          <td className="ux-c-id" data-label={t.id}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-id">{item.id}</Link></td>
+          <td className="ux-c-id" data-label={t.id}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-id"><bdi dir="ltr" className="record-id-text">{item.id}</bdi></Link></td>
           <td className="ux-c-title" data-label={t.form}><Link href={reviewList ? reviewHref(item.id) : inspectionHref(item.id)} className="inspection-record-title">{item.title}</Link><span className="ux-cell-sub"><MapPin size={12} aria-hidden="true" />{siteName(item.siteId)}</span></td>
           <td data-label={t.inspector}>{personName(item.inspectorId)}</td>
           <td data-label={t.stage}><StageCell record={item} language={language} /></td>
@@ -206,7 +206,7 @@ export function InspectionDetail({ record, template, language, role, fromReviews
 
   return <section className="inspection-page" dir={rtl ? "rtl" : "ltr"}>
     <Link href={fromReviews ? "/app/reviews" : "/app/inspections"} className="inspection-back"><ArrowLeft size={16} aria-hidden="true" />{fromReviews ? t.reviews : t.inspections}</Link>
-    <div className="inspection-detail-heading"><div><p className="eyebrow">{record.id} · v{record.templateVersion}</p><h1>{record.title}</h1><p>{siteName(record.siteId)} · {template?.title[language] ?? record.templateId}</p></div><StatusBadge status={statusKey(record)} label={statusText(statusKey(record), language)} /></div>
+    <div className="inspection-detail-heading"><div><p className="eyebrow"><bdi dir="ltr" className="record-id-text">{record.id}</bdi> · <bdi dir="ltr">v{record.templateVersion}</bdi></p><h1>{record.title}</h1><p>{siteName(record.siteId)} · {template?.title[language] ?? record.templateId}</p></div><StatusBadge status={statusKey(record)} label={statusText(statusKey(record), language)} /></div>
     <div className="inspection-meta-grid">
       <Meta icon={<MapPin size={15} />} label={t.site} value={siteName(record.siteId)} />
       <Meta icon={<UserRound size={15} />} label={t.inspector} value={personName(record.inspectorId)} />

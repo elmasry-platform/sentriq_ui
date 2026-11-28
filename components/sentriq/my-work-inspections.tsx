@@ -1,7 +1,7 @@
 "use client"
 // My Work: the inspector's open work in the order to do it. UI only, mock only: rows come from the caller (a v_inspections-shaped mock for now).
 import Link from "next/link"
-import { buildMyWork, type MyWorkRow } from "@/lib/inspections/my-work"
+import { buildMyWork, lateText, type MyWorkRow } from "@/lib/inspections/my-work"
 import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { formatDate, formatNumber, type Language } from "@/lib/sentriq/format"
 import { inspectionHref, runHref } from "@/lib/sentriq/routes"
@@ -19,7 +19,7 @@ export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, d
         <div className="insp-todo-main">
           <strong>{item.templateTitle}</strong>
           <span>{item.siteName}</span>
-          {(item.group === "overdue" || item.dueDate) && <small className={item.group === "overdue" ? "ux-overdue-note" : undefined}>{item.group === "overdue" ? (item.daysLate === 1 ? t.lateOne : t.lateMany.replace("{n}", formatNumber(item.daysLate, language))) : t.due.replace("{date}", formatDate(`${item.dueDate}T12:00:00`, language))}</small>}
+          {(item.group === "overdue" || item.dueDate) && <small className={item.group === "overdue" ? "ux-overdue-note" : undefined}>{item.group === "overdue" ? lateText(item.daysLate, language, t, (n) => formatNumber(n, language)) : t.due.replace("{date}", formatDate(`${item.dueDate}T12:00:00`, language))}</small>}
           {item.status === "returned" && item.returnedReason && <small className="insp-todo-reason" dir="auto">{t.reason}: {item.returnedReason}</small>}
         </div>
         <Link className={item.action === "fix" ? "button-primary" : "button-outline"} href={item.action === "view" ? (hrefFor?.(item.id, "view") ?? inspectionHref(item.id)) : (hrefFor?.(item.id, "run") ?? runHref(item.id))}>{t[item.action]}</Link>

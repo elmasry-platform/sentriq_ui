@@ -352,7 +352,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
     <header className="runner-header">
       <button type="button" className="inspection-back" onClick={onExit}><ArrowLeft size={16} aria-hidden="true" />{t.backWork}</button>
-      <p className="eyebrow">{record.id} · v{record.templateVersion} <span className={`sync-badge is-${syncState}`}>{stateLabel[syncState]}</span></p>
+      <p className="eyebrow"><bdi dir="ltr" className="record-id-text">{record.id}</bdi> · <bdi dir="ltr">v{record.templateVersion}</bdi> <span className={`sync-badge is-${syncState}`}>{stateLabel[syncState]}</span></p>
       <h1>{template?.title[language] ?? record.title}</h1>
       <div className="runner-progress-copy"><span>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)} {t.answered}</span><span>{formatNumber(progress, language)}%</span></div>
       <div className="runner-progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${answeredCount}/${totalCount} ${t.answered}`}><span style={{ width: `${progress}%` }} /></div>

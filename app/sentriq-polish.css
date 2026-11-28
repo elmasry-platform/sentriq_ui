@@ -494,3 +494,6 @@
 .ux-more summary { display: flex; align-items: center; }
 /* F30: the detail tabs wrap on narrow screens so no label is cut off (HSE field pass, 390px). */
 @media (max-width: 520px) { .inspection-tabs { flex-wrap: wrap; overflow: visible; } .inspection-tabs button { min-height: 44px; } }
+
+/* Record ids (INS-2026-0148) never wrap or flip in right-to-left pages. */
+.record-id-text, .inspection-record-id { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
