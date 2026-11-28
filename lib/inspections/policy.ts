@@ -99,3 +99,6 @@ export const CLOCK_SKEW_FLAG_MINUTES = 5
 
 /** Minimum time the "sending" state stays visible, so a fast send is still seen. */
 export const FLUSH_MIN_VISIBLE_MS = 600
+
+/** DB limit for a finding title: 1 to 200 characters. */
+export const FINDING_TITLE_MAX = 200
