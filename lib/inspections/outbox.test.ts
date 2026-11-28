@@ -121,6 +121,13 @@ test("signing in as someone else also removes their confirmed-hidden keys, keeps
   assert.equal(store.getItem(theirs), null); assert.equal(store.getItem(mine), '["q1"]')
 })
 
+test("signing in as someone else also removes their outbox notice key, keeps your own", () => {
+  const { store } = setup()
+  store.setItem("sentriq.inspections.outbox.notice:ws_1:u_a", "1"); store.setItem("sentriq.inspections.outbox.notice:ws_1:u_b", "1")
+  wipeOtherUsers("u_b", store)
+  assert.equal(store.getItem("sentriq.inspections.outbox.notice:ws_1:u_a"), null); assert.equal(store.getItem("sentriq.inspections.outbox.notice:ws_1:u_b"), "1")
+})
+
 test("purge is never silent: takePurged reports how many were removed once, then zero", () => {
   const { store, record, outbox } = setup()
   outbox.enqueue(input(record, "yes"))

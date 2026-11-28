@@ -1,32 +1,55 @@
-import { MY_WORK_SOON_DAYS } from "./policy.ts"
+import { MY_WORK_SOON_DAYS, MY_WORK_DUE_GROUPS } from "./policy.ts"
 
 // My Work: what the signed-in inspector has to do, in the order they should do it. UI only, mock only.
-// MyWorkRow is MY GUESS at the columns of a v_inspections-style row (ASSUMED, not DE's list). Real column names go in ONE place: toMyWorkRow() below.
-export type MyWorkRow = { id: string; template_title: string; site_name: string; status: string; due_at: string | null; returned_reason: string | null; assignee_id: string; cycle: number }
-export type MyWorkGroupId = "overdue" | "returned" | "today" | "week" | "later" | "nodue"
-export const MY_WORK_GROUP_ORDER: MyWorkGroupId[] = ["overdue", "returned", "today", "week", "later", "nodue"]
-/** Open work only: the inspector has not sent it, or it came back. */
-export const MY_WORK_OPEN_STATUSES = ["draft", "in_progress", "returned"]
-export type MyWorkAction = "start" | "continue" | "fix"
+// Source: GET /v1/inspections?tenantId=&status=draft,returned&limit=50 (v_inspections, camelCase), as relayed by Main from Backend. Not checked against the DB.
+
+/** One row of v_inspections (answers are on the detail route only). */
+export type InspectionViewRow = { id: string; workspaceId: string; siteId: string; templateId: string; templateVersion: number; title: string; inspectorId: string; inspectorMembershipId?: string; status: "draft" | "submitted" | "in_review" | "returned" | "approved" | string; currentStage?: string | null; revision: number; createdAt: string; submittedAt?: string | null; updatedAt: string }
+/** The view row plus what the view does not have. templateTitle: from the forms list by templateId. siteName: from the sites by siteId.
+ *  returnedReason: from the reviews call (or only when opened). dueDate: "YYYY-MM-DD" from a schedule occurrence, which does not exist yet (069 not applied). */
+export type MyWorkRow = InspectionViewRow & { templateTitle: string; siteName: string; returnedReason?: string | null; dueDate?: string | null }
+
+/** The only place that joins the view row with the lookups. */
+export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
+  return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? view.siteId, returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
+}
+
+export type MyWorkGroupId = "returned" | "draft" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"
+export const MY_WORK_STATUS_ORDER: MyWorkGroupId[] = ["returned", "draft", "submitted"]
+export const MY_WORK_DUE_ORDER: MyWorkGroupId[] = ["overdue", "today", "week", "later", "nodue", "submitted"]
+export type MyWorkAction = "start" | "continue" | "fix" | "view"
 export type MyWorkItem = MyWorkRow & { group: MyWorkGroupId; action: MyWorkAction; daysLate: number }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+const WAITING = ["submitted", "in_review"]
+const OPEN = ["draft", "returned"]
 const DAY = 86_400_000
+/** Calendar day number on this device (a due DATE is compared with the phone's day, not a time). */
+const dayNumber = (d: Date) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY)
+const dueDay = (dueDate: string) => { const [y, m, d] = dueDate.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY) }
 
-export function myWorkGroup(row: Pick<MyWorkRow, "status" | "due_at">, now: Date): MyWorkGroupId {
-  if (!row.due_at) return row.status === "returned" ? "returned" : "nodue"
-  const due = new Date(row.due_at).getTime()
-  if (due < now.getTime()) return "overdue"          // same rule as isOverdue(): not sent by the due time
-  if (row.status === "returned") return "returned"
-  const days = Math.floor((startOfDay(new Date(due)) - startOfDay(now)) / DAY)
-  return days <= 0 ? "today" : days <= MY_WORK_SOON_DAYS ? "week" : "later"
+export function myWorkAction(row: Pick<MyWorkRow, "status" | "revision">): MyWorkAction {
+  if (row.status === "returned") return "fix"
+  if (WAITING.includes(row.status)) return "view"
+  return row.revision > 1 ? "continue" : "start" // a draft that was saved before has revision above 1
 }
-export const myWorkAction = (row: Pick<MyWorkRow, "status">): MyWorkAction => row.status === "returned" ? "fix" : row.status === "draft" ? "start" : "continue"
 
-/** The signed-in person's open rows, grouped and sorted (soonest due first; no due date last). Empty groups are left out. */
-export function buildMyWork(rows: MyWorkRow[], assigneeId: string, now = new Date()): { group: MyWorkGroupId; items: MyWorkItem[] }[] {
-  const mine = rows.filter((row) => row.assignee_id === assigneeId && MY_WORK_OPEN_STATUSES.includes(row.status))
-  const items: MyWorkItem[] = mine.map((row) => ({ ...row, group: myWorkGroup(row, now), action: myWorkAction(row), daysLate: row.due_at && new Date(row.due_at).getTime() < now.getTime() ? Math.max(1, Math.ceil((startOfDay(now) - startOfDay(new Date(row.due_at))) / DAY)) : 0 }))
-  const dueOf = (item: MyWorkItem) => (item.due_at ? new Date(item.due_at).getTime() : Number.MAX_SAFE_INTEGER)
-  return MY_WORK_GROUP_ORDER.map((group) => ({ group, items: items.filter((item) => item.group === group).sort((a, b) => dueOf(a) - dueOf(b) || a.id.localeCompare(b.id)) })).filter((entry) => entry.items.length > 0)
+export function myWorkGroup(row: Pick<MyWorkRow, "status" | "dueDate">, now: Date, dueGroups = MY_WORK_DUE_GROUPS): MyWorkGroupId {
+  if (WAITING.includes(row.status)) return "submitted"
+  if (!dueGroups) return row.status === "returned" ? "returned" : "draft"
+  if (!row.dueDate) return "nodue"
+  const days = dueDay(row.dueDate) - dayNumber(now)
+  return days < 0 ? "overdue" : days === 0 ? "today" : days <= MY_WORK_SOON_DAYS ? "week" : "later"
+}
+
+/** The signed-in person's rows, grouped and sorted. Empty groups are left out. Approved and other statuses are not listed. */
+export function buildMyWork(rows: MyWorkRow[], inspectorId: string, now = new Date(), dueGroups = MY_WORK_DUE_GROUPS): { group: MyWorkGroupId; items: MyWorkItem[] }[] {
+  const mine = rows.filter((row) => row.inspectorId === inspectorId && (OPEN.includes(row.status) || WAITING.includes(row.status)))
+  const items: MyWorkItem[] = mine.map((row) => {
+    const group = myWorkGroup(row, now, dueGroups)
+    return { ...row, group, action: myWorkAction(row), daysLate: group === "overdue" && row.dueDate ? dayNumber(now) - dueDay(row.dueDate) : 0 }
+  })
+  const dueOf = (item: MyWorkItem) => (item.dueDate ? dueDay(item.dueDate) : Number.MAX_SAFE_INTEGER)
+  const byUpdated = (a: MyWorkItem, b: MyWorkItem) => b.updatedAt.localeCompare(a.updatedAt) // newest first when there is no due date
+  const order = dueGroups ? MY_WORK_DUE_ORDER : MY_WORK_STATUS_ORDER
+  return order.map((group) => ({ group, items: items.filter((item) => item.group === group).sort((a, b) => dueOf(a) - dueOf(b) || byUpdated(a, b) || a.id.localeCompare(b.id)) })).filter((entry) => entry.items.length > 0)
 }

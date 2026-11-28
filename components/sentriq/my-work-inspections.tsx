@@ -4,11 +4,11 @@ import Link from "next/link"
 import { buildMyWork, type MyWorkRow } from "@/lib/inspections/my-work"
 import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { formatDate, formatNumber, type Language } from "@/lib/sentriq/format"
-import { runHref } from "@/lib/sentriq/routes"
+import { inspectionHref, runHref } from "@/lib/sentriq/routes"
 
-export function MyWorkInspections({ rows, assigneeId, language, now }: { rows: MyWorkRow[]; assigneeId: string; language: Language; now?: Date }) {
+export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, dueGroups }: { rows: MyWorkRow[]; inspectorId: string; language: Language; now?: Date; hrefFor?: (id: string, kind: "run" | "view") => string; dueGroups?: boolean }) {
   const t = myWorkWords[language]
-  const groups = buildMyWork(rows, assigneeId, now)
+  const groups = buildMyWork(rows, inspectorId, now, dueGroups)
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   return <section className="insp-todo" dir={language === "ar" ? "rtl" : "ltr"} aria-label={t.title}>
     <h2>{t.title} <span className="insp-todo-count">{formatNumber(total, language)}</span></h2>
@@ -17,12 +17,12 @@ export function MyWorkInspections({ rows, assigneeId, language, now }: { rows: M
       <h3 className={group.group === "overdue" ? "is-overdue" : undefined}>{t[group.group]} <span>{formatNumber(group.items.length, language)}</span></h3>
       <ul>{group.items.map((item) => <li key={item.id} className={`insp-todo-card${item.group === "overdue" ? " is-overdue" : ""}`}>
         <div className="insp-todo-main">
-          <strong>{item.template_title}</strong>
-          <span>{item.site_name}</span>
-          <small className={item.group === "overdue" ? "ux-overdue-note" : undefined}>{item.group === "overdue" ? (item.daysLate === 1 ? t.lateOne : t.lateMany.replace("{n}", formatNumber(item.daysLate, language))) : item.due_at ? t.due.replace("{date}", formatDate(item.due_at, language)) : t.noDue}</small>
-          {item.status === "returned" && item.returned_reason && <small className="insp-todo-reason" dir="auto">{t.reason}: {item.returned_reason}</small>}
+          <strong>{item.templateTitle}</strong>
+          <span>{item.siteName}</span>
+          {(item.group === "overdue" || item.dueDate) && <small className={item.group === "overdue" ? "ux-overdue-note" : undefined}>{item.group === "overdue" ? (item.daysLate === 1 ? t.lateOne : t.lateMany.replace("{n}", formatNumber(item.daysLate, language))) : t.due.replace("{date}", formatDate(`${item.dueDate}T12:00:00`, language))}</small>}
+          {item.status === "returned" && item.returnedReason && <small className="insp-todo-reason" dir="auto">{t.reason}: {item.returnedReason}</small>}
         </div>
-        <Link className={item.action === "fix" ? "button-primary" : "button-outline"} href={runHref(item.id)}>{t[item.action]}</Link>
+        <Link className={item.action === "fix" ? "button-primary" : "button-outline"} href={item.action === "view" ? (hrefFor?.(item.id, "view") ?? inspectionHref(item.id)) : (hrefFor?.(item.id, "run") ?? runHref(item.id))}>{t[item.action]}</Link>
       </li>)}</ul>
     </div>)}
   </section>
