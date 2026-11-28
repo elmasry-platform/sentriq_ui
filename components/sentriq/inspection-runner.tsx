@@ -52,7 +52,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [purged, setPurged] = useState(0)
   useEffect(() => { setPurged(outbox.takePurged()) }, [outbox])
   const purgeNote0 = purged > 0 ? <p className="inspection-offline" role="status">{purgedNotice(OUTBOX_MAX_AGE_DAYS, language)}</p> : null
-  const expiring = useMemo(() => outbox.expiring().find((x) => x.inspectionId === initial.id), [outbox, initial.id])
+  const expiring = useMemo(() => outbox.expiring([initial.id]).find((x) => x.inspectionId === initial.id), [outbox, initial.id])
   const expiringNote = expiring ? <p className="inspection-offline" role="status">{expiringNotice(expiring.daysLeft, language)}</p> : null
   const purgeNote = <>{purgeNote0}{expiringNote}{storageNote && <p className="inspection-offline" role="alert">{storageNote}</p>}</>
   const [sectionIndex, setSectionIndex] = useState(0)
