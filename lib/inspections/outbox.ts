@@ -75,7 +75,7 @@ export function wipeAllOutboxes(store: Store | undefined = defaultStore()) {
   if (!store?.key || !store.removeItem || store.length === undefined) return
   const keys: string[] = []
   for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && (key.startsWith(PREFIX) || key === "sentriq.inspections.outbox.v1")) keys.push(key) }
-  for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && key.startsWith(NOTICE)) keys.push(key) }
+  for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && (key.startsWith(NOTICE) || key.startsWith("sentriq.inspections.confirmed.v1:"))) keys.push(key) }
   keys.forEach((key) => store.removeItem!(key))
 }
 
