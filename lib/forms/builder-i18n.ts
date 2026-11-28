@@ -30,7 +30,7 @@ export const BUILDER_AR: Record<string, string> = {
   "Manual latitude and longitude entry only. Device location is not requested.": "إدخال خطوط الطول والعرض يدويًا فقط. لا يُطلب موقع الجهاز.",
   "Local selection only; files are not uploaded or persisted.": "اختيار محلي فقط. لا تُرفع الملفات ولا تُحفظ.", "Not a certified electronic signature.": "ليس توقيعًا إلكترونيًا معتمدًا.",
   "Sample data only — not connected to live records": "بيانات تجريبية فقط، غير متصلة بسجلات حقيقية", "Enter valid numeric dependencies to calculate.": "أدخل قيمًا رقمية صالحة للحساب.",
-  "Signature drawing preview ": "معاينة رسم التوقيع ", "Add row": "أضف صفًا", "Remove row": "احذف الصف", "No label (Arabic)x": "",
+  "Signature drawing preview ": "معاينة رسم التوقيع ", "Untitled question": "سؤال بلا عنوان", "Add row": "أضف صفًا", "Remove row": "احذف الصف",
   "Choose…": "اختر…", "English · LTR": "English · LTR",
   "Draft saved.": "تم حفظ المسودة.", "Save failed": "تعذر الحفظ", "Publish failed": "تعذر النشر", "A form must keep at least one section.": "يجب أن يحتفظ النموذج بقسم واحد على الأقل.",
   "Delete this empty section?": "هل تحذف هذا القسم الفارغ؟",
@@ -41,13 +41,12 @@ export const BUILDER_AR: Record<string, string> = {
   "Single select": "اختيار واحد", "Multi-select": "اختيار متعدد", "Reference": "مرجع", "User": "مستخدم", "Site": "موقع", "Location": "الموقع الجغرافي", "Photo": "صورة", "File": "ملف", "Attestation": "إقرار",
   "Signature drawing": "رسم التوقيع", "Instruction": "تعليمات", "GPS coordinates": "إحداثيات GPS", "Barcode / QR": "باركود / QR", "Calculated": "محسوب", "Repeat group": "مجموعة متكررة",
 }
-delete (BUILDER_AR as Record<string, string>)["No label (Arabic)x"]
 /** Translate a builder string. Unknown strings stay English (a test lists every string the builder uses). */
 export const trBuilder = (rtl: boolean, en: string): string => (rtl ? BUILDER_AR[en] ?? en : en)
 export const fieldsCount = (rtl: boolean, n: number): string => {
   if (!rtl) return `${n} ${n === 1 ? "field" : "fields"}`
   const r = Math.abs(n) % 100
-  return n === 1 ? "حقل واحد" : n === 2 ? "حقلين" : r >= 3 && r <= 10 ? `${n} حقول` : `${n} حقلًا`
+  return n === 1 ? "حقل واحد" : n === 2 ? "حقلان" : r >= 3 && r <= 10 ? `${n} حقول` : `${n} حقلًا`
 }
 export const sectionsCountEn = (n: number) => `${n} ${n === 1 ? "section" : "sections"}`
 export const questionsCountEn = (n: number) => `${n} ${n === 1 ? "question" : "questions"}`

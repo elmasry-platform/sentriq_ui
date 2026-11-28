@@ -32,8 +32,8 @@ const plurals: Record<"en" | "ar", Record<string, Forms>> = {
   },
   ar: {
     finding: { zero: "لا ملاحظات", one: "ملاحظة واحدة", two: "ملاحظتان", few: "ملاحظات", many: "ملاحظة", other: "ملاحظة" },
-    question: { zero: "لا أسئلة", one: "سؤال واحد", two: "سؤالين", few: "أسئلة", many: "سؤالًا", other: "سؤال" },
-    section: { zero: "لا أقسام", one: "قسم واحد", two: "قسمين", few: "أقسام", many: "قسمًا", other: "قسم" },
+    question: { zero: "لا أسئلة", one: "سؤال واحد", two: "سؤالان", few: "أسئلة", many: "سؤالًا", other: "سؤال" },
+    section: { zero: "لا أقسام", one: "قسم واحد", two: "قسمان", few: "أقسام", many: "قسمًا", other: "قسم" },
     action: { zero: "لا إجراءات", one: "إجراء واحد", two: "إجراءان", few: "إجراءات", many: "إجراءً", other: "إجراء" },
     inspection: { zero: "لا تفتيشات", one: "تفتيش واحد", two: "تفتيشان", few: "تفتيشات", many: "تفتيشًا", other: "تفتيش" },
     day: { zero: "أقل من يوم", one: "يوم واحد", two: "يومان", few: "أيام", many: "يومًا", other: "يوم" },

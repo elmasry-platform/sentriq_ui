@@ -15,7 +15,7 @@ test("every string the builder translates has Arabic, and no plain English text 
 test("unknown strings stay as they are; English keeps its text", () => { assert.equal(trBuilder(true, "zzz"), "zzz"); assert.equal(trBuilder(false, "Publish"), "Publish"); assert.equal(trBuilder(true, "Publish"), "انشر") })
 test("counts: English singular and plural, Arabic singular, dual, plural", () => {
   assert.deepEqual([1, 2, 5].map(sectionsCountEn), ["1 section", "2 sections", "5 sections"]); assert.deepEqual([1, 2].map(questionsCountEn), ["1 question", "2 questions"])
-  assert.deepEqual([0, 1, 2, 3, 10, 11, 100].map((n) => fieldsCount(true, n)), ["0 حقلًا", "حقل واحد", "حقلين", "3 حقول", "10 حقول", "11 حقلًا", "100 حقلًا"]); assert.deepEqual([1, 6].map((n) => fieldsCount(false, n)), ["1 field", "6 fields"])
+  assert.deepEqual([0, 1, 2, 3, 10, 11, 100].map((n) => fieldsCount(true, n)), ["0 حقلًا", "حقل واحد", "حقلان", "3 حقول", "10 حقول", "11 حقلًا", "100 حقلًا"]); assert.deepEqual([1, 6].map((n) => fieldsCount(false, n)), ["1 field", "6 fields"])
 })
 test("lifecycle starts from the saved template: Published is locked and an edit opens the next version; a revision draft is not a new form", () => {
   const pub = lifecycleFromForm({ id: "f", status: "Published", publishedVersions: [{ version: 1 }] }, "u")
@@ -25,3 +25,8 @@ test("lifecycle starts from the saved template: Published is locked and an edit 
   const fresh = lifecycleFromForm({ id: "f", status: "Draft", publishedVersions: [] }, "u"); assert.equal(fresh.hasPublished, false); assert.equal(fresh.version, 1)
   assert.equal(lifecycleFromForm({ id: "f", status: "Archived", publishedVersions: [{ version: 1 }] }, "u").state, "retired")
 })
+test("in-approval / retired lock: title, category, stages, date, Save draft, Publish, structure buttons and the editor fieldset are disabled", () => {
+  assert.match(src, /const locked = life\.state === "in_approval" \|\| life\.state === "retired"/)
+  for (const needle of ['<input disabled={locked} value={form.title.en}', '<input disabled={locked} value={form.title.ar}', '<input disabled={locked} value={form.category}', 'DEFAULT_REVIEW_STAGES} disabled={locked}', '<IsoDateInput disabled={locked}', 'className="ib-primary" disabled={locked} onClick', 'disabled={locked || life.state === "published"} onClick={publish}', '<fieldset className="fb-lock" disabled={locked}>', 'disabled={locked} onClick={addSection}']) assert.ok(src.includes(needle), needle)
+})
+test("error notices use the error style", () => { assert.match(src, /forms-notice-error/); assert.match(src, /errors\.map\(\(item\) => localizeValidation\(item\.message, language\)\)\.join\(" "\), true\)/) })
