@@ -4,6 +4,8 @@
 // Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
 import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
+import { formRepository } from "@/lib/forms/repository"
+import { inspectionHref, runHref } from "@/lib/sentriq/routes"
 import type { MyWorkRow } from "@/lib/inspections/my-work"
 import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
@@ -23,7 +25,9 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "queue3", label: "Queue of 3, the middle one blocked" },
   { id: "hidden", label: "Hidden question: say Yes to a leak, flag the description, then say No (hide dialog)" },
   { id: "returned_sig", label: "Returned with a flagged signature question" },
-  { id: "mywork", label: "My Work list (mock rows shaped like v_inspections)" },
+  { id: "mywork", label: "My Work list (mock rows shaped like v_inspections, grouped by status)" },
+  { id: "mywork_due", label: "My Work list with the due-date groups switched on (mock due dates)" },
+  { id: "mywork_many", label: "My Work list with 34 rows and long titles" },
   { id: "all17", label: "All 17 question types in one form" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
@@ -72,6 +76,8 @@ export function DemoFixture() {
     const form = buildForm(scenario === "empty", scenario === "all17", scenario === "hidden")
     const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
     const ws = `ws_demo_${scenario}`; const userId = "u_demo"
+    // Demo only: put the fixture form in the local forms library, so detail and history pages can name its questions (not "q1, q2").
+    if (form.questions.some((q) => q.type !== "instruction")) formRepository.save({ ...structuredClone(form), id: "form_demo", status: "Published", publishedVersions: [{ id: "pv_demo", version: 1, publishedAt: new Date().toISOString(), snapshot: structuredClone(form) as never }] } as never)
     let r = inspectionRepository.list(ws)[0]
     if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: people.find((person) => person.id === "u_inspector")?.siteIds[0] ?? "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: "u_inspector" })
     if (scenario === "returned_sig" && r.status === "draft") {
@@ -102,7 +108,7 @@ export function DemoFixture() {
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])
   if (!state) return null
-  if (state.scenario === "mywork") return <MyWorkDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
+  if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
   const compareForm = (() => {
@@ -144,21 +150,31 @@ function QueueDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: 
 }
 
 /** DEMO ONLY: My Work with mock rows. Column names are a guess at a v_inspections row, not DE's list. Dates are set from today so the groups stay filled. */
-function MyWorkDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: "en" | "ar") => void }) {
-  const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return d.toISOString() }
-  const row = (id: string, template_title: string, site_name: string, status: string, due_at: string | null, returned_reason: string | null = null, assignee_id = "u_inspector"): MyWorkRow => ({ id, template_title, site_name, status, due_at, returned_reason, assignee_id, cycle: 0 })
-  const rows = [
+function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: string; targetId: string; language: "en" | "ar"; setLang: (l: "en" | "ar") => void }) {
+  const ar = language === "ar"
+  const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
+  // Mock rows shaped like v_inspections (camelCase) plus the joined templateTitle, siteName, returnedReason, dueDate. In the real app these come from the forms list, the sites and the reviews call.
+  const row = (id: string, templateTitle: string, siteName: string, status: string, dueDate: string | null = null, returnedReason: string | null = null, inspectorId = "u_inspector", revision = 1): MyWorkRow => ({ id, workspaceId: "ws_demo", siteId: "s1", templateId: "t1", templateVersion: 1, title: templateTitle, inspectorId, status, revision, createdAt: "2026-11-01T08:00:00Z", updatedAt: `2026-11-${String(10 + (Number(id.slice(-2)) % 18)).padStart(2, "0")}T08:00:00Z`, templateTitle, siteName, returnedReason, dueDate })
+  const reason = ar ? "الصورة غير واضحة، يرجى المراجعة مرة أخرى." : "Photo is not clear, please check again."
+  const base = [
     row("INS-9001", "Site Safety Walkthrough", "Central Operations", "draft", day(-3)),
-    row("INS-9002", "Fire Prevention Checklist", "Warehouse B", "returned", day(-1), "Photo is not clear, please check again."),
-    row("INS-9003", "Environmental Controls Review", "Central Operations", "in_progress", day(0)),
+    row("INS-9002", "Fire Prevention Checklist", "Warehouse B", "returned", day(-1), reason, "u_inspector", 3),
+    row("INS-9003", "Environmental Controls Review", "Central Operations", "draft", day(0), null, "u_inspector", 4),
     row("INS-9004", "Site Safety Walkthrough", "Warehouse B", "draft", day(3)),
     row("INS-9005", "Forklift Pre-use Check", "Central Operations", "draft", day(20)),
-    row("INS-9006", "Housekeeping Round", "Warehouse B", "draft", null),
-    row("INS-9007", "Site Safety Walkthrough", "Central Operations", "in_review", day(-2)),
+    row("INS-9006", "Housekeeping Round", "Warehouse B", "draft"),
+    row("INS-9007", "Site Safety Walkthrough", "Central Operations", "in_review", day(-2), null, "u_inspector", 5),
     row("INS-9008", "Fire Prevention Checklist", "Warehouse B", "draft", day(1), null, "u_other"),
   ]
+  const longTitle = "Quarterly Hazardous Materials Storage and Handling Compliance Inspection for the Eastern Distribution Annex Building"
+  const many = Array.from({ length: 34 }, (_, i) => row(`INS-91${String(i).padStart(2, "0")}`, i % 5 === 0 ? longTitle : `Routine Check ${i + 1}`, i % 3 === 0 ? "East Logistics Hub, Loading Dock Area Number Four" : "Warehouse B", i % 7 === 0 ? "returned" : i % 11 === 0 ? "submitted" : "draft", i % 4 === 0 ? null : day((i % 15) - 4), i % 7 === 0 ? reason + " " + reason : null, "u_inspector", i % 2 ? 1 : 2))
+  // The real list has no due dates yet (no due date on inspections). Only the switched-on scenario carries mock ones.
+  const noDue = (list: MyWorkRow[]) => (scenario === "mywork_due" ? list : list.map((r) => ({ ...r, dueDate: null })))
+  const rows = noDue(scenario === "mywork_many" ? many : base)
+  // Demo only: every Start, Continue and Fix link opens the one demo inspection that exists here, so the run page opens.
+  const hrefFor = (_id: string, kind: "run" | "view") => (kind === "run" ? runHref(targetId) : inspectionHref(targetId))
   return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
-    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · My Work, mock rows (7 of 8 are mine, 1 of those is already in review) <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
-    <MyWorkInspections rows={rows} assigneeId="u_inspector" language={language} />
+    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · My Work, mock rows (mock only; links open the one demo inspection) <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
+    <MyWorkInspections rows={rows} inspectorId="u_inspector" language={language} hrefFor={hrefFor} dueGroups={scenario === "mywork_due"} />
   </main>
 }

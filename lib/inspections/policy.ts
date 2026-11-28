@@ -103,5 +103,8 @@ export const FLUSH_MIN_VISIBLE_MS = 600
 /** DB limit for a finding title: 1 to 200 characters. */
 export const FINDING_TITLE_MAX = 200
 
-/** My Work: a due date within this many days (and not today) goes under "This week". */
+/** My Work "This week" means the NEXT 7 DAYS after today (not the calendar week, not Monday to Sunday). Today has its own group. */
 export const MY_WORK_SOON_DAYS = 7
+
+/** My Work: group by due date only when schedule occurrences exist on the server (069 is not applied). Until then: Returned, In progress, Submitted. */
+export const MY_WORK_DUE_GROUPS = false
