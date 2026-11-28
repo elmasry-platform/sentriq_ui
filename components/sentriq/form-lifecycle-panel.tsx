@@ -1,6 +1,7 @@
 "use client"
 // Template lifecycle panel. UI only, mock only: the server decides (api.form_* RPCs).
 import { useEffect, useState } from "react"
+import { returnInfo } from "@/lib/forms/lifecycle"
 import { noteAfterStateChange } from "@/lib/forms/lifecycle-store"
 import { availableActions, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "@/lib/forms/lifecycle"
 import type { FormDiff } from "@/lib/forms/diff"
@@ -29,9 +30,11 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
   useEffect(() => { if (error || problems.length) setOpen(true) }, [error, problems.length])
   const can = availableActions(rec, actor, ctx)
   const banner = lockBanner[rec.state]
+  const returned = returnInfo(rec)
   return <section className="lc-panel" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={t(stateLabel[rec.state], lang)}>
     <div className="lc-head"><span className={`lc-badge lc-${rec.state}`}>{t(stateLabel[rec.state], lang)}</span><span className="lc-version">v{rec.version}</span><button type="button" className="lc-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (lang === "ar" ? "إخفاء التفاصيل" : "Hide details") : (lang === "ar" ? "التفاصيل والإجراءات" : "Details and actions")}</button></div>
     {banner && <p className="lc-banner" role="status">{t(banner, lang)}</p>}
+    {returned && <p className="lc-banner lc-warn lc-returned" role="status"><strong>{lang === "ar" ? "أُعيد للتعديل" : "Returned for changes"}</strong>{" · "}{lang === "ar" ? "السبب: " : "Reason: "}<bdi>{returned.reason}</bdi></p>}
     {open && <>
     {rec.history.some((e) => e.type === "approved" && e.selfApproved === true) && <p className="lc-banner" role="status">{t(ui.selfApproved, lang)}</p>}
     {can.approveBlockedBecauseAuthor && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_approver_must_differ_from_author", lang)}</p>}

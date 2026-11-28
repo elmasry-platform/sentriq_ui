@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest, noteAfterStateChange } from "./lifecycle-store.ts"
-import { newLifecycle, submitForApproval, returnToDraft, recordEdit } from "./lifecycle.ts"
+import { newLifecycle, submitForApproval, returnToDraft, recordEdit, returnInfo } from "./lifecycle.ts"
 const mem = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear(), key: () => null, length: 0 } as Storage
 
@@ -71,4 +71,19 @@ test("send, return, edit, Publish: the old note is gone, so Publish asks for a n
   const edited = recordEdit(back, author)
   assert.equal(publishRequest(edited, author, 0, note).kind, "needs_note")
   assert.equal(noteAfterStateChange("draft", "draft", "keep"), "keep")
+})
+
+test("the return reason shows to the author until the next send, and survives a reload", () => {
+  const author = demoActorForRole("company_admin"), approver = demoActorForRole("reviewer_1")
+  const sent = submitForApproval(newLifecycle("f7", author.id), author, "First version", 0)
+  assert.equal(returnInfo(sent), undefined)
+  const back = returnToDraft(sent, approver, "Please fix wording")
+  assert.equal(returnInfo(back)?.reason, "Please fix wording")
+  const edited = recordEdit(back, author)
+  assert.equal(returnInfo(edited)?.reason, "Please fix wording")
+  saveLifecycle(edited)
+  assert.equal(returnInfo(loadLifecycle("f7")!)?.reason, "Please fix wording")
+  const again = submitForApproval(edited, author, "Second try", 0)
+  assert.equal(returnInfo(again), undefined)
+  assert.equal(returnInfo(returnToDraft(again, approver, "Still wrong")) ?.reason, "Still wrong")
 })
