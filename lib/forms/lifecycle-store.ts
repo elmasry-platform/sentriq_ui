@@ -1,4 +1,4 @@
-import type { Actor, FormLifecycle } from "./lifecycle.ts"
+import { approveAndPublish, LifecycleError, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "./lifecycle.ts"
 
 // Mock only: keeps the approval state of each template in this browser, so it survives close and reopen.
 // The real state belongs to the server. Nothing here is sent anywhere.
@@ -16,3 +16,8 @@ export function demoActorForRole(role: string | null | undefined): Actor {
   return { id: `demo-${r}`, canApprove: !NO_APPROVE.has(r), canRetire: !NO_APPROVE.has(r), canClone: true }
 }
 export function currentDemoRole(): string { try { return (typeof sessionStorage !== "undefined" && sessionStorage.getItem("sentriq-demo-role")) || "company_admin" } catch { return "company_admin" } }
+
+/** Dry run before publishing: a blocked approver (for example the author) must not publish. Returns the new record, or the error code. */
+export function tryApprove(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): { ok: true; next: FormLifecycle } | { ok: false; code: LifecycleErrorCode } {
+  try { return { ok: true, next: approveAndPublish(rec, actor, ctx) } } catch (e) { return { ok: false, code: e instanceof LifecycleError ? e.code : "no_permission" } }
+}
