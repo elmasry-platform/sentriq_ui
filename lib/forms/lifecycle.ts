@@ -59,7 +59,7 @@ export function submitForApproval(rec: FormLifecycle, actor: Actor, changeNote: 
   if (rec.state === "in_approval") throw new LifecycleError("form_locked_in_approval")
   if (rec.state !== "draft") throw new LifecycleError("form_status_transition_not_allowed")
   if (validationErrorCount > 0) throw new LifecycleError("form_validation_failed")
-  if (rec.hasPublished && charCount(changeNote) < MIN_CHANGE_NOTE) throw new LifecycleError("form_change_note_required")
+  if (charCount(changeNote) < MIN_CHANGE_NOTE) throw new LifecycleError("form_change_note_required")
   return { ...ev(rec, actor, "submitted", "in_approval", { changeNote: changeNote?.trim() }), submittedBy: actor.id, changeNote: changeNote?.trim() }
 }
 

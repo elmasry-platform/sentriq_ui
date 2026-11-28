@@ -7,7 +7,7 @@ import { createQuestion, emptyForm, reviewState } from "./domain.ts"
 
 const author: Actor = { id: "author", canApprove: false }, approver: Actor = { id: "approver", canApprove: true, canRetire: true, canClone: true }
 const ctx = { activeEligibleApprovers: 3 }
-const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, undefined, 0)
+const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, "First version", 0)
 const code = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { code?: string }).code } }
 
 test("in approval: edit refused for everyone, only Withdraw (author) or Approve/Return (approver)", () => {
@@ -27,7 +27,7 @@ test("withdraw and return both need a 5 character reason (tested at 4 and 5) and
 test("author rule: creator, last editor and submitter cannot approve; another approver can", () => {
   const rec = inApproval(); const self: Actor = { id: "author", canApprove: true }
   assert.equal(code(() => approveAndPublish(rec, self, ctx)), "form_approver_must_differ_from_author")
-  const edited = submitForApproval(recordEdit(newLifecycle("f", "creator"), { id: "editor" }), { id: "submitter" }, undefined, 0)
+  const edited = submitForApproval(recordEdit(newLifecycle("f", "creator"), { id: "editor" }), { id: "submitter" }, "First version", 0)
   for (const id of ["creator", "editor", "submitter"]) assert.equal(code(() => approveAndPublish(edited, { id, canApprove: true }, ctx)), "form_approver_must_differ_from_author")
   assert.equal(approveAndPublish(edited, approver, ctx).state, "published")
   assert.equal(availableActions(rec, self, ctx).approveBlockedBecauseAuthor, true)
@@ -84,7 +84,7 @@ test("diff: a section move or rename and a title change are not 'same'", () => {
 
 test("error codes are the DB names (060): do not rename without the backend", () => {
   const codes = ["form_locked_in_approval", "form_status_transition_not_allowed", "form_return_reason_required", "form_reason_required", "form_change_note_required", "form_approver_must_differ_from_author", "form_publish_requires_approval", "form_validation_failed"]
-  const rec = submitForApproval(newLifecycle("f", "author"), author, undefined, 0)
+  const rec = submitForApproval(newLifecycle("f", "author"), author, "First version", 0)
   assert.equal(code(() => approveAndPublish(rec, { id: "author", canApprove: true }, ctx)), "form_approver_must_differ_from_author")
   assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval")
   assert.equal(code(() => returnToDraft(rec, approver, "abc")), "form_return_reason_required")
@@ -97,4 +97,11 @@ test("review due date: none, ok, overdue by calendar day", () => {
 test("self-approved label has EN and AR text and the stamp comes from the event flag", async () => {
   const { ui } = await import("./lifecycle-messages.ts")
   assert.equal(ui.selfApproved.en, "Self-approved"); assert.ok(ui.selfApproved.ar.length > 0)
+})
+
+test("the FIRST send for approval also needs a change note of 5 characters (DB 058/060)", () => {
+  const first = newLifecycle("f", "author")
+  assert.equal(code(() => submitForApproval(first, author, undefined, 0)), "form_change_note_required")
+  assert.equal(code(() => submitForApproval(first, author, "abcd", 0)), "form_change_note_required")
+  assert.equal(submitForApproval(first, author, "abcde", 0).state, "in_approval")
 })
