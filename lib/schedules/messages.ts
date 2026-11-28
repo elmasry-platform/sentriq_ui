@@ -29,7 +29,7 @@ const errors: Record<ScheduleErrorCode, M> = {
   schedule_title_invalid: { en: "The title must be 1 to 200 characters.", ar: "العنوان يجب أن يكون من 1 إلى 200 حرف." },
   schedule_start_in_past: { en: "The start date cannot be in the past.", ar: "لا يمكن أن يكون تاريخ البدء في الماضي." },
   schedule_end_before_start: { en: "The end date cannot be before the start date.", ar: "لا يمكن أن يكون تاريخ الانتهاء قبل تاريخ البدء." },
-  template_retired: { en: "This template is retired. Clone it or pick a published one.", ar: "هذا النموذج مؤرشف. انسخه أو اختر نموذجًا منشورًا." },
+  template_retired: { en: "This template is retired. Clone it or pick a published one.", ar: "هذا النموذج موقوف. انسخه أو اختر نموذجًا منشورًا." },
   template_not_published: { en: "Pick a published template.", ar: "اختر نموذجًا منشورًا." },
   inspector_no_site_access: { en: "This inspector cannot create inspections at this site.", ar: "هذا المفتش لا يستطيع إنشاء تفتيشات في هذا الموقع." },
   reviewer_not_in_tenant: { en: "This reviewer is not an active member of your company.", ar: "هذا المراجع ليس عضوًا نشطًا في شركتك." },

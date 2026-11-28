@@ -3,8 +3,8 @@
 import { charCount } from "../inspections/policy.ts"
 
 export type LifecycleState = "draft" | "in_approval" | "published" | "retired"
-export type LifecycleEventType = "created" | "edited" | "submitted" | "withdrawn" | "returned" | "approved" | "published" | "retired" | "cloned" | "preview_opened"
-export type LifecycleEvent = { id: string; at: string; actorId: string; type: LifecycleEventType; from: LifecycleState; to: LifecycleState; reason?: string; changeNote?: string; selfApproved?: boolean }
+export type LifecycleEventType = "created" | "edited" | "submitted" | "withdrawn" | "returned" | "approved" | "published" | "retired" | "unretired" | "cloned" | "preview_opened"
+export type LifecycleEvent = { id: string; at: string; actorId: string; type: LifecycleEventType; from: LifecycleState; to: LifecycleState; reason?: string; changeNote?: string }
 export type FormLifecycle = {
   formId: string
   state: LifecycleState
@@ -18,7 +18,7 @@ export type FormLifecycle = {
 }
 export type LifecycleErrorCode =
   | "form_locked_in_approval" | "form_status_transition_not_allowed" | "form_return_reason_required" | "form_change_note_required"
-  | "form_reason_required" | "form_approver_must_differ_from_author" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
+  | "form_reason_required" | "form_approver_must_differ_from_author" | "form_no_independent_reviewer" | "form_publish_requires_approval" | "form_validation_failed" | "form_retired" | "no_permission"
 export class LifecycleError extends Error {
   readonly code: LifecycleErrorCode
   constructor(code: LifecycleErrorCode) { super(code); this.code = code }
@@ -27,8 +27,8 @@ export class LifecycleError extends Error {
 export const MIN_LIFECYCLE_REASON = 5
 export const MIN_CHANGE_NOTE = 5
 export type Actor = { id: string; canApprove?: boolean; canRetire?: boolean; canClone?: boolean }
-/** Single approver mode: set by the platform operator only, never by the customer. Active only while fewer than 2 active eligible approvers exist. */
-export type ApprovalContext = { singleApproverModeEnabled?: boolean; activeEligibleApprovers: number }
+/** independentReviewers: how many authorized reviewers exist who did not create, edit or send this template. 0 means nobody can publish it until the company assigns one. There is no single-approver mode. */
+export type ApprovalContext = { independentReviewers: number }
 
 const ev = (rec: FormLifecycle, actor: Actor, type: LifecycleEventType, to: LifecycleState, extra: Partial<LifecycleEvent> = {}): FormLifecycle => ({
   ...rec, state: to, history: [...rec.history, { id: `ev_${rec.history.length + 1}`, at: new Date().toISOString(), actorId: actor.id, type, from: rec.state, to, ...extra }],
@@ -77,19 +77,18 @@ export function returnToDraft(rec: FormLifecycle, approver: Actor, reason: strin
   return ev(rec, approver, "returned", "draft", { reason: reason.trim() })
 }
 
-/** Creator, last editor and submitter of a TEMPLATE cannot approve it (not for inspections). One exception: single approver mode. */
+/** Creator, last editor and submitter of a TEMPLATE cannot approve it (not for inspections). No exception. */
 export function mustDifferFromAuthor(rec: FormLifecycle, actorId: string) { return [rec.createdBy, rec.lastEditedBy, rec.submittedBy].includes(actorId) }
-export function singleApproverActive(ctx: ApprovalContext) { return !!ctx.singleApproverModeEnabled && ctx.activeEligibleApprovers < 2 }
 export function approvalBlock(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): LifecycleErrorCode | undefined {
   if (rec.state !== "in_approval") return rec.state === "draft" ? "form_publish_requires_approval" : "form_status_transition_not_allowed"
   if (!actor.canApprove) return "no_permission"
-  if (mustDifferFromAuthor(rec, actor.id) && !singleApproverActive(ctx)) return "form_approver_must_differ_from_author"
+  if (mustDifferFromAuthor(rec, actor.id)) return "form_approver_must_differ_from_author"
+  if (ctx.independentReviewers < 1) return "form_no_independent_reviewer"
   return undefined
 }
 export function approveAndPublish(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): FormLifecycle {
   const block = approvalBlock(rec, actor, ctx); if (block) throw new LifecycleError(block)
-  const selfApproved = mustDifferFromAuthor(rec, actor.id) // only reachable in single approver mode; stamped
-  const approved = ev(rec, actor, "approved", "published", { selfApproved, changeNote: rec.changeNote })
+  const approved = ev(rec, actor, "approved", "published", { changeNote: rec.changeNote })
   return { ...approved, hasPublished: true, history: [...approved.history, { ...approved.history[approved.history.length - 1], id: `ev_${approved.history.length + 1}`, type: "published", from: "in_approval", to: "published" }] }
 }
 
@@ -99,6 +98,13 @@ export function retire(rec: FormLifecycle, actor: Actor, reason: string): FormLi
   if (rec.state !== "published") throw new LifecycleError("form_status_transition_not_allowed")
   if (charCount(reason) < MIN_LIFECYCLE_REASON) throw new LifecycleError("form_reason_required")
   return ev(rec, actor, "retired", "retired", { reason: reason.trim() })
+}
+
+/** Un-retire: back to published (decision 28 Nov). Logged in History. No new reason needed; one may be given. */
+export function unretire(rec: FormLifecycle, actor: Actor, reason?: string): FormLifecycle {
+  if (!actor.canRetire) throw new LifecycleError("no_permission")
+  if (rec.state !== "retired") throw new LifecycleError("form_status_transition_not_allowed")
+  return ev(rec, actor, "unretired", "published", reason?.trim() ? { reason: reason.trim() } : {})
 }
 
 /** Opening the preview is logged as evidence and never blocks approval (decision 3). */
@@ -115,10 +121,12 @@ export function availableActions(rec: FormLifecycle, actor: Actor, ctx: Approval
     submit: rec.state === "draft",
     withdraw: rec.state === "in_approval" && (rec.submittedBy === actor.id || rec.createdBy === actor.id),
     approve: rec.state === "in_approval" && !approvalBlock(rec, actor, ctx),
-    return: rec.state === "in_approval" && !!actor.canApprove && (!author || singleApproverActive(ctx)),
+    return: rec.state === "in_approval" && !!actor.canApprove && !author,
     retire: rec.state === "published" && !!actor.canRetire,
+    unretire: rec.state === "retired" && !!actor.canRetire,
     clone: !!actor.canClone && rec.state !== "draft",
-    approveBlockedBecauseAuthor: rec.state === "in_approval" && !!actor.canApprove && author && !singleApproverActive(ctx),
+    approveBlockedBecauseAuthor: rec.state === "in_approval" && !!actor.canApprove && author,
+    noIndependentReviewer: rec.state === "in_approval" && ctx.independentReviewers < 1,
   }
 }
 
