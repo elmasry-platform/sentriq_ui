@@ -1,7 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
-/** The error text follows the language the screen was given (app state), never document.lang. */
-export const isoDateError = { en: "Enter a real date as YYYY-MM-DD.", ar: "اكتب تاريخًا صحيحًا بالشكل YYYY-MM-DD." } as const
+import { isoDateError } from "@/lib/sentriq/iso-date-text"
 /** Text date input, always YYYY-MM-DD and left to right, so Arabic does not show the browser mm/dd/yyyy hint. Commits only a valid date or empty. */
 export function IsoDateInput({ value, onCommit, disabled, language }: { value: string; onCommit: (v: string) => void; disabled?: boolean; language: "en" | "ar" }) {
   const [text, setText] = useState(value)
