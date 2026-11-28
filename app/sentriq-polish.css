@@ -570,3 +570,5 @@
   .runner-question .runner-raise, .ux-section-nav button, .inspection-back { min-height: 44px; }
 }
 .ux-success-meta { margin: 4px 0 0; color: var(--muted-strong); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+/* F69: long unbroken words (a reviewer reason, a reply, a note) wrap inside their box instead of running off the screen. */
+.lc-banner, .lc-returned bdi, .runner-returned, .runner-returned p, .insp-todo-reason, .inspection-since-reply, .inspection-history li, .inspection-history li * { overflow-wrap: anywhere; min-width: 0; }

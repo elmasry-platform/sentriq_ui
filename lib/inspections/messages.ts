@@ -15,14 +15,16 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
 
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed yet. Keep the mapping in one place. */
-export type BlockedReason = "hidden_finding" | "needs_reply" | "too_large" | "access_revoked" | "task_gone" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
-export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { REPLY_REQUIRED: "needs_reply", payload_too_large: "too_large", ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "task_gone", validation_failed: "needs_fixing", finding_on_hidden_question: "hidden_finding", inspection_returned: "returned", revision_conflict: "needs_refresh", inspection_revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "task_gone" }
+export type BlockedReason = "hidden_finding" | "needs_reply" | "reply_required_when_unchanged" | "too_large" | "access_revoked" | "task_gone" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
+export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { REPLY_REQUIRED: "needs_reply", reply_required_when_unchanged: "reply_required_when_unchanged", payload_too_large: "too_large", ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "task_gone", validation_failed: "needs_fixing", finding_on_hidden_question: "hidden_finding", inspection_returned: "returned", revision_conflict: "needs_refresh", inspection_revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "task_gone" }
 export const blockedReason = (code?: string): BlockedReason => (code && BLOCKED_REASON_BY_CODE[code]) || "unknown"
 /** Arabic is a draft for native review. Nothing is lost: the answers stay on the device. */
 export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"): string {
   const t = {
     hidden_finding: { en: "A finding is on a question that is now hidden. Confirm it or remove it. Your answers are still on this phone.", ar: "هناك ملاحظة على سؤال أصبح مخفيًا. أكّدها أو احذفها. إجاباتك ما زالت على هذا الهاتف." },
     needs_reply: { en: "Add a short reply for the reviewer. Your answers are still on this phone.", ar: "أضف ردًا قصيرًا للمراجع. إجاباتك ما زالت على هذا الهاتف." },
+    // Arabic is a draft for native review.
+    reply_required_when_unchanged: { en: "Write a short reply (10 characters or more) saying why nothing changed.", ar: "اكتب ردًا قصيرًا (10 أحرف أو أكثر) يوضح سبب عدم وجود تغيير." },
     too_large: { en: "This inspection is too big to send in one go. Your answers are still on this phone. Save a copy and ask your manager.", ar: "هذا التفتيش كبير جدًا ولا يمكن إرساله دفعة واحدة. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة واسأل مديرك." },
     access_revoked: { en: "Your access to this site was removed, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت إزالة وصولك إلى هذا الموقع، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     task_gone: { en: "This task was cancelled or moved to someone else, so it cannot be sent. Your answers are still on this phone. Save a copy and ask your manager.", ar: "تم إلغاء هذه المهمة أو نقلها إلى شخص آخر، لذلك لا يمكن إرسالها. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة واسأل مديرك." },
