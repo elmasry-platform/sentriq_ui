@@ -30,8 +30,8 @@ export function defaultConfig(type: FieldType): FieldConfig {
     case "user": return { activeOnly: true, workspaceScoped: true }
     case "site": return { workspaceScoped: true }
     case "location": return { placeholder: "Building, floor, or area" }
-    case "photo": return { maxBytes: 10485760, maxFiles: 5, mimeTypes: ["image/jpeg", "image/png", "image/webp"], preview: true }
-    case "file": return { maxBytes: 10485760, maxFiles: 3, mimeTypes: ["application/pdf"] }
+    case "photo": return { maxBytes: 10485760, maxFiles: 5, mimeTypes: ["image/jpeg", "image/png", "image/heic"], preview: true }
+    case "file": return { maxBytes: 26214400, maxFiles: 3, mimeTypes: ["application/pdf"] }
     case "attestation": return { statement: { en: "I confirm this information is accurate.", ar: "أؤكد دقة هذه المعلومات." } }
     case "signature": return { notice: "Drawing preview only; not a certified electronic signature." }
     case "instruction": return { content: { en: "Information for the inspector", ar: "معلومات للمفتش" } }
@@ -220,7 +220,7 @@ export function validateAnswer(question: Question, value: unknown): string | und
     if (files.length > Number(question.config.maxFiles ?? 1)) return `Choose no more than ${question.config.maxFiles} files.`
     const accepted = question.config.mimeTypes as string[] | undefined
     if (files.some((file) => file.size > Number(question.config.maxBytes ?? Infinity))) return "A selected file exceeds the configured size limit."
-    if (accepted?.length && files.some((file) => !accepted.some((type) => type.endsWith("/*") ? file.type.startsWith(type.slice(0, -1)) : type === file.type))) return "A selected file has an unsupported type."
+    if (accepted?.length && files.some((file) => !accepted.some((type) => type.endsWith("/*") ? file.type.startsWith(type.slice(0, -1)) : type === (file.type === "image/heif" ? "image/heic" : file.type)))) return "A selected file has an unsupported type."
   }
   if (question.type === "barcode_qr") {
     if (String(value).length > Number(question.config.maxLength ?? 128)) return "Code is longer than the configured maximum."

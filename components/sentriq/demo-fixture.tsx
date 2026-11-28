@@ -57,6 +57,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "builder_in_approval", label: "Builder: a template In approval (locked)" },
   { id: "builder_broken", label: "Builder: broken rules (no title, bad formula, review stages 7), press Publish or Send for approval" },
   { id: "forms151", label: "Builder: a form with 151 answerable questions (written past the 150 cap, mock only), press Publish" },
+  { id: "held_noreviewer", label: "Queued and HELD: no eligible reviewer (no_independent_reviewer), not retried in the background (mock)" },
   ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
 ]
 
@@ -194,10 +195,10 @@ export function DemoFixture() {
       r = x
     }
     const ob = createOutbox({ userId, workspaceId: ws })
-    const queuedLike = scenario === "queued" || scenario === "wait429" || scenario === "expiring" || scenario === "conflict" || scenario.startsWith("blocked:")
+    const queuedLike = scenario === "queued" || scenario === "wait429" || scenario === "expiring" || scenario === "conflict" || scenario === "held_noreviewer" || scenario.startsWith("blocked:")
     if (queuedLike && !ob.entry(r.id)) {
       ob.enqueue({ inspectionId: r.id, expectedRevision: r.revision, answers: [{ questionId: "q1", value: scenario.startsWith("blocked:evidence_ref") ? ["ev_demo_1", "ev_demo_2"] : form.questions[0]?.config.choices?.[0]?.id ?? "" }], findings: [] })
-      const code = scenario === "wait429" ? "rate_limited" : scenario === "conflict" ? "STALE_REVISION" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
+      const code = scenario === "wait429" ? "rate_limited" : scenario === "conflict" ? "STALE_REVISION" : scenario === "held_noreviewer" ? "no_independent_reviewer" : scenario.startsWith("blocked:") ? scenario.slice(8) : ""
       if (scenario === "expiring") { const k = Object.keys(localStorage).find((x) => x.includes("outbox.v2")); if (k) { const rows = JSON.parse(localStorage.getItem(k) ?? "[]"); rows.forEach((row: { queuedAt: string }) => { row.queuedAt = new Date(Date.now() - 12.5 * 86_400_000).toISOString() }); localStorage.setItem(k, JSON.stringify(rows)) } }
       if (code) ob.flush({ submit: () => { throw Object.assign(new Error("demo"), { code, ...(code.startsWith("evidence_ref") ? { questionId: "q1", evidenceId: "ev_demo_2" } : {}) }) } } as never, true)
     }

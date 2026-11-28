@@ -19,3 +19,12 @@ test("boot script (runs on every route before paint) sets lang and dir from the 
     assert.equal(el.lang, lang); assert.equal(el.dir, dir); if (stored) assert.equal(ls.m.get(LANGUAGE_KEY), stored)
   }
 })
+
+test("first visit with nothing saved is English LTR; a saved Arabic choice still wins (all readers)", async () => {
+  const { readLanguage, LANGUAGE_BOOT_SCRIPT, writeLanguage } = await import("./language.ts")
+  const mk = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
+  assert.equal(readLanguage(mk(), mk()), "en")
+  const l = mk(); writeLanguage("ar", l, mk()); assert.equal(readLanguage(l, mk()), "ar")
+  const run = (stored: Record<string, string>) => { const el = { lang: "x", dir: "x" }; new Function("localStorage", "document", LANGUAGE_BOOT_SCRIPT)({ getItem: (k: string) => stored[k] ?? null, setItem() {} }, { documentElement: el }); return el }
+  assert.deepEqual(run({}), { lang: "en", dir: "ltr" }); assert.deepEqual(run({ "sentriq-lang": "ar" }), { lang: "ar", dir: "rtl" })
+})
