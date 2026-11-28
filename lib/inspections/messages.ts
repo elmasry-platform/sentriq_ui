@@ -22,8 +22,8 @@ export function expiringNotice(daysLeft: number, language: "en" | "ar"): string 
 
 /** Shown when a critical flag has no reviewer to go to. The send is blocked until an admin sets a Default Reviewer Role. Arabic is a draft for native review. */
 export const criticalBlockedText = (language: "en" | "ar"): string => language === "ar"
-  ? "لا يمكن الإرسال: توجد ملاحظة حرجة ولا يوجد لها مراجع. اطلب من المسؤول تعيين دور المراجع الافتراضي. إجاباتك محفوظة على هذا الهاتف."
-  : "Cannot send: a critical finding has no reviewer. Ask an admin to set the Default Reviewer Role. Your answers are saved on this phone."
+  ? "لا يمكن الإرسال: توجد ملاحظة حرجة ولا يوجد مراجع لها. دور مدير السلامة والصحة المهنية للشركة ليس فيه عضو نشط ومستقل ومخوّل بالمراجعة. اطلب من المسؤول تعيين عضو. إجاباتك محفوظة على هذا الهاتف. معاينة للواجهة فقط، والخادم هو من يقرر."
+  : "Cannot send: a critical finding has no reviewer. The Company HSE Manager role has no independent, active member who is allowed to review. Ask an admin to assign one. Your answers are saved on this phone. UI preview only, the server decides."
 
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed with DE yet. Keep the mapping in one place. */
@@ -69,8 +69,8 @@ export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): str
 
 /** Said next to the "critical" choice and on the review screen. Preview only; the server forces the stage. Arabic is a draft for native review. */
 export const criticalFlagNote = (language: "en" | "ar"): string => language === "ar"
-  ? "عند عدم وجود مراحل مراجعة، تذهب الملاحظة الحرجة إلى دور المراجع الافتراضي. إذا لم يكن للشركة دور كهذا، يُمنع الإرسال."
-  : "With no review stages, a critical finding goes to the Default Reviewer Role. If the company has none, sending is blocked."
+  ? "عند عدم وجود مراحل مراجعة، تذهب الملاحظة الحرجة إلى مدير السلامة والصحة المهنية للشركة. إذا لم يوجد عضو نشط ومستقل ومخوّل بالمراجعة في هذا الدور، يُمنع الإرسال."
+  : "With no review stages, a critical finding goes to the Company HSE Manager. If no independent, active member in that role can review, sending is blocked."
 
 /** Shown when an evidence link has expired or was refused (brief EV-5). Short, says what to do. */
 export const evidenceLinkExpiredText = (language: "en" | "ar"): string => language === "ar"
