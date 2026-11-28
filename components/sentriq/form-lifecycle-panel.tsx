@@ -35,8 +35,8 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
     <div className="lc-head"><span className={`lc-badge lc-${rec.state}`}>{t(stateLabel[rec.state], lang)}</span><span className="lc-version">v{rec.version}</span><button type="button" className="lc-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? (lang === "ar" ? "إخفاء التفاصيل" : "Hide details") : (lang === "ar" ? "التفاصيل والإجراءات" : "Details and actions")}</button></div>
     {banner && <p className="lc-banner" role="status">{t(banner, lang)}</p>}
     {returned && <p className="lc-banner lc-warn lc-returned" role="status"><strong>{lang === "ar" ? "أُعيد للتعديل" : "Returned for changes"}</strong>{" · "}{lang === "ar" ? "السبب: " : "Reason: "}<bdi>{returned.reason}</bdi></p>}
-    {open && <>
     {can.noIndependentReviewer && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_no_independent_reviewer", lang)}</p>}
+    {open && <>
     {can.approveBlockedBecauseAuthor && <p className="lc-banner lc-warn" role="status">{lifecycleError("form_approver_must_differ_from_author", lang)}</p>}
     {(rec.state === "draft" || rec.state === "in_approval") && diff && <div className="lc-diff"><strong>{t(ui.diffTitle, lang)}</strong>
       {diff.same ? <p>{t(rec.hasPublished ? ui.noChange : ui.newForm, lang)}</p> : <ul>
