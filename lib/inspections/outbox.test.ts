@@ -405,9 +405,9 @@ test("evidence_ref_invalid: the server's question and evidence id are kept on th
 
 test("evidence_ref detail: flat, 422 details[] and sync errors[] (snake_case, detail = evidence id) shapes are all read", async () => {
   const { parseEvidenceRefDetail, inferBadEvidenceId } = await import("./outbox.ts")
-  assert.deepEqual(parseEvidenceRefDetail({ questionId: "q1", evidenceId: "e1" }), { questionId: "q1", evidenceId: "e1" })
+  assert.deepEqual(parseEvidenceRefDetail({ questionId: "q1", evidenceId: "e1" }, "evidence_ref_invalid"), { questionId: "q1", evidenceId: "e1" })
   assert.deepEqual(parseEvidenceRefDetail({ code: "evidence_ref_invalid", details: [{ questionId: "q1" }] }, "evidence_ref_invalid"), { questionId: "q1" })
-  assert.deepEqual(parseEvidenceRefDetail({ code: "evidence_ref_invalid", details: [{ questionId: "q1", evidenceId: "e9" }] }), { questionId: "q1", evidenceId: "e9" })
+  assert.deepEqual(parseEvidenceRefDetail({ code: "evidence_ref_invalid", details: [{ questionId: "q1", evidenceId: "e9" }] }, "evidence_ref_invalid"), { questionId: "q1", evidenceId: "e9" })
   assert.deepEqual(parseEvidenceRefDetail([{ code: "validation_failed", question_id: "qx" }, { code: "evidence_ref_duplicate", question_id: "q2" }], "evidence_ref_duplicate"), { questionId: "q2" })
   assert.deepEqual(parseEvidenceRefDetail({ errors: [{ code: "evidence_ref_invalid", question_id: "q3", detail: "uuid-7" }] }, "evidence_ref_invalid"), { questionId: "q3", evidenceId: "uuid-7" })
   assert.deepEqual(parseEvidenceRefDetail(undefined), {}); assert.deepEqual(parseEvidenceRefDetail("junk"), {})
@@ -420,4 +420,14 @@ test("evidence_ref: bad id from evidenceId when present; from question only it i
   assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid", undefined, () => "rejected"), undefined)
   assert.equal(inferBadEvidenceId(["a", "b"], "evidence_ref_invalid"), undefined)
   assert.equal(inferBadEvidenceId(["a"], "evidence_ref_invalid", "zzz"), undefined)
+})
+
+test("parseEvidenceRefDetail reads nothing from other codes: resubmit_no_real_change with detail \"q1,q3\" is not an evidence id", async () => {
+  const { parseEvidenceRefDetail } = await import("./outbox.ts")
+  const other = [{ code: "resubmit_no_real_change", question_id: "q1", detail: "q1,q3" }]
+  assert.deepEqual(parseEvidenceRefDetail(other, "resubmit_no_real_change"), {})
+  assert.deepEqual(parseEvidenceRefDetail(other), {})
+  assert.deepEqual(parseEvidenceRefDetail({ errors: other }, "evidence_ref_invalid"), {})
+  assert.deepEqual(parseEvidenceRefDetail([...other, { code: "evidence_ref_invalid", question_id: "q2", detail: "uuid-1" }], "evidence_ref_invalid"), { questionId: "q2", evidenceId: "uuid-1" })
+  assert.deepEqual(parseEvidenceRefDetail({ questionId: "q1" }, "validation_failed"), {})
 })
