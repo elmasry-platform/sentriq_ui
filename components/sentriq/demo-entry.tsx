@@ -1,5 +1,6 @@
 "use client"
 
+import { appSession } from "@/lib/storage-ns"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { ArrowUpRight, RotateCcw } from "lucide-react"
@@ -19,7 +20,7 @@ export function DemoEntry() {
   const t = rtl
     ? { title: "جرّب SENTRIQ", lead: "بيانات تجريبية فقط. لا يلزم تسجيل الدخول. أي تعديل يبقى على هذا الجهاز.", roleLabel: "ادخل بصفة", open: "افتح العرض التجريبي", reset: "إعادة ضبط بيانات العرض", resetDone: "تمت إعادة الضبط.", signIn: "تسجيل الدخول", lang: "English", back: "الرئيسية" }
     : { title: "Try SENTRIQ", lead: "Sample data only. No sign-in. Anything you change stays on this device.", roleLabel: "Enter as", open: "Open the demo", reset: "Reset demo data", resetDone: "Reset done.", signIn: "Sign in", lang: "العربية", back: "Home" }
-  const open = () => { applyLanguage(language); window.sessionStorage.setItem("sentriq-demo-role", role) }
+  const open = () => { applyLanguage(language); appSession()?.setItem("sentriq-demo-role", role) }
   return <main className="login-page" dir={rtl ? "rtl" : "ltr"}>
     <header className="login-header"><Link className="public-brand" href="/"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link><button type="button" className="login-back" onClick={() => { const next = language === "en" ? "ar" : "en"; setLanguage(next); applyLanguage(next) }}>{t.lang}</button></header>
     <section className="login-content"><div className="login-panel"><h1>{t.title}</h1><p className="login-description">{t.lead}</p>
