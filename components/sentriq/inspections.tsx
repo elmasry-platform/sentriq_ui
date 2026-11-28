@@ -266,7 +266,7 @@ function SinceTab({ since, questions, language }: { since: SinceReturn; question
     <ol className="inspection-since">{since.rows.map((row) => { const q = questions.find((item) => item.id === row.questionId)
       return <li key={row.questionId} className={row.flagged ? "is-flagged" : ""}><strong>{q ? questionLabel(q, language) : row.questionId}</strong>
         {row.flagged && <span className="since-tag">{row.changed ? t.sinceFlag : t.sinceFlaggedUnchanged}</span>}
-        {row.changed && q && <><span dir="auto"><em>{t.sinceBefore}:</em> {formatAnswer(q, row.before, language)}</span><span dir="auto"><em>{t.sinceAfter}:</em> {formatAnswer(q, row.after, language)}</span></>}</li> })}</ol></>
+        {row.findingsChanged && <span dir="auto"><em>{t.sinceFindingChanged}</em></span>}{row.changed && q && <><span dir="auto"><em>{t.sinceBefore}:</em> {formatAnswer(q, row.before, language)}</span><span dir="auto"><em>{t.sinceAfter}:</em> {formatAnswer(q, row.after, language)}</span></>}</li> })}</ol></>
 }
 
 /* ---------------------------------------------------------------- history */
@@ -288,7 +288,7 @@ function HistoryTab({ record, template, language }: { record: InspectionRecord; 
       lines: [
         entry.kind !== "submitted" ? (entry.changedQuestionIds.length ? `${t.changedLabel}: ${entry.changedQuestionIds.map(label).join(", ")}` : t.noneChanged) : "",
         entry.reply ? `${t.replyLabel}: ${entry.reply}` : "",
-        entry.path && entry.stage ? `${entry.path === "resume" ? t.resumedAt : t.restartedAt} ${stageLabel(language, entry.stage)}` : "",
+        entry.path && entry.stage ? `${entry.path === "resume" ? t.resumedAt : t.restartedAt} ${stageLabel(language, entry.stage)}. ${entry.path === "resume" ? t.resumeWhy : t.restartWhy}` : "",
         entry.droppedHidden?.length ? `${t.droppedLabel}: ${entry.droppedHidden.map((d) => `${label(d.questionId)} (${t.ruleLabel} ${d.ruleIds.join(", ")})`).join("; ")}` : "",
       ].filter(Boolean) })),
   ].sort((a, b) => b.at.localeCompare(a.at) || b.rank - a.rank)

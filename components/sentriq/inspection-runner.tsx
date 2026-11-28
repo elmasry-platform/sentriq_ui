@@ -18,7 +18,7 @@ import { minReviewStages, wipeFilesAfterSubmit, criticalSendBlocked, type Review
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChange, loadConfirmedHidden, saveConfirmedHidden, visibilityAnswers } from "@/lib/inspections/hidden"
-import { changedAnswers, charCount, MAX_REPLY_LENGTH, MIN_UNCHANGED_REPLY_LENGTH, clampReply } from "@/lib/inspections/policy"
+import { changedQuestions, charCount, MAX_REPLY_LENGTH, MIN_UNCHANGED_REPLY_LENGTH, clampReply } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
 import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
@@ -244,7 +244,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   }, [record])
   const flaggedIds = new Set(openReturn?.flaggedQuestionIds ?? [])
   const lockedQuestion = (id: string) => !!openReturn && flaggedIds.size > 0 && !flaggedIds.has(id)
-  const unchanged = !!openReturn && form !== undefined && changedAnswers(openReturn.answersAtReturn ?? [], rowsFor(true)).length === 0
+  const unchanged = !!openReturn && form !== undefined && changedQuestions({ answers: openReturn.answersAtReturn ?? [], findings: openReturn.findingsAtReturn }, { answers: rowsFor(true), findings }).length === 0
   const replyMissing = unchanged && charCount(reply) < MIN_UNCHANGED_REPLY_LENGTH
   const sectionOfQuestion = (questionId: string) => sections.findIndex((section) => section.questionIds.includes(questionId))
 

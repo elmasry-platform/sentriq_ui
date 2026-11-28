@@ -5,7 +5,7 @@
 export const HIDDEN_ANSWER_RULE: "keep_on_device_exclude_from_submission" | "clear" = "keep_on_device_exclude_from_submission"
 
 /** Where a returned inspection goes after the inspector resubmits. Option 3 (hybrid):
- *  resume at the returning stage only if every changed answer is on a flagged question, otherwise restart at stage 1.
+ *  resume at the returning stage only if every change (answer, evidence or finding) is on a flagged question, otherwise restart at stage 1.
  *  The client result is a preview only. The server decides. */
 export const RETURN_RULE = "hybrid" as const
 
@@ -24,9 +24,22 @@ export function changedAnswers(before: ReturnAnswer[], after: ReturnAnswer[]): s
   const a = new Map(before.map((r) => [r.questionId, canon(r.value)])), b = new Map(after.map((r) => [r.questionId, canon(r.value)]))
   return [...new Set([...a.keys(), ...b.keys()])].filter((id) => (a.get(id) ?? "~") !== (b.get(id) ?? "~")).sort()
 }
+/** A finding as the comparison sees it. Evidence on a finding = its photo names. Ids and timestamps do not count. */
+export type ReturnFinding = { questionId: string; title: string; description: string; priority: string; photoName?: string; photos?: { name: string }[] }
+const findingKey = (f: ReturnFinding) => JSON.stringify([f.title.trim(), f.description.trim(), f.priority, (f.photos?.length ? f.photos.map((p) => p.name) : f.photoName ? [f.photoName] : []).sort()])
+const findingsByQuestion = (list: ReturnFinding[]) => { const m = new Map<string, string>(); for (const f of list) m.set(f.questionId, JSON.stringify([...(m.has(f.questionId) ? JSON.parse(m.get(f.questionId)!) : []), findingKey(f)].sort())); return m }
+/** Question ids whose findings differ (added, removed or edited, including their photos). */
+export function changedFindings(before: ReturnFinding[], after: ReturnFinding[]): string[] {
+  const a = findingsByQuestion(before), b = findingsByQuestion(after)
+  return [...new Set([...a.keys(), ...b.keys()])].filter((id) => (a.get(id) ?? "") !== (b.get(id) ?? "")).sort()
+}
+/** The ONE comparison for the return rule: answers, evidence (answers of photo/file questions) and findings. Per question id. */
+export function changedQuestions(before: { answers: ReturnAnswer[]; findings?: ReturnFinding[] }, after: { answers: ReturnAnswer[]; findings?: ReturnFinding[] }): string[] {
+  return [...new Set([...changedAnswers(before.answers, after.answers), ...changedFindings(before.findings ?? [], after.findings ?? [])])].sort()
+}
 /** `returned` must be the LATEST submitted version (a second return compares against the first resubmission). */
-export function returnPath(input: { returnedStage: string; firstStage: string; flaggedQuestionIds: string[]; returned: ReturnAnswer[]; resubmitted: ReturnAnswer[] }): ReturnPath {
-  const changedQuestionIds = changedAnswers(input.returned, input.resubmitted)
+export function returnPath(input: { returnedStage: string; firstStage: string; flaggedQuestionIds: string[]; returned: ReturnAnswer[]; resubmitted: ReturnAnswer[]; returnedFindings?: ReturnFinding[]; resubmittedFindings?: ReturnFinding[] }): ReturnPath {
+  const changedQuestionIds = changedQuestions({ answers: input.returned, findings: input.returnedFindings }, { answers: input.resubmitted, findings: input.resubmittedFindings })
   const flagged = new Set(input.flaggedQuestionIds)
   const changedFlagged = changedQuestionIds.filter((id) => flagged.has(id)), changedUnflagged = changedQuestionIds.filter((id) => !flagged.has(id))
   const resume = changedUnflagged.length === 0 // nothing changed also resumes
