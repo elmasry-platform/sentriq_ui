@@ -101,12 +101,12 @@ export const EVIDENCE_TOTAL_MAX_MB = 100
 /** Signed evidence links live 10 minutes (brief EV-5, relayed by Main). The server issues and enforces it; this is the number the client message uses. */
 export const EVIDENCE_LINK_MINUTES = 10
 
-/** Allowlist (brief EV-1: JPEG, PNG, HEIC, PDF only; default pending Mohamed (D11). WEBP only if D11 says so: add "webp" to EVIDENCE_PHOTO_EXT, one place). The extension of the cleaned name decides. Server side (M05) checks the real file signature. */
-export const EVIDENCE_PHOTO_EXT = ["jpg", "jpeg", "png", "heic"] as const // same list as the DB: .heif NAMES are refused; image/heif is only accepted as the mime of a .heic name
+/** Allowlist (brief EV-1: JPG, JPEG, PNG, PDF only. HEIC closed by Mohamed, relayed by Main 1:56. No webp). The extension of the cleaned name decides. Server side (M05) checks the real file signature. */
+export const EVIDENCE_PHOTO_EXT = ["jpg", "jpeg", "png"] as const // HEIC and HEIF names and mimes are refused
 export const EVIDENCE_FILE_EXT = ["pdf"] as const
 /** The file picker's accept list: exactly the allowed types, nothing broader (no image/*, no *\/*). */
-export const EVIDENCE_PHOTO_ACCEPT = ".jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic,image/heif"
-export const EVIDENCE_PHOTO_MIME = ["image/jpeg", "image/png", "image/heic", "image/heif"] as const
+export const EVIDENCE_PHOTO_ACCEPT = ".jpg,.jpeg,.png,image/jpeg,image/png"
+export const EVIDENCE_PHOTO_MIME = ["image/jpeg", "image/png"] as const
 export const EVIDENCE_FILE_MIME = ["application/pdf"] as const
 export const EVIDENCE_FILE_ACCEPT = ".pdf,application/pdf"
 /** Archives (zip, 7z) are refused in the UI for now. Server decision in M05. */

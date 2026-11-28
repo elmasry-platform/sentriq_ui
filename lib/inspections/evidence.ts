@@ -22,7 +22,7 @@ export function checkEvidence(file: { name: string; type: string; size: number }
   const allowedFiles: readonly string[] = EVIDENCE_ARCHIVES_ALLOWED ? [...EVIDENCE_FILE_EXT, ...EVIDENCE_ARCHIVE_EXT] : EVIDENCE_FILE_EXT
   const isPhoto = (EVIDENCE_PHOTO_EXT as readonly string[]).includes(ext)
   if (!isPhoto && !allowedFiles.includes(ext)) return "evidence_type_not_allowed"
-  // name AND mime together: a browser may leave the mime empty (some send none for .heic); a mime that is given must match the kind of the name
+  // name AND mime together: a browser may leave the mime empty (some send none); a mime that is given must match the kind of the name
   if (type && isPhoto && !(EVIDENCE_PHOTO_MIME as readonly string[]).includes(type)) return "evidence_type_not_allowed"
   if (type && !isPhoto && allowedFiles.includes(ext) && ext === "pdf" && !(EVIDENCE_FILE_MIME as readonly string[]).includes(type)) return "evidence_type_not_allowed"
   const max = (isPhoto ? EVIDENCE_IMAGE_MAX_MB : EVIDENCE_FILE_MAX_MB) * MB
@@ -33,7 +33,7 @@ export const evidenceMessage = (code: EvidenceCode, lang: "en" | "ar") => ({
   evidence_too_large: { en: `This file is too large. Images up to ${EVIDENCE_IMAGE_MAX_MB} MB, other files up to ${EVIDENCE_FILE_MAX_MB} MB (1 MB = 1,048,576 bytes). Use a smaller photo.`, ar: `الملف كبير جدًا. الصور حتى ${EVIDENCE_IMAGE_MAX_MB} ميجابايت، والملفات الأخرى حتى ${EVIDENCE_FILE_MAX_MB} ميجابايت (1 ميجابايت = 1,048,576 بايت). استخدم صورة أصغر.` },
   evidence_total_too_large: { en: `The total for this inspection is limited to ${EVIDENCE_TOTAL_MAX_MB} MB. Remove a file first.`, ar: `إجمالي هذا التفتيش محدود بـ ${EVIDENCE_TOTAL_MAX_MB} ميجابايت. احذف ملفًا أولًا.` },
   evidence_video_not_allowed: { en: "Video is not allowed. Take a photo instead.", ar: "الفيديو غير مسموح. التقط صورة بدلًا منه." },
-  evidence_type_not_allowed: { en: "This file type isn't supported. Use a photo (JPG, PNG, HEIC) or PDF.", ar: "نوع الملف غير مدعوم. استخدم صورة (JPG أو PNG أو HEIC) أو PDF." },
+  evidence_type_not_allowed: { en: "This file type isn't supported. Use a photo (JPG or PNG) or PDF.", ar: "نوع الملف غير مدعوم. استخدم صورة (JPG أو PNG) أو PDF." },
   evidence_executable_blocked: { en: "This file type is blocked.", ar: "نوع هذا الملف محظور." },
 }[code][lang])
 
@@ -58,11 +58,10 @@ export async function sha256Hex(file: { arrayBuffer: () => Promise<ArrayBuffer> 
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-/** The mime string for the upload intent, from the NAME (the DB allows only .jpg .jpeg .png .heic .pdf). A browser may send an empty mime for .heic, or image/heif for it: both go as image/heic. A given jpeg/png/pdf mime is kept. Mock only: the client does not call api.evidence_create_intent yet. */
+/** The mime string for the upload intent, from the NAME (only .jpg .jpeg .png .pdf). A given jpeg/png/pdf mime is kept. Mock only: the client does not call api.evidence_create_intent yet. */
 export function evidenceMimeFor(file: { name: string; type: string }): string | undefined {
   const ext = extensionOf(file.name)
   const t = file.type.toLowerCase()
-  if (ext === "heic") return "image/heic"
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg"
   if (ext === "png") return "image/png"
   if (ext === "pdf") return "application/pdf"

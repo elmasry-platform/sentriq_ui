@@ -53,16 +53,12 @@ test("note-only resubmit is blocked (no change + note = NO_REAL_CHANGE); change 
   assert.equal(resubmitCheck(["q1"], ["q1"]), "ok")
 })
 
-test("file picker accept list is exactly the allowed types; .heif names are refused, image/heif is only a mime of .heic; webp, svg, zip stay refused", async () => {
+test("file picker accept list is exactly the allowed types; heic and heif (names and mimes), webp, svg, zip are refused", async () => {
   const { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } = await import("./policy.ts"); const { sha256Hex } = await import("./evidence.ts")
-  assert.doesNotMatch(EVIDENCE_PHOTO_ACCEPT, /\*|webp|svg/); assert.doesNotMatch(EVIDENCE_FILE_ACCEPT, /\*|zip/)
-  for (const t of [".jpg", ".jpeg", ".png", ".heic", "image/heif"]) assert.ok(EVIDENCE_PHOTO_ACCEPT.includes(t), t)
-  assert.ok(!EVIDENCE_PHOTO_ACCEPT.includes(".heif"), "no .heif names")
+  assert.doesNotMatch(EVIDENCE_PHOTO_ACCEPT, /\*|webp|svg|heic|heif/i); assert.doesNotMatch(EVIDENCE_FILE_ACCEPT, /\*|zip/)
+  assert.equal(EVIDENCE_PHOTO_ACCEPT, ".jpg,.jpeg,.png,image/jpeg,image/png")
   assert.equal(EVIDENCE_FILE_ACCEPT, ".pdf,application/pdf")
-  assert.equal(checkEvidence({ name: "a.heic", type: "image/heic", size: 100 }), undefined)
-  assert.equal(checkEvidence({ name: "a.heic", type: "image/heif", size: 100 }), undefined) // image/heif is a mime of a .heic name
-  assert.equal(checkEvidence({ name: "a.heic", type: "", size: 100 }), undefined) // browser sent no mime
-  assert.equal(checkEvidence({ name: "a.heif", type: "image/heif", size: 100 }), "evidence_type_not_allowed") // .heif NAME refused
+  for (const [name, type] of [["a.heic", "image/heic"], ["a.heic", "image/heif"], ["a.heic", ""], ["a.HEIC", ""], ["a.heif", "image/heif"], ["a.jpg", "image/heic"], ["a.png", "image/heif"]] as const) assert.equal(checkEvidence({ name, type, size: 100 }), "evidence_type_not_allowed", name + " " + type)
   assert.equal(checkEvidence({ name: "a.jpg", type: "image/webp", size: 100 }), "evidence_type_not_allowed") // name ok, mime not
   assert.equal(checkEvidence({ name: "a.pdf", type: "image/png", size: 100 }), "evidence_type_not_allowed")
   assert.equal(checkEvidence({ name: "a.png", type: "application/pdf", size: 100 }), "evidence_type_not_allowed")
@@ -80,14 +76,10 @@ test("a disabled primary button looks disabled (critical block keeps the reason 
   assert.match(readFileSync("components/sentriq/inspection-runner.tsx", "utf8"), /criticalBlocked && <[^>]*role="alert"|role="alert"[^]{0,200}criticalBlockedText|criticalBlockedText/)
 })
 
-test("upload intent mime comes from the name: .heic with empty or heif mime goes as image/heic", () => {
-  assert.equal(evidenceMimeFor({ name: "a.heic", type: "" }), "image/heic")
-  assert.equal(evidenceMimeFor({ name: "a.HEIC", type: "image/heif" }), "image/heic")
+test("upload intent mime comes from the name: jpg, png, pdf only", () => {
   assert.equal(evidenceMimeFor({ name: "a.jpg", type: "" }), "image/jpeg")
+  assert.equal(evidenceMimeFor({ name: "a.png", type: "" }), "image/png")
   assert.equal(evidenceMimeFor({ name: "a.pdf", type: "" }), "application/pdf")
-})
-test("loose UI check only: a .png name with an image/heic mime passes the client check; the server checks the real file", () => {
-  assert.equal(checkEvidence({ name: "a.png", type: "image/heic", size: 100 }), undefined)
 })
 
 test("returned screen, Submit with no change: nothing is queued or sent, the red message shows (static source order)", async () => {
