@@ -47,3 +47,12 @@ test("flush: a busy server keeps the entry queued and reports busy (no block, no
   const r = box.flush(repo, true)[0]
   assert.equal(r.outcome, "busy"); assert.equal(box.entry("i1")?.state, "queued")
 })
+
+test("start: answers and submit take the revision from the start result", async () => {
+  const { reviseAfterStart } = await import("./outbox.ts")
+  const ops = planOps({ expectedRevision: 0, answers: [], findings: [], clientId: "c2", start: { templateId: "t", siteId: "s", title: "W" } })
+  assert.equal(ops[0].expectedRevision, undefined)
+  const a = reviseAfterStart(ops, 1)
+  assert.deepEqual(a.map((o) => o.expectedRevision), [undefined, 1, 2])
+  assert.deepEqual(reviseAfterStart(ops, 1, true).map((o) => o.expectedRevision), [undefined, 1, 3])
+})

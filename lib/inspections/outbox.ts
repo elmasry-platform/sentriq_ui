@@ -42,7 +42,12 @@ export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: s
   const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
-export type OpResult = { ok: true; record?: InspectionRecord } | { ok: false; code: string }
+export type OpResult = { ok: true; record?: InspectionRecord; /** revision the server returned for this op (start returns 1) */ revision?: number } | { ok: false; code: string }
+/** After a start op the server sets the revision (DE 067: start returns 1, answers sends 1 and gets 2, findings 3, submit 4). Start sends no expectedRevision.
+ *  Read the revision from the start RESULT, never hardcode it: answers sends it, submit sends it + 1 (+ 1 more when a findings op was sent between). */
+export function reviseAfterStart(ops: BatchOp[], startRevision: number, findingsSent = false): BatchOp[] {
+  return ops.map((op) => op.kind === "answers" ? { ...op, expectedRevision: startRevision } : op.kind === "submit" ? { ...op, expectedRevision: startRevision + 1 + (findingsSent ? 1 : 0) } : op)
+}
 /** A server that takes the whole batch. Returns one result per op, in order. */
 export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): OpResult[] }
 /** The reason to show: the code of the FIRST rejected op. previous_op_rejected only if nothing earlier explains it. */
