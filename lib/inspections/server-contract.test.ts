@@ -99,5 +99,17 @@ test("findings op carries confirmHiddenQuestionIds, only for questions that have
   const ops = planOps({ expectedRevision: 1, answers: [], findings: [f], clientId: "c5", meta: { confirmHiddenQuestionIds: ["q1", "q9", "q1"] } }, true)
   const wire = toServerOp(ops[1], { tenantId: "w", inspectionId: "i" }) as unknown as { op: string; confirmHiddenQuestionIds: string[] }
   assert.equal(wire.op, "findings"); assert.deepEqual(wire.confirmHiddenQuestionIds, ["q1"])
-  assert.equal(blockedReason("finding_on_hidden_question"), "needs_fixing")
+  assert.equal(blockedReason("finding_on_hidden_question"), "hidden_finding")
+})
+
+test("queue of 3: a blocked middle entry is skipped and the others still send", async () => {
+  const { createOutbox } = await import("./outbox.ts")
+  const mem = new Map<string, string>(); const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
+  const box = createOutbox({ userId: "u", workspaceId: "w" }, store)
+  for (const id of ["a", "b", "c"]) box.enqueue({ inspectionId: id, expectedRevision: 1, answers: [], findings: [] })
+  const repo = { applyOps: (id: string) => (id === "b" ? [{ ok: false as const, code: "REPLY_REQUIRED" }] : [{ ok: true as const }]) } as never
+  assert.deepEqual(box.flush(repo, true).map((r) => `${r.inspectionId}:${r.outcome}`), ["a:submitted", "b:blocked", "c:submitted"])
+  assert.deepEqual(box.read().map((e) => `${e.inspectionId}:${e.state}`), ["b:blocked"])
+  assert.deepEqual(box.flush(repo, true), [])   // the blocked entry is skipped on the next send, no loop
+  assert.equal(blockedReason("REPLY_REQUIRED"), "needs_reply")
 })

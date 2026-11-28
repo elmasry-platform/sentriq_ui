@@ -3,6 +3,7 @@
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
 // Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
+import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
@@ -17,6 +18,9 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
+  { id: "queue3", label: "Queue of 3, the middle one blocked" },
+  { id: "hidden", label: "Hidden question: say Yes to a leak, flag the description, then say No (hide dialog)" },
+  { id: "returned_sig", label: "Returned with a flagged signature question" },
   { id: "all17", label: "All 17 question types in one form" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
@@ -24,8 +28,15 @@ const SCENARIOS: { id: string; label: string }[] = [
   ...BLOCKING_CODES.map((code) => ({ id: `blocked:${code}`, label: `Blocked: ${code}` })),
 ]
 
-function buildForm(empty: boolean, all = false) {
+function buildForm(empty: boolean, all = false, hidden = false) {
   const form = emptyForm(); const sec = form.sections[0]
+  if (hidden) {
+    const mk = (type: Parameters<typeof createQuestion>[0], id: string, en: string, ar: string, required = false) => ({ ...createQuestion(type, sec.id), id, required, title: { en, ar } })
+    const q1 = mk("boolean", "h1", "Is there a leak?", "هل يوجد تسرب؟", true)
+    q1.conditions = [{ id: "c1", sourceQuestionId: "h1", operator: "equals", value: true, targetQuestionId: "h2", effect: "show" }]
+    const qs = [q1, mk("long_text", "h2", "Describe the leak", "صف التسرب"), mk("long_text", "h3", "Other notes", "ملاحظات أخرى")]
+    form.questions = qs; sec.questionIds = qs.map((q) => q.id); return form
+  }
   if (all) {
     const qs = RUNNER_FIELD_TYPES.map((type, i) => ({ ...createQuestion(type, sec.id), id: `t${i + 1}`, required: i % 4 === 0 && type !== "instruction" && type !== "calculated", title: { en: `${type.replaceAll("_", " ")}`, ar: `${type.replaceAll("_", " ")}` } }))
     form.questions = qs; sec.questionIds = qs.map((q) => q.id); return form
@@ -55,11 +66,18 @@ export function DemoFixture() {
     const scenario = p.get("s") === "blocked" ? `blocked:${p.get("code") ?? "NOT_FOUND"}` : (p.get("s") ?? "types")
     const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
     document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
-    const form = buildForm(scenario === "empty", scenario === "all17")
+    const form = buildForm(scenario === "empty", scenario === "all17", scenario === "hidden")
     const template = { id: "form_demo", title: form.title, version: 1, snapshot: form }
     const ws = `ws_demo_${scenario}`; const userId = "u_demo"
     let r = inspectionRepository.list(ws)[0]
-    if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: "u_inspector" })
+    if (!r) r = inspectionRepository.create({ workspaceId: ws, siteId: people.find((person) => person.id === "u_inspector")?.siteIds[0] ?? "s1", templateId: "form_demo", templateVersion: 1, title: "DEMO inspection", inspectorId: "u_inspector" })
+    if (scenario === "returned_sig" && r.status === "draft") {
+      const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+      let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q5", value: png }], r.revision)
+      for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: ({ reviewer_1: "u_r1", reviewer_2: "u_r2", final_reviewer: "u_final" } as const)[stage], expectedRevision: x.revision, stage } as never)
+      x = inspectionRepository.review(r.id, { decision: "returned", actorId: "u_r1", reason: "Please sign again.", flaggedQuestionIds: ["q5"], expectedRevision: x.revision } as never)
+      r = x
+    }
     if (scenario === "returned" && r.status === "draft") {
       let x = inspectionRepository.submit(r.id, [{ questionId: "q1", value: form.questions[0].config.choices?.[1]?.id ?? "" }, { questionId: "q4", value: "Fire exit was blocked by boxes." }], r.revision)
       for (const stage of ["reviewer_1", "reviewer_2"] as const) x = inspectionRepository.review(r.id, { decision: "approved", actorId: ({ reviewer_1: "u_r1", reviewer_2: "u_r2", final_reviewer: "u_final" } as const)[stage], expectedRevision: x.revision, stage } as never)
@@ -81,6 +99,7 @@ export function DemoFixture() {
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])
   if (!state) return null
+  if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
   const compareForm = (() => {
     if (state.scenario !== "compare") return null
@@ -102,5 +121,20 @@ export function DemoFixture() {
     {state.scenario === "compare" && compareForm && <p><button type="button" onClick={() => setShowCompare(true)}>Compare versions</button>{showCompare && <CompareVersionsDialog form={compareForm} language={state.language} onClose={() => setShowCompare(false)} />}</p>}
     {state.scenario === "approved" && <InspectionDetail record={state.record} template={state.template} language={state.language} role="company_superadmin" fromReviews={false} onChange={(r) => setState({ ...state, record: r })} />}
     {state.scenario !== "approved" && state.scenario !== "compare" && <InspectionRunner forceOffline={state.scenario === "queued" && !backOnline} userId="u_demo" record={state.record} template={state.template} language={state.language} onChange={(r) => setState({ ...state, record: r })} onExit={() => location.reload()} />}
+  </main>
+}
+
+/** DEMO ONLY: three queued entries, the middle one is rejected (reply required). "Send all" must send 1 and 3 and block 2. Memory only, no storage. */
+function QueueDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: "en" | "ar") => void }) {
+  const [box] = useState(() => { const mem = new Map<string, string>(); const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }; const b = createOutbox({ userId: "u_demo", workspaceId: "ws_queue3" }, store); for (const id of ["INS-A", "INS-B", "INS-C"]) b.enqueue({ inspectionId: id, expectedRevision: 1, answers: [{ questionId: "q1", value: id }], findings: [] }); return b })
+  const [rows, setRows] = useState<{ id: string; state: string; code: string }[]>(() => box.read().map((e) => ({ id: e.inspectionId, state: e.state, code: e.lastError ?? "" })))
+  const [log, setLog] = useState("")
+  const repo = { applyOps: (id: string) => id === "INS-B" ? [{ ok: false as const, code: "REPLY_REQUIRED" }] : [{ ok: true as const }] }
+  const sendAll = () => { const results = box.flush(repo as never, true); setLog(results.map((r) => `${r.inspectionId}: ${r.outcome}`).join(", ")); setRows(["INS-A", "INS-B", "INS-C"].map((id) => { const e = box.entry(id); const r = results.find((x) => x.inspectionId === id); return { id, state: e ? e.state : (r?.outcome === "submitted" ? "submitted" : "gone"), code: e?.lastError ?? "" } })) }
+  return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
+    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · queue of 3, the middle one is blocked <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
+    <ul data-testid="queue3">{rows.map((r) => <li key={r.id} data-state={r.state}>{r.id}: {r.state}{r.code ? ` (${r.code})` : ""}</li>)}</ul>
+    <button type="button" className="button-primary" onClick={sendAll}>{language === "ar" ? "إرسال الكل" : "Send all"}</button>
+    {log && <p data-testid="queue3-log">{log}</p>}
   </main>
 }

@@ -61,7 +61,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [reply, setReply] = useState("")
   const [replyAsked, setReplyAsked] = useState(false)
   const [confirmedHidden, setConfirmedHidden] = useState<string[]>([])
-  const [pendingHide, setPendingHide] = useState<{ question: Question; value: unknown } | null>(null)
+  const [pendingHide, setPendingHide] = useState<{ question: Question; value: unknown; hiddenIds: string[] } | null>(null)
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})
   const [flagPhotoError, setFlagPhotoError] = useState("")
@@ -125,7 +125,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const applyAnswer = (question: Question, value: unknown) => { setAnswers((current) => ({ ...current, [question.id]: value })); mark(question.id); setSaveState("dirty") }
   // Hiding a question that has a finding never deletes the finding. The person confirms first.
   const setAnswer = (question: Question, value: unknown) => {
-    if (form && hiddenWithFindings(form, values, { ...values, [question.id]: value }, findings).length) { setPendingHide({ question, value }); return }
+    { const hiddenIds = form ? hiddenWithFindings(form, values, { ...values, [question.id]: value }, findings) : []; if (form && hiddenIds.length) { setPendingHide({ question, value, hiddenIds }); return } }
     applyAnswer(question, value)
   }
 
@@ -323,7 +323,10 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
     {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
-    {syncState === "blocked" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>}
+    {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code" dir="ltr">{t.referenceLabel}: {outbox.entry(record.id)?.lastError}</small>}
+    {syncState === "blocked" && (blockedReason(outbox.entry(record.id)?.lastError) === "needs_reply"
+      ? <div className="ux-success-actions"><button type="button" className="button-primary" onClick={backToEdit}>{t.openInspection}</button><button type="button" className="button-outline" onClick={saveCopy}>{t.saveCopy}</button></div>
+      : <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>)}
     <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
     <div className="ux-success-actions">
       <Link className={syncState === "conflict" ? "button-outline" : "button-primary"} href="/app/inspections">{t.backWork}</Link>
@@ -391,8 +394,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     </footer>
 
     {pendingHide && <Dialog title={t.hideFindingTitle} closeLabel={t.cancel} onClose={() => setPendingHide(null)}>
-      <p>{t.hideFindingBody.replace("{q}", questionLabel(pendingHide.question, language))}</p>
-      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { setConfirmedHidden((ids) => ids.includes(pendingHide.question.id) ? ids : [...ids, pendingHide.question.id]); applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
+      <p>{t.hideFindingBody.replace("{q}", pendingHide.hiddenIds.map((id) => { const hidden = form?.questions.find((item) => item.id === id); return hidden ? questionLabel(hidden, language) : id }).join(language === "ar" ? "، " : ", "))}</p>
+      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { setConfirmedHidden((ids) => [...new Set([...ids, ...pendingHide.hiddenIds])]); applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
     </Dialog>}
     {flagging && <Dialog title={t.raise} closeLabel={t.cancel} onClose={() => setFlagging(null)}>
       <label>{t.title}<input data-autofocus maxLength={FINDING_TITLE_MAX} placeholder={flagging ? questionLabel(flagging, language) : undefined} value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
