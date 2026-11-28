@@ -5,8 +5,9 @@ import { buildMyWork, lateText, type MyWorkRow } from "@/lib/inspections/my-work
 import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { formatDate, formatNumber, type Language } from "@/lib/sentriq/format"
 import { inspectionHref, runHref } from "@/lib/sentriq/routes"
+import { expiringNotice } from "@/lib/inspections/messages"
 
-export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, dueGroups }: { rows: MyWorkRow[]; inspectorId: string; language: Language; now?: Date; hrefFor?: (id: string, kind: "run" | "view") => string; dueGroups?: boolean }) {
+export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, dueGroups, expiring }: { rows: MyWorkRow[]; inspectorId: string; language: Language; now?: Date; hrefFor?: (id: string, kind: "run" | "view") => string; dueGroups?: boolean; /** inspection id -> whole days before an unsent submit is removed from this phone (outbox.expiring()). The caller reads it from the outbox. */ expiring?: Record<string, number> }) {
   const t = myWorkWords[language]
   const groups = buildMyWork(rows, inspectorId, now, dueGroups)
   const total = groups.reduce((n, g) => n + g.items.length, 0)
@@ -20,6 +21,7 @@ export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, d
           <strong>{item.templateTitle}</strong>
           <span>{item.siteName}</span>
           {(item.group === "overdue" || item.dueDate) && <small className={item.group === "overdue" ? "ux-overdue-note" : undefined}>{item.group === "overdue" ? lateText(item.daysLate, language, t, (n) => formatNumber(n, language)) : t.due.replace("{date}", formatDate(`${item.dueDate}T12:00:00`, language))}</small>}
+          {expiring?.[item.id] !== undefined && <small className="ux-overdue-note" role="status">{expiringNotice(expiring[item.id], language)}</small>}
           {item.status === "returned" && item.returnedReason && <small className="insp-todo-reason" dir="auto">{t.reason}: {item.returnedReason}</small>}
         </div>
         <Link className={item.action === "fix" ? "button-primary" : "button-outline"} href={item.action === "view" ? (hrefFor?.(item.id, "view") ?? inspectionHref(item.id)) : (hrefFor?.(item.id, "run") ?? runHref(item.id))}>{t[item.action]}</Link>

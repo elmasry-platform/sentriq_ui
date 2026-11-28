@@ -32,6 +32,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "hidden", label: "Hidden question: say Yes to a leak, flag the description, then say No (hide dialog)" },
   { id: "returned_sig", label: "Returned with a flagged signature question" },
   { id: "mywork", label: "My Work list (mock rows shaped like v_inspections, grouped by status)" },
+  { id: "mywork_expiring", label: "My Work list with the purge warning on the returned card (mock: 2 days left)" },
   { id: "mywork_due", label: "My Work list with the due-date groups switched on (mock due dates)" },
   { id: "mywork_many", label: "My Work list with 35 rows, long titles and one unknown site" },
   { id: "all17", label: "All 17 question types in one form" },
@@ -232,6 +233,6 @@ function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: strin
   const hrefFor = (_id: string, kind: "run" | "view") => (kind === "run" ? runHref(targetId) : inspectionHref(targetId))
   return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · My Work, mock rows (mock only; links open the one demo inspection) <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
-    <MyWorkInspections rows={rows} inspectorId="u_inspector" language={language} hrefFor={hrefFor} dueGroups={scenario === "mywork_due"} />
+    <MyWorkInspections rows={rows} inspectorId="u_inspector" language={language} hrefFor={hrefFor} dueGroups={scenario === "mywork_due"} expiring={scenario === "mywork_expiring" && rows.find((r) => r.status === "returned") ? { [rows.find((r) => r.status === "returned")!.id]: 2 } : undefined} />
   </main>
 }

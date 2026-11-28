@@ -102,7 +102,7 @@ test("entries older than the purge age are dropped; fresh ones stay", () => {
   const { store, record, outbox } = setup()
   outbox.enqueue(input(record, "yes"))
   const key = [...store.m.keys()].find((k) => k.includes("outbox.v2"))!
-  const rows = JSON.parse(store.m.get(key)!); rows[0].queuedAt = new Date(Date.now() - 15 * 86_400_000).toISOString(); store.m.set(key, JSON.stringify(rows))
+  const rows = JSON.parse(store.m.get(key)!); rows[0].queuedAt = new Date(Date.now() - 15 * 86_400_000).toISOString(); rows[0].warnedAt = new Date(Date.now() - 48 * 3_600_000).toISOString(); store.m.set(key, JSON.stringify(rows))
   assert.equal(outbox.read().length, 0)
   outbox.enqueue(input(record, "no")); assert.equal(outbox.read().length, 1)
 })
@@ -133,7 +133,7 @@ test("purge is never silent: takePurged reports how many were removed once, then
   const { store, record, outbox } = setup()
   outbox.enqueue(input(record, "yes"))
   const key = [...store.m.keys()].find((k) => k.includes("outbox.v2"))!
-  const rows = JSON.parse(store.m.get(key)!); rows[0].queuedAt = new Date(Date.now() - 20 * 86_400_000).toISOString(); store.m.set(key, JSON.stringify(rows))
+  const rows = JSON.parse(store.m.get(key)!); rows[0].queuedAt = new Date(Date.now() - 20 * 86_400_000).toISOString(); rows[0].warnedAt = new Date(Date.now() - 48 * 3_600_000).toISOString(); store.m.set(key, JSON.stringify(rows))
   assert.equal(outbox.takePurged(), 1); assert.equal(outbox.takePurged(), 0)
   assert.equal(outbox.takePurged(), 0)
 })
@@ -247,7 +247,7 @@ const ageRow = (store: { m: Map<string, string> }, days: number, patch: Record<s
 }
 test("blocked, held and conflict entries are never purged, even after 30 days; the person is not told they were removed", () => {
   for (const patch of [{ state: "blocked", lastError: "validation_failed" }, { state: "conflict", lastError: "STALE_REVISION" }, { state: "queued", lastError: "waiting_for_server_support" }, { state: "queued", findings: [{ id: "f1", title: "x", priority: "high" }] }, { state: "queued", meta: { reply: "nothing changed here" } }]) {
-    const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30, patch)
+    const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30, { ...patch, warnedAt: new Date(Date.now() - 48 * 3_600_000).toISOString() })
     assert.equal(outbox.read().length, 1, JSON.stringify(patch)); assert.equal(outbox.takePurged(), 0); assert.deepEqual(outbox.expiring(), [])
   }
 })
@@ -258,7 +258,24 @@ test("a plain queued submit is warned BEFORE it expires (last 3 days) and then p
   ageRow(store, 12.5); assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 2 }])
   ageRow(store, 13.5); assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 1 }])
   assert.equal(outbox.read().length, 1); assert.equal(outbox.takePurged(), 0)
-  ageRow(store, 14.5); assert.equal(outbox.read().length, 0); assert.equal(outbox.takePurged(), 1)
+  ageRow(store, 14.5, { warnedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() }); assert.equal(outbox.read().length, 1, "warned only 2 h ago: kept")
+  ageRow(store, 14.5, { warnedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }); assert.equal(outbox.read().length, 0); assert.equal(outbox.takePurged(), 1)
+})
+test("never opened in the warning window: an entry 30 days old and never warned is kept, warned on first show, purged only 24 h later", () => {
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30)
+  assert.equal(outbox.read().length, 1); assert.equal(outbox.takePurged(), 0)
+  assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 1 }]) // shown at once, stamps warnedAt
+  assert.equal(outbox.read().length, 1); assert.ok(outbox.read()[0].warnedAt)
+  ageRow(store, 30, { warnedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }); assert.equal(outbox.read().length, 0); assert.equal(outbox.takePurged(), 1)
+})
+test("flag flip: a held entry that was protected for 30 days becomes unprotected, is kept and warned first", async () => {
+  const { isPurgeable } = await import("./outbox.ts")
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30, { state: "blocked", lastError: "validation_failed" })
+  const old = outbox.read()[0]; assert.equal(isPurgeable(old), false) // protected
+  const unprotected = { ...old, state: "queued" as const, lastError: undefined } // what it is once the server flag lets it through
+  assert.equal(isPurgeable(unprotected), false, "never warned: not purgeable")
+  assert.equal(isPurgeable({ ...unprotected, warnedAt: new Date(Date.now() - 3_600_000).toISOString() }), false)
+  assert.equal(isPurgeable({ ...unprotected, warnedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }), true)
 })
 test("expiring warning text, EN and AR", () => {
   assert.match(expiringNotice(2, "en"), /2 days/); assert.match(expiringNotice(1, "en"), /1 day /)
