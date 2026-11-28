@@ -138,7 +138,7 @@ function fakeServer(rev: number, reject?: { at: number; code: string }) {
   return { seen, applyOps(_id: string, ops: BatchOp[]): OpResult[] {
     let current = rev, failed = false
     return ops.map((op, i) => {
-      seen.push({ kind: op.kind, expectedRevision: op.expectedRevision })
+      seen.push({ kind: op.kind, expectedRevision: op.expectedRevision ?? -1 })
       if (failed) return { ok: false as const, code: "previous_op_rejected" }
       if (reject && reject.at === i) { failed = true; return { ok: false as const, code: reject.code } }
       if (op.expectedRevision !== current) { failed = true; return { ok: false as const, code: "revision_conflict" } }

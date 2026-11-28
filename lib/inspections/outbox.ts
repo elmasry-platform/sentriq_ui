@@ -1,4 +1,5 @@
 import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
+import { isRetryable, normalizeServerCode } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -9,21 +10,23 @@ import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type Inspec
 // upload status. Server contract: the payload fingerprint must be SHA-256 of the canonical answers, not this 32-bit hash.
 /** Only revision_conflict (and the local STALE_REVISION) means "someone else wrote first" = needs refresh.
  *  previous_op_rejected is NOT a reason: the server returns it after ANY earlier rejection in the batch, so the reason shown is the FIRST rejected op. */
-export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict"]
+export const CONFLICT_CODES = ["STALE_REVISION", "revision_conflict", "P0409"]
 /** Server reasons that stop a submission (answers stay on the device). Names are the ones DE listed; not confirmed as final. */
-export const BLOCKING_CODES = ["NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
+export const BLOCKING_CODES = ["23514", "NOT_EDITABLE", "NOT_FOUND", "CLIENT_ID_PAYLOAD_MISMATCH", "REPLY_REQUIRED", "validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]
 /** Batch plan, DECISION: "rev, rev+1 in one flush". The entry stores the revision it was based on (expectedRevision). The answers op sends
  *  expectedRevision = base; each applied op raises the revision by 1, so the submit op sends base + 1. A merged single op per flush was not chosen
  *  because the server contract (061 amend) already defines the rev, rev+1 batch. */
-export type BatchOp = { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
+export type StartInput = { templateId: string; siteId: string; title: string }
+export type BatchOp = { kind: "start"; clientId: string; start: StartInput; expectedRevision?: undefined } | { kind: "answers"; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; clientId: string } | { kind: "submit"; expectedRevision: number; meta?: SubmitMeta; clientId: string }
 /** The server keeps one row per (tenant, clientOpId): two ops must NOT share an id. Each op gets its own id derived from the entry's clientId and the op
  *  name, so a retry sends the same ids. It is a "stable id": name-based, UUID-shaped, made with a 4 x 32-bit FNV hash. It is not a UUID v5 and not cryptographic. */
-export function opClientId(clientId: string, kind: "answers" | "submit"): string {
+export function opClientId(clientId: string, kind: "start" | "answers" | "submit"): string {
   const words = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b].map((seed) => { let h = seed >>> 0; for (const ch of `${clientId}|${kind}|${seed}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0 } return h })
   const hex = words.map((w) => w.toString(16).padStart(8, "0")).join("")
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
-export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId">): BatchOp[] => [
+export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "findings" | "meta" | "clientId"> & { start?: StartInput }): BatchOp[] => [
+  ...(e.start ? [{ kind: "start" as const, clientId: opClientId(e.clientId, "start"), start: e.start }] : []),
   { kind: "answers", expectedRevision: e.expectedRevision, answers: e.answers, findings: e.findings, clientId: opClientId(e.clientId, "answers") },
   { kind: "submit", expectedRevision: e.expectedRevision + 1, meta: e.meta, clientId: opClientId(e.clientId, "submit") },
 ]
@@ -35,6 +38,7 @@ export const planOps = (e: Pick<OutboxEntry, "expectedRevision" | "answers" | "f
 export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: string; deviceNowAtSend?: string }) {
   // deviceNowAtSend: the device clock (ISO UTC) when the request leaves, on EVERY sync op. DE's final name. Note only: the server computes skew against its own receive time.
   // It is NOT queuedAt (when the entry was filled in): an offline entry synced hours later with a correct clock must not look skewed.
+  if (op.kind === "start") return { op: "start" as const, tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, templateId: op.start.templateId, siteId: op.start.siteId, title: op.start.title, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   const base = { tenantId: ctx.tenantId, inspectionId: ctx.inspectionId, clientOpId: op.clientId, expectedRevision: op.expectedRevision, deviceNowAtSend: ctx.deviceNowAtSend ?? new Date().toISOString() }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
@@ -46,7 +50,7 @@ export const firstRejection = (results: OpResult[]): string | undefined => { con
 export const WAITING_FOR_SERVER = "waiting_for_server_support"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
 export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
-export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline"; record?: InspectionRecord; code?: string }
+export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline" | "busy"; record?: InspectionRecord; code?: string }
 export type OutboxScope = { userId: string; workspaceId: string }
 type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem" | "key" | "length">>
 
@@ -135,11 +139,11 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
-        const code = (error as { code?: string }).code ?? "UNKNOWN"
+        const code = normalizeServerCode((error as { code?: string }).code)
         const conflict = CONFLICT_CODES.includes(code)
         const blocked = BLOCKING_CODES.includes(code)
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
-        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : "offline", code })
+        results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : isRetryable(code) ? "busy" : "offline", code })
       }
     }
     return results

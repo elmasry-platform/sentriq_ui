@@ -25,6 +25,7 @@ import { errorMessage, formatNumber, localDigits, plural, type Language } from "
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
 import { FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
+import { MAX_AUTO_RETRIES, retryAfterMs } from "@/lib/inspections/server-contract"
 import { SignaturePad } from "@/components/sentriq/signature-pad"
 import { Dialog } from "@/components/sentriq/dialog"
 import { answersToRows, isAnswered, personName, questionLabel, type Template } from "@/components/sentriq/inspection-shared"
@@ -76,6 +77,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [savedTime, setSavedTime] = useState("")
   const [online, setOnline] = useState(!forceOffline)
   const [stillOffline, setStillOffline] = useState(false)
+  const busyRetries = useRef(0)
   const [signedAt, setSignedAt] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const sending = useRef(false)
@@ -148,7 +150,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     setSyncState("syncing"); setStillOffline(false)
     window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
-      if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
+      if (result?.outcome === "busy") { setSyncState("queued"); if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else setStillOffline(true) }
+      else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
       else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
     }, FLUSH_MIN_VISIBLE_MS)
@@ -312,7 +315,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
-    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => runFlush(record)}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
+    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>}
     <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
