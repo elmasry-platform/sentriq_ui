@@ -3,6 +3,8 @@
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
 // Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=reviews12 (12 review rows, then opens /app/reviews) or /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
+import { SchedulesPanel } from "@/components/sentriq/schedules-panel"
+import { createSchedule } from "@/lib/schedules/model"
 import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
 import { formRepository } from "@/lib/forms/repository"
 import { inspectionHref, runHref } from "@/lib/sentriq/routes"
@@ -24,6 +26,7 @@ import { createIndexedDbBlobStore } from "@/lib/inspections/blob-store"
 const SCENARIOS: { id: string; label: string }[] = [
   { id: "types", label: "All question types (photo, file, flag, signature, GPS)" },
   { id: "critical_block", label: "Critical flag, 0 review stages, no Default Reviewer Role: send is blocked (mock company data)" },
+  { id: "schedule_cancel", label: "Schedules panel with one daily schedule: open it, write a reason, cancel the series (mock)" },
   { id: "returned", label: "Returned to the inspector, 2 flagged questions" },
   { id: "queued", label: "Queued (offline entry)" },
   { id: "conflict", label: "Conflict (STALE_REVISION)" },
@@ -168,6 +171,7 @@ export function DemoFixture() {
   if (libLang) return <main style={{ padding: 16 }} dir={libLang === "ar" ? "rtl" : "ltr"}><FormsLibrary language={libLang} /></main>
   if (builder) return <InspectionBuilder formId={builder.formId} demoState={builder.demoState} language={builder.language} onClose={() => { location.href = "/demo-fixture?s=types" }} />
   if (!state) return null
+  if (state.scenario === "schedule_cancel") return <SchedDemo language={state.language} />
   if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
@@ -210,6 +214,14 @@ function QueueDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: 
 }
 
 /** DEMO ONLY: My Work with mock rows. Column names are my guess at a v_inspections row, not DE's list. Dates are set from today so the groups stay filled. */
+function SchedDemo({ language }: { language: "en" | "ar" }) {
+  const [initial] = useState(() => { const day = 86_400_000, iso = (n: number) => new Date(Date.now() + n * day).toISOString().slice(0, 10)
+    return [createSchedule({ id: "sch_demo", template: { id: "t1", version: 1, state: "published", title: "Fire Prevention Checklist" }, siteId: "s1", siteTimezone: "Africa/Cairo", assigneeId: "u_inspector", frequency: "daily", startDate: iso(1), endDate: iso(5), dueAfterDays: 0, actor: "admin", title: "Daily fire check" })] })
+  return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
+    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · Schedules, mock only</div>
+    <SchedulesPanel lang={language} actor="admin" templates={[{ id: "t1", version: 1, state: "published", title: "Fire Prevention Checklist" }]} sites={[{ id: "s1", label: "Warehouse B", timezone: "Africa/Cairo" }]} people={[{ id: "u_inspector", label: "Youssef Nabil" }, { id: "admin", label: "Admin" }]} initial={initial} />
+  </main>
+}
 function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: string; targetId: string; language: "en" | "ar"; setLang: (l: "en" | "ar") => void }) {
   const ar = language === "ar"
   const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }

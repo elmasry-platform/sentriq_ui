@@ -294,3 +294,16 @@ test("expiring warning text, EN and AR", () => {
   assert.match(expiringNotice(2, "en"), /2 days/); assert.match(expiringNotice(1, "en"), /1 day /)
   assert.ok(expiringNotice(2, "ar").length > 20)
 })
+
+test("sync rejected + validation_failed (any cause, also a cancelled draft) is BLOCKING: entry kept and shown, no retry loop, text says cancelled or no longer accepts changes", async () => {
+  const { blockedReason, blockedReasonText } = await import("./messages.ts")
+  const { record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  assert.equal(outbox.flush(fakeServer(record.revision, { at: 0, code: "validation_failed" }) as never, true)[0].outcome, "blocked")
+  const before = outbox.entry(record.id)!
+  assert.equal(before.state, "blocked"); assert.deepEqual(before.answers, rows("mine"))
+  let calls = 0; const counting = new Proxy(fakeServer(record.revision, { at: 0, code: "validation_failed" }) as object, { get(t, k) { const v = (t as Record<string | symbol, unknown>)[k]; return typeof v === "function" ? (...a: unknown[]) => { calls++; return (v as (...x: unknown[]) => unknown).apply(t, a) } : v } })
+  for (let i = 0; i < 3; i++) outbox.flush(counting as never, true)
+  assert.equal(calls, 0, "a blocked entry is not sent again"); assert.equal(outbox.entry(record.id)!.attempts, before.attempts); assert.equal(outbox.read().length, 1)
+  const text = blockedReasonText(blockedReason("validation_failed"), "en"); assert.match(text, /cancelled or no longer accepts changes/); assert.match(text, /Ask your admin/)
+  assert.ok(blockedReasonText(blockedReason("validation_failed"), "ar").length > 30)
+})
