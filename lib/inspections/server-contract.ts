@@ -15,10 +15,13 @@ const CODE_ALIASES: Record<string, string> = {
 }
 export const normalizeServerCode = (code: string | undefined): string => (code ? CODE_ALIASES[code] ?? CODE_ALIASES[code.toLowerCase()] ?? code : "UNKNOWN")
 
+/** 413 payload_too_large is a stop (blocked): the batch is too big, send fewer ops. 502 database_error retries a few times, then stops with a "server problem" message.
+ *  Any other named code that is not known stops after UNKNOWN_CODE_MAX_ATTEMPTS tries (never retried forever). No code at all means no network: stays queued. */
+export const UNKNOWN_CODE_MAX_ATTEMPTS = 3
 /** Do not retry: P0409 (revision conflict) and 23514 (check violation). */
-export const NO_RETRY_CODES = ["revision_conflict", "inspection_revision_conflict", "STALE_REVISION", "23514", "validation_failed"]
+export const NO_RETRY_CODES = ["payload_too_large", "revision_conflict", "inspection_revision_conflict", "STALE_REVISION", "23514", "validation_failed"]
 /** Retry once or twice, then keep the entry queued: 55P03 (form_locked_try_again) and HTTP 503 busy_retry (Retry-After 1). */
-export const RETRY_CODES = ["form_locked_try_again", "busy_retry"]
+export const RETRY_CODES = ["form_locked_try_again", "busy_retry", "database_error"]
 export const MAX_AUTO_RETRIES = 2
 export const DEFAULT_RETRY_AFTER_SECONDS = 1
 export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(normalizeServerCode(code))
@@ -26,6 +29,8 @@ export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(no
 /** An HTTP answer to a code. 503 with busy_retry is "try again"; the wait is Retry-After seconds (default 1, at most 10). */
 export function codeFromHttp(status: number, body: { code?: string; reason?: string } | undefined): string {
   if (status === 503) return "busy_retry"
+  if (status === 413) return "payload_too_large"
+  if (status === 502) return "database_error"
   return normalizeServerCode(body?.code ?? body?.reason)
 }
 export const retryAfterMs = (header: string | null | undefined): number => { const n = Number(header); return (Number.isFinite(n) && n > 0 ? Math.min(n, 10) : DEFAULT_RETRY_AFTER_SECONDS) * 1000 }

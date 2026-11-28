@@ -14,12 +14,13 @@ export function purgedNotice(days: number, language: "en" | "ar"): string {
 
 /** Why a queued submission is blocked. NOT_FOUND is the code the outbox already maps. ACCESS_REVOKED and TEMPLATE_RETIRED are
  *  stand-in names: the real DB error names are not confirmed yet. Keep the mapping in one place. */
-export type BlockedReason = "access_revoked" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
-export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "access_revoked", validation_failed: "needs_fixing", inspection_returned: "returned", revision_conflict: "needs_refresh", inspection_revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
+export type BlockedReason = "too_large" | "access_revoked" | "template_retired" | "needs_fixing" | "returned" | "needs_refresh" | "unknown"
+export const BLOCKED_REASON_BY_CODE: Record<string, BlockedReason> = { payload_too_large: "too_large", ACCESS_REVOKED: "access_revoked", FORBIDDEN: "access_revoked", site_access_lost: "access_revoked", assignment_revoked: "access_revoked", validation_failed: "needs_fixing", finding_on_hidden_question: "needs_fixing", inspection_returned: "returned", revision_conflict: "needs_refresh", inspection_revision_conflict: "needs_refresh", STALE_REVISION: "needs_refresh", TEMPLATE_RETIRED: "template_retired", NOT_FOUND: "template_retired" }
 export const blockedReason = (code?: string): BlockedReason => (code && BLOCKED_REASON_BY_CODE[code]) || "unknown"
 /** Arabic is a draft for native review. Nothing is lost: the answers stay on the device. */
 export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"): string {
   const t = {
+    too_large: { en: "This inspection is too big to send in one go. Your answers are still on this phone. Save a copy and ask your manager.", ar: "هذا التفتيش كبير جدًا ولا يمكن إرساله دفعة واحدة. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة واسأل مديرك." },
     access_revoked: { en: "Your access to this site was removed, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت إزالة وصولك إلى هذا الموقع، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     template_retired: { en: "This form was archived, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت أرشفة هذا النموذج، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     needs_fixing: { en: "Some answers need fixing. Open the inspection and check them. Your answers are still on this phone. Save a copy.", ar: "بعض الإجابات تحتاج تصحيحًا. افتح التفتيش وراجعها. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },

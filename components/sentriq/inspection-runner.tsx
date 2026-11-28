@@ -60,6 +60,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [findings, setFindings] = useState<InspectionFinding[]>(initial.findings ?? [])
   const [reply, setReply] = useState("")
   const [replyAsked, setReplyAsked] = useState(false)
+  const [confirmedHidden, setConfirmedHidden] = useState<string[]>([])
   const [pendingHide, setPendingHide] = useState<{ question: Question; value: unknown } | null>(null)
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})
@@ -78,6 +79,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [online, setOnline] = useState(!forceOffline)
   const [stillOffline, setStillOffline] = useState(false)
   const busyRetries = useRef(0)
+  const [serverProblem, setServerProblem] = useState(false)
   const busyTimer = useRef<number | undefined>(undefined)
   const flushTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => { window.clearTimeout(busyTimer.current); window.clearTimeout(flushTimer.current) }, [])
@@ -154,7 +156,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     window.clearTimeout(busyTimer.current)
     flushTimer.current = window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
-      if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true) } }
+      if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true); setServerProblem(result.code === "database_error") } }
       else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
       else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
@@ -224,7 +226,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     const saved = persist()
     if (!saved) { sending.current = false; setSubmitting(false); return }
     // Write to the device queue first, then send. Same client id on every retry.
-    outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(unchanged ? { reply: reply.trim() } : {}), droppedHidden: form ? droppedAnswers(form, values) : [] } })
+    outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(unchanged ? { reply: reply.trim() } : {}), confirmHiddenQuestionIds: confirmedHidden.filter((id) => findings.some((finding) => finding.questionId === id)), droppedHidden: form ? droppedAnswers(form, values) : [] } })
     sending.current = false; setSubmitting(false)
     runFlush(saved)
   }
@@ -315,11 +317,11 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
     <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
-    {syncState === "queued" && <p>{stillOffline ? t.stillOffline : t.syncing}</p>}
+    {syncState === "queued" && <p>{stillOffline ? (serverProblem ? t.serverProblem : t.stillOffline) : t.syncing}</p>}
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
-    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
+    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>}
     <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
@@ -390,7 +392,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
     {pendingHide && <Dialog title={t.hideFindingTitle} closeLabel={t.cancel} onClose={() => setPendingHide(null)}>
       <p>{t.hideFindingBody.replace("{q}", questionLabel(pendingHide.question, language))}</p>
-      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
+      <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={() => setPendingHide(null)}>{t.cancel}</button><button type="button" className="button-primary" onClick={() => { setConfirmedHidden((ids) => ids.includes(pendingHide.question.id) ? ids : [...ids, pendingHide.question.id]); applyAnswer(pendingHide.question, pendingHide.value); setPendingHide(null) }}>{t.hideConfirm}</button></div>
     </Dialog>}
     {flagging && <Dialog title={t.raise} closeLabel={t.cancel} onClose={() => setFlagging(null)}>
       <label>{t.title}<input data-autofocus maxLength={FINDING_TITLE_MAX} placeholder={flagging ? questionLabel(flagging, language) : undefined} value={draftFinding.title} onChange={(event) => setDraftFinding({ ...draftFinding, title: event.target.value })} /></label>
