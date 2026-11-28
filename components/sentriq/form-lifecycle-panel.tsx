@@ -1,11 +1,13 @@
 "use client"
 // Template lifecycle panel. UI only, mock only: the server decides (api.form_* RPCs).
 import { useEffect, useState } from "react"
+import { formatDateTime } from "@/lib/sentriq/format"
+import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
 import { returnInfo } from "@/lib/forms/lifecycle"
 import { noteAfterStateChange } from "@/lib/forms/lifecycle-store"
 import { availableActions, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "@/lib/forms/lifecycle"
 import type { FormDiff } from "@/lib/forms/diff"
-import { lifecycleError, lockBanner, stateLabel, t, ui, type Lang } from "@/lib/forms/lifecycle-messages"
+import { eventLabel, historyTitle, lifecycleError, lockBanner, stateLabel, t, ui, type Lang } from "@/lib/forms/lifecycle-messages"
 
 export type LifecycleHandlers = {
   onSend: (changeNote: string) => void; onWithdraw: (reason: string) => void; onApprove: () => void; onReturn: (reason: string) => void
@@ -60,6 +62,7 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
       {can.unretire && <button type="button" className="ib-secondary" onClick={handlers.onUnretire}>{t(ui.unretire, lang)}</button>}
       {can.clone && <button type="button" className="ib-secondary" onClick={handlers.onClone}>{t(ui.clone, lang)}</button>}
     </div>
+    <div className="lc-history"><strong>{t(historyTitle, lang)}</strong><ol>{[...rec.history].reverse().map((e) => <li key={e.id}><span>{t(eventLabel[e.type], lang)}{e.type === "unretired" || e.type === "retired" ? ` · v${rec.version}` : ""}</span><small>{demoActorLabel(e.actorId)} · <time dateTime={e.at}>{formatDateTime(e.at, lang)}</time>{e.reason ? <> · <bdi>{e.reason}</bdi></> : null}</small></li>)}</ol></div>
     </>}
   </section>
 }

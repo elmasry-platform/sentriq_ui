@@ -1,5 +1,5 @@
 // EN/AR strings for the template lifecycle. Arabic is a DRAFT for native review. Uses localDigits so AR_DIGITS decides the digits.
-import type { LifecycleErrorCode, LifecycleState } from "./lifecycle.ts"
+import type { LifecycleErrorCode, LifecycleEventType, LifecycleState } from "./lifecycle.ts"
 import { localDigits } from "../sentriq/format.ts"
 export type Lang = "en" | "ar"
 
@@ -18,6 +18,16 @@ const errors: Record<LifecycleErrorCode, { en: string; ar: string }> = {
 }
 export const lifecycleError = (code: LifecycleErrorCode, lang: Lang) => localDigits(errors[code][lang], lang)
 
+/** History line per event. The server logs un-retire as status "published" with summary.event = "unretired" (DE 077, relayed by Reviewer 338): it must read "Un-retired", not "Published". */
+export const eventLabel: Record<LifecycleEventType, { en: string; ar: string }> = {
+  created: { en: "Created", ar: "أُنشئ" }, edited: { en: "Edited (new version)", ar: "عُدّل (نسخة جديدة)" }, submitted: { en: "Sent for approval", ar: "أُرسل للاعتماد" }, withdrawn: { en: "Withdrawn", ar: "سُحب" },
+  returned: { en: "Returned for changes", ar: "أُعيد للتعديل" }, approved: { en: "Approved", ar: "اعتُمد" }, published: { en: "Published", ar: "نُشر" }, retired: { en: "Retired", ar: "أُوقف" },
+  unretired: { en: "Un-retired", ar: "أُلغي إيقافه" }, cloned: { en: "Cloned", ar: "نُسخ" }, preview_opened: { en: "Preview opened", ar: "فُتحت المعاينة" },
+}
+/** The label for a server History row: status + summary.event. summary.event wins when it is a known name. */
+export const historyLabel = (status: string, summaryEvent?: string): { en: string; ar: string } =>
+  (summaryEvent && (eventLabel as Record<string, { en: string; ar: string }>)[summaryEvent]) || (eventLabel as Record<string, { en: string; ar: string }>)[status] || { en: status, ar: status }
+export const historyTitle = { en: "History", ar: "السجل" }
 export const stateLabel: Record<LifecycleState, { en: string; ar: string }> = {
   draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "بانتظار الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "موقوف" },
 }

@@ -594,3 +594,8 @@
 .ux-flag-pick .ux-flag-row input { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; margin-top: 2px; accent-color: var(--teal); }
 .ux-flag-pick .ux-flag-num { flex: none; min-width: 24px; font-weight: 700; color: var(--teal); }
 .ux-flag-pick .ux-flag-text { flex: 1; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.lc-history { margin-top: 12px; border-top: 1px solid var(--line, #e2e8f0); padding-top: 10px }
+.lc-history ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px }
+.lc-history li { display: grid; gap: 1px; font-size: 13px }
+.lc-history small { color: #475569; font-size: 12px }
