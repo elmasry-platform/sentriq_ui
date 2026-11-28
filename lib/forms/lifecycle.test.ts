@@ -109,6 +109,6 @@ test("retire needs a reason of 5+ characters, un-retire returns to published, bo
   const gone = retire(pub, approver, "Replaced by v2 form"); assert.equal(gone.state, "retired"); assert.equal(gone.history.at(-1)!.reason, "Replaced by v2 form")
   assert.equal(code(() => unretire(pub, approver)), "form_status_transition_not_allowed")
   assert.equal(code(() => unretire(gone, { id: "x", canRetire: false })), "no_permission")
-  const back = unretire(gone, approver); assert.equal(back.state, UNRETIRE_TARGET); assert.equal(UNRETIRE_TARGET, "draft"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
+  const back = unretire(gone, approver); assert.equal(back.state, UNRETIRE_TARGET); assert.equal(UNRETIRE_TARGET, "published"); assert.equal(back.version, gone.version); assert.equal(back.hasPublished, true); assert.equal(back.history.at(-1)?.to, "published"); assert.equal(back.history.at(-1)?.from, "retired"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
   assert.equal(availableActions(gone, approver, ctx).unretire, true); assert.equal(availableActions(pub, approver, ctx).unretire, false)
 })
