@@ -333,7 +333,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "queued" && isWaitCode(outbox.entry(record.id)?.lastError) && <p role="status">{blockedReasonText("wait_rate", language)}</p>}
     {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
-    {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code" dir="ltr">{t.referenceLabel}: {outbox.entry(record.id)?.lastError}</small>}
+    {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code">{t.referenceLabel}: <bdi dir="ltr">{outbox.entry(record.id)?.lastError}</bdi></small>}
     {syncState === "blocked" && (["needs_reply", "reply_required_when_unchanged", "reply_invalid"].includes(blockedReason(outbox.entry(record.id)?.lastError))
       ? <div className="ux-success-actions"><button type="button" className="button-primary" onClick={backToEdit}>{t.openInspection}</button><button type="button" className="button-outline" onClick={saveCopy}>{t.saveCopy}</button></div>
       : <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>)}

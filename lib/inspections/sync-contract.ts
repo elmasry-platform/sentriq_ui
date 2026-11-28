@@ -80,7 +80,7 @@ export function syncWaitPlan(status: number, retryAfterHeader: string | null | u
   return { action: "wait", delayMs: MIN }
 }
 
-/** One element of the sync response results[]. Backend (233c68f/1593b8b): a result with status "rejected" and reason "validation_failed" carries `blocking: true` (exact key, boolean). */
+/** One element of the sync response results[]. The `blocking: true` field (exact key, boolean) on a "rejected" / "validation_failed" result is real (Backend 233c68f). Treating it as blocked and never retrying is the Reviewer's recommendation, not a decision by Mohamed. */
 export type SyncResultItem = { status: string; reason?: string; blocking?: boolean; clientOpId?: string; inspectionId?: string }
 /** Maps a rejected sync result to what the outbox needs. blocking is kept only when the server sent exactly true. Applied results are not mapped here. */
 export function rejectedToOpResult(item: SyncResultItem): { ok: false; code: string; blocking?: boolean } | undefined {

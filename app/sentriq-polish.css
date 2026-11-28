@@ -588,4 +588,4 @@
 .lc-retire-box { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid #c9a227; border-radius:8px; background:#fff8e1; }
 .lc-retire-box .lc-actions { display:flex; gap:8px; flex-wrap:wrap; }
 
-.ux-ref-code { display: block; margin-top: 0.75rem; }
+.ux-success .ux-ref-code { display: block; margin-top: 10px; }
