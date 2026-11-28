@@ -366,7 +366,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {purgeNote}
     {!online && <p className="inspection-offline" role="status"><WifiOff size={15} aria-hidden="true" />{t.offline}</p>}
     {openReturn && <div className="runner-returned" role="note"><strong>{t.returnedTitle}</strong><p dir="auto">{openReturn.reason}</p><small>{flaggedIds.size ? t.returnedFlagged : t.returnedAny}</small>
-      {resubmit !== "ok" && <p id="resubmit-block" role={replyAsked ? "alert" : "note"} className="inspection-alert">{resubmit === "only_unflagged" ? t.noChangeOnlyUnflagged : flaggedIds.size ? t.noChangeFlagged : t.noChangeAny}</p>}
+      {resubmit !== "ok" && <p id="resubmit-block" role={replyAsked ? "alert" : "note"} className={replyAsked ? "inspection-alert" : "inspection-offline"}>{resubmit === "only_unflagged" ? t.noChangeOnlyUnflagged : flaggedIds.size ? t.noChangeFlagged : t.noChangeAny}</p>}
       <label>{t.replyOptional}<textarea value={reply} maxLength={MAX_REPLY_LENGTH} onChange={(event) => setReply(clampReply(event.target.value))} aria-describedby="reply-hint" /><small id="reply-hint">{t.replyOptionalHint}</small></label></div>}
     {message && <p className="inspection-alert" role="alert">{message}</p>}
     {conflict && <div className="inspection-conflict" role="alert"><strong>{t.conflict}</strong>
