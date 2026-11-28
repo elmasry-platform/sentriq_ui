@@ -121,3 +121,10 @@ export function availableActions(rec: FormLifecycle, actor: Actor, ctx: Approval
     approveBlockedBecauseAuthor: rec.state === "in_approval" && !!actor.canApprove && author && !singleApproverActive(ctx),
   }
 }
+
+/** The reviewer's return, shown to the author until the next send. Draft only; the newest of "returned" and "submitted" decides. */
+export function returnInfo(rec: FormLifecycle): { reason: string; actorId: string; at: string } | undefined {
+  if (rec.state !== "draft") return undefined
+  const last = [...rec.history].reverse().find((e) => e.type === "returned" || e.type === "submitted")
+  return last && last.type === "returned" ? { reason: last.reason ?? "", actorId: last.actorId, at: last.at } : undefined
+}
