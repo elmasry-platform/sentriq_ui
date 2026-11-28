@@ -58,8 +58,9 @@ export function resubmitCheck(flaggedQuestionIds: string[], changedQuestionIds: 
 /** GPS questions accept typed coordinates only when the form allows it (config.manualEntry === true). Default. */
 export const GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG = true
 
-/** Digits in the Arabic UI. One switch for every number and date. Open: HSE advisor says western (Egyptian UI norm), brief C2-15 says Arabic-Indic. Default western until decided. */
-export const AR_DIGITS: "western" | "arabic_indic" = "western"
+/** Digits follow the display language (Mohamed 28 Nov 5:28 PM, relayed by Main): Arabic-Indic in Arabic, 0123 in English. One switch for every number, date, time, percent and counter.
+ *  API and DB always carry ASCII digits: typed Arabic-Indic digits are turned into ASCII before validation and storage (normalizeDigits). Codes and ids (INS-2026-4459) stay ASCII, open question for Mohamed. */
+export const AR_DIGITS: "western" | "arabic_indic" = "arabic_indic"
 
 /** Shortest reason a reviewer must give when returning. */
 export const MIN_RETURN_REASON_LENGTH = 5

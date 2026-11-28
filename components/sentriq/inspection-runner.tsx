@@ -21,7 +21,7 @@ import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChang
 import { changedQuestions, MAX_REPLY_LENGTH, clampReply, resubmitCheck, type ResubmitCheck } from "@/lib/inspections/policy"
 import { GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG, HIDDEN_ANSWER_RULE } from "@/lib/inspections/policy"
 import { differingAnswers, SyncConflict, type ConflictItem } from "@/components/sentriq/sync-conflict"
-import { errorMessage, formatNumber, localDigits, plural, type Language } from "@/lib/sentriq/format"
+import { errorMessage, formatDateTime, formatTime, formatNumber, localDigits, normalizeNumberInput, NORMALIZED_INPUT_TYPES, plural, type Language } from "@/lib/sentriq/format"
 import { words } from "@/lib/sentriq/inspections-i18n"
 import { demoActorLabel } from "@/lib/sentriq/demo-permissions"
 import { FINDING_TITLE_MAX, FLUSH_MIN_VISIBLE_MS } from "@/lib/inspections/policy"
@@ -130,7 +130,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const mark = (id: string) => setTouched((current) => new Set(current).add(id))
   const applyAnswer = (question: Question, value: unknown) => { setAnswers((current) => ({ ...current, [question.id]: value })); mark(question.id); setSaveState("dirty") }
   // Hiding a question that has a finding never deletes the finding. The person confirms first.
-  const setAnswer = (question: Question, value: unknown) => {
+  const setAnswer = (question: Question, rawValue: unknown) => {
+    const value = typeof rawValue === "string" && NORMALIZED_INPUT_TYPES.includes(question.type) ? normalizeNumberInput(rawValue) : rawValue // typed Arabic-Indic digits become ASCII before validation and storage
     { const hiddenIds = form ? hiddenIdsForChange(form, values, question.id, value, findings) : []; if (form && hiddenIds.length) { setPendingHide({ question, value, hiddenIds }); return } }
     applyAnswer(question, value)
   }
@@ -146,7 +147,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     try {
       const next = inspectionRepository.saveDraft(record.id, rowsFor(false), record.revision, findings)
       setRecord(next); onChange(next); setConflict(false); setMessage("")
-      setSavedTime(new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { hour: "2-digit", minute: "2-digit" }).format(new Date()))
+      setSavedTime(formatTime(new Date().toISOString(), language))
       setSaveState("saved")
       return next
     } catch (error) {
@@ -431,6 +432,6 @@ function formatReviewAnswer(question: Question, value: unknown, language: Langua
   if (typeof value === "boolean") return value ? t.yes : t.no
   if (question.type === "single_select" || question.type === "multi_select") return (Array.isArray(value) ? value : [value]).map((id) => question.config.choices?.find((choice) => choice.id === id)?.label[language] ?? String(id)).join(language === "ar" ? "، " : ", ")
   if (Array.isArray(value)) return value.map((file) => (typeof file === "string" ? file : (file as File).name ?? "Evidence")).join(language === "ar" ? "، " : ", ")
-  if (question.type === "datetime" && typeof value === "string") { const d = new Date(value); if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(d) }
+  if (question.type === "datetime" && typeof value === "string") { const d = new Date(value); if (!Number.isNaN(d.getTime())) return formatDateTime(d.toISOString(), language) }
   return String(value)
 }

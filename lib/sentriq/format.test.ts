@@ -40,3 +40,20 @@ test("Arabic UI uses Arabic-Indic digits everywhere, English stays Latin", () =>
   assert.equal(localDigits("10 أحرف", "ar"), indic ? "١٠ أحرف" : "10 أحرف"); assert.equal(localDigits("10 chars", "en"), "10 chars")
   assert.equal(fmtNum(7, "ar"), localDigits("7", "ar")) // numbers and texts follow the same switch
 })
+
+import { normalizeDigits, normalizeNumberInput, NORMALIZED_INPUT_TYPES, formatPercent, formatTime } from "./format.ts"
+import { charCount } from "../inspections/policy.ts"
+test("gate 327-8: Arabic-Indic digits in Arabic, 0123 in English, ASCII for storage", () => {
+  assert.equal(AR_DIGITS, "arabic_indic")
+  assert.equal(fmtNum(1234, "ar"), "١٬٢٣٤"); assert.equal(fmtNum(1234, "en"), "1,234")
+  assert.equal(localDigits("3/150", "ar"), "٣/١٥٠"); assert.equal(localDigits("٣/١٥٠", "en"), "3/150") // English never shows Arabic-Indic
+  assert.equal(formatPercent(0.5, "ar"), "٥٠٪؜"); assert.equal(formatPercent(0.5, "en"), "50%")
+  assert.match(formatTime("2026-11-28T14:05:00Z", "ar", "UTC"), /[٠-٩]/); assert.match(formatTime("2026-11-28T14:05:00Z", "en", "UTC"), /^[0-9: APM]+$/)
+  assert.equal(normalizeDigits("٣٠٫٥ و ۱۲"), "30٫5 و 12") // digits only: the Arabic decimal mark is left for the field parser
+  assert.equal(normalizeDigits("INS-2026-4459"), "INS-2026-4459")
+  assert.equal(charCount("١٢٣٤٥"), 5); assert.equal(charCount("12345"), 5) // 5 and 10 character rules count Arabic digits as characters
+})
+test("numeric input: Arabic digits, decimal mark and thousands mark become ASCII; free text is left alone", () => {
+  assert.equal(normalizeNumberInput("٣٠٫٥"), "30.5"); assert.equal(normalizeNumberInput("١٬٢٠٠"), "1200"); assert.equal(normalizeNumberInput("٣٠٫١٢٣، ٣١٫٤٥"), "30.123, 31.45")
+  assert.ok(NORMALIZED_INPUT_TYPES.includes("gps") && !NORMALIZED_INPUT_TYPES.includes("long_text") && !NORMALIZED_INPUT_TYPES.includes("short_text"))
+})
