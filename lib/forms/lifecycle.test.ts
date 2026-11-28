@@ -108,7 +108,8 @@ test("retire needs a reason of 5+ characters, un-retire returns to published, bo
   assert.equal(code(() => retire(pub, approver, "no")), "form_reason_required")
   const gone = retire(pub, approver, "Replaced by v2 form"); assert.equal(gone.state, "retired"); assert.equal(gone.history.at(-1)!.reason, "Replaced by v2 form")
   assert.equal(code(() => unretire(pub, approver)), "form_status_transition_not_allowed")
-  assert.equal(code(() => unretire(gone, { id: "x", canRetire: false })), "no_permission")
+  assert.equal(code(() => unretire(gone, { id: "x", canRetire: false })), "form_unretire_not_permitted")
+  assert.equal(code(() => unretire({ ...gone, hasPublished: false }, approver)), "form_unretire_version_mismatch")
   const back = unretire(gone, approver); assert.equal(back.state, UNRETIRE_TARGET); assert.equal(UNRETIRE_TARGET, "published"); assert.equal(back.version, gone.version); assert.equal(back.hasPublished, true); assert.equal(back.history.at(-1)?.to, "published"); assert.equal(back.history.at(-1)?.from, "retired"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
   assert.equal(availableActions(gone, approver, ctx).unretire, true); assert.equal(availableActions(pub, approver, ctx).unretire, false)
 })
@@ -119,4 +120,11 @@ test("History label: summary.event unretired reads Un-retired even when the stat
   assert.equal(historyLabel("published").en, "Published")
   assert.equal(historyLabel("published", "something_new").en, "Published") // unknown event name: fall back to the status
   assert.equal(eventLabel.unretired.en, "Un-retired"); assert.ok(eventLabel.unretired.ar.length > 3)
+})
+
+test("un-retire server errors: 403 and 409 map to their own EN and AR messages", async () => {
+  const { unretireCodeFromHttp } = await import("./lifecycle.ts"), { lifecycleError } = await import("./lifecycle-messages.ts")
+  assert.equal(unretireCodeFromHttp(403, { code: "form_unretire_not_permitted" }), "form_unretire_not_permitted"); assert.equal(unretireCodeFromHttp(409, { reason: "form_unretire_version_mismatch" }), "form_unretire_version_mismatch")
+  assert.equal(unretireCodeFromHttp(403), "form_unretire_not_permitted"); assert.equal(unretireCodeFromHttp(409), "form_unretire_version_mismatch"); assert.equal(unretireCodeFromHttp(400, { code: "other" }), null)
+  for (const c of ["form_unretire_not_permitted", "form_unretire_version_mismatch"] as const) { assert.match(lifecycleError(c, "en"), /un-retire|published/); assert.match(lifecycleError(c, "ar"), /[ء-ي]/) }
 })
