@@ -37,7 +37,8 @@ test("in approval survives a reload (saved in the store, read again)", () => {
 
 test("toolbar Publish never publishes: the creator sends for approval and cannot approve", () => {
   const creator = demoActorForRole("company_admin")
-  const res = publishRequest(newLifecycle("f2", creator.id), creator, 0)
+  assert.equal(publishRequest(newLifecycle("f2", creator.id), creator, 0).kind, "needs_note")
+  const res = publishRequest(newLifecycle("f2", creator.id), creator, 0, "First version")
   assert.equal(res.kind, "sent")
   if (res.kind !== "sent") return
   assert.equal(res.next.state, "in_approval")
@@ -45,9 +46,9 @@ test("toolbar Publish never publishes: the creator sends for approval and cannot
   const other = tryApprove(res.next, demoActorForRole("reviewer_1"), { activeEligibleApprovers: 1 })
   assert.equal(other.ok, true)
 })
-test("Publish by a role without approve rights still only sends; a published-before template needs a change note", () => {
+test("Publish by a role without approve rights also needs a note, then only sends", () => {
   const insp = demoActorForRole("inspector")
-  assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 0).kind, "sent")
-  const had = { ...newLifecycle("f4", "x"), hasPublished: true }
-  assert.equal(publishRequest(had, insp, 0).kind, "needs_note")
+  assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 0).kind, "needs_note")
+  assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 0, "First version").kind, "sent")
+  assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 2, "First version").kind, "error")
 })

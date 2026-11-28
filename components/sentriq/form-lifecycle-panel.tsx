@@ -9,11 +9,13 @@ export type LifecycleHandlers = {
   onSend: (changeNote: string) => void; onWithdraw: (reason: string) => void; onApprove: () => void; onReturn: (reason: string) => void
   onRetire: (reason: string) => void; onClone: () => void; onOpenPreview: () => void
 }
-export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitleOf, problems = [], onJump, lang, error, handlers }: {
+export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitleOf, problems = [], onJump, lang, error, handlers, openSignal = 0 }: {
+  openSignal?: number
   rec: FormLifecycle; actor: Actor; ctx: ApprovalContext; diff?: FormDiff; titleOf: (id: string) => string; sectionTitleOf: (id: string) => string; problems?: { questionId?: string; text: string }[]; onJump: (questionId: string) => void; lang: Lang; error?: LifecycleErrorCode; handlers: LifecycleHandlers
 }) {
   const [note, setNote] = useState(""), [reason, setReason] = useState("")
   const [open, setOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1100)
+  useEffect(() => { if (openSignal) setOpen(true) }, [openSignal])
   useEffect(() => { if (error || problems.length) setOpen(true) }, [error, problems.length])
   const can = availableActions(rec, actor, ctx)
   const banner = lockBanner[rec.state]
