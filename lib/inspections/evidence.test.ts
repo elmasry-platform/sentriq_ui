@@ -25,8 +25,8 @@ test("extension tricks and extra types (name/type check only)", () => {
 })
 test("allowlist: only listed photo and file types, judged on the cleaned name", () => {
   const b = (name: string, type = "") => checkEvidence({ name, type, size: 1 })
-  for (const n of ["a.jpg", "a.JPEG", "a.png", "a.heic", "a.pdf"]) assert.equal(b(n), undefined, n)
-  for (const n of ["noext", "a.doc", "a.gif", "a.json", "a.rtf", "a.zip", "a.7z", "a.webp", "a.txt", "a.csv", "a.docx", "a.xlsx", "a.pptx"]) assert.equal(b(n), "evidence_type_not_allowed", n)
+  for (const n of ["a.jpg", "a.JPEG", "a.png", "a.pdf"]) assert.equal(b(n), undefined, n)
+  for (const n of ["noext", "a.doc", "a.gif", "a.json", "a.rtf", "a.zip", "a.7z", "a.webp", "a.heic", "a.HEIC", "a.heif", "a.txt", "a.csv", "a.docx", "a.xlsx", "a.pptx"]) assert.equal(b(n), "evidence_type_not_allowed", n)
   assert.equal(b("a.exe\u200b"), "evidence_executable_blocked"); assert.equal(b("a.ex\u200be"), "evidence_executable_blocked"); assert.equal(b("a.exe\u202f"), "evidence_executable_blocked")
   assert.equal(b("a.exe::$DATA"), "evidence_executable_blocked"); assert.equal(b("a.exe::$data."), "evidence_executable_blocked")
   assert.equal(b("a.exe\0.jpg"), "evidence_type_not_allowed"); assert.equal(b("a.jpg\0"), "evidence_type_not_allowed")

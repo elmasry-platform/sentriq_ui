@@ -227,13 +227,13 @@ test("review stages: default 3, 0 to 3 accepted, 4 / -1 / 2.5 refused with revie
   assert.equal(localizeValidation(bad(4)[0].message, "en"), reviewStagesError("en")); assert.equal(localizeValidation(bad(4)[0].message, "ar"), reviewStagesError("ar"))
 })
 
-test("photo/file defaults: JPEG, PNG, HEIC and PDF only (no webp); heif counts as heic; photo 10 MB, file 25 MB", async () => {
+test("photo/file defaults: JPEG, PNG and PDF only (no webp, no heic, no heif); photo 10 MB, file 25 MB", async () => {
   const { defaultConfig } = await import("./domain.ts")
   const photo = defaultConfig("photo") as { mimeTypes: string[]; maxBytes: number }, file = defaultConfig("file") as { mimeTypes: string[]; maxBytes: number }
-  assert.deepEqual(photo.mimeTypes, ["image/jpeg", "image/png", "image/heic"]); assert.equal(photo.maxBytes, 10 * 1024 * 1024)
+  assert.deepEqual(photo.mimeTypes, ["image/jpeg", "image/png"]); assert.equal(photo.maxBytes, 10 * 1024 * 1024)
   assert.deepEqual(file.mimeTypes, ["application/pdf"]); assert.equal(file.maxBytes, 25 * 1024 * 1024)
   const q = createQuestion("photo", "s1"); q.config = { ...photo, maxFiles: 5 }
   const f = (type: string) => [{ type, size: 100 } as File]
-  assert.equal(validateAnswer(q, f("image/heic")), undefined); assert.equal(validateAnswer(q, f("image/heif")), undefined)
+  assert.equal(validateAnswer(q, f("image/png")), undefined); assert.equal(validateAnswer(q, f("image/heic")), "A selected file has an unsupported type."); assert.equal(validateAnswer(q, f("image/heif")), "A selected file has an unsupported type.")
   assert.equal(validateAnswer(q, f("image/webp")), "A selected file has an unsupported type.")
 })
