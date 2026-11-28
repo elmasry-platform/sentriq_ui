@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/sentriq/app-link"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { ArrowLeft, ArrowRight, Building2, CircleAlert, Mail, Plus, Search, ShieldCheck, UserRound, Users, X } from "lucide-react"
 import { Dialog } from "@/components/sentriq/dialog"

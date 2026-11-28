@@ -144,3 +144,11 @@
 .demo-field{display:flex;flex-direction:column;gap:6px;margin:18px 0}
 .demo-field select{min-height:44px;padding:0 12px;border:1px solid var(--line);background:#fff;font:inherit}
 .demo-reset{background:none;border:0;cursor:pointer;margin-top:14px}
+.demo-shell{min-height:100vh;background:var(--page,#F3F1EA);color:#19262d}
+.demo-shell-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(14px,4vw,32px);border-bottom:1px solid #dcd9d0;background:#fbfaf6}
+.demo-shell-tools{display:flex;gap:10px;align-items:center;font-size:13px}
+.demo-shell-tools select,.demo-shell-tools button{min-height:40px;padding:0 10px;border:1px solid #dcd9d0;background:#fff;font:inherit}
+.demo-shell-nav{display:flex;gap:6px;overflow-x:auto;padding:8px clamp(14px,4vw,32px);border-bottom:1px solid #dcd9d0;background:#fbfaf6}
+.demo-shell-nav a{white-space:nowrap;padding:10px 14px;text-decoration:none;color:#19262d;border-bottom:2px solid transparent;font-weight:500}
+.demo-shell-nav a.active{border-bottom-color:#B4502B;font-weight:700}
+.demo-shell-main{padding:clamp(14px,3vw,28px)}

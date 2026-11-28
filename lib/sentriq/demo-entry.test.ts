@@ -5,8 +5,8 @@ import { demoRoles } from "./dashboard-service.ts"
 
 test("demo entry: banner text, roles exist, paths stay under /app list pages", () => {
   assert.equal(DEMO_BANNER.en, "Demo Mode - Sample Data"); assert.ok(DEMO_BANNER.ar.length > 10)
-  for (const r of DEMO_ENTRY_ROLES) { assert.ok(demoRoles.some((d) => d.value === r.value)); assert.match(r.path, /^\/app\/(my-work|reviews|inspections|forms)$/) }
-  assert.equal(demoEntryPath("nope"), "/app/inspections")
+  for (const r of DEMO_ENTRY_ROLES) { assert.ok(demoRoles.some((d) => d.value === r.value)); assert.match(r.path, /^\/demo\/(my-work|reviews|inspections|forms)$/) }
+  assert.equal(demoEntryPath("nope"), "/demo/inspections")
 })
 function fake(init: Record<string, string>) { const m = new Map(Object.entries(init)); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => { m.delete(k) } } }
 test("reset removes only demo-prefixed keys (language kept); the real outbox and wipe keys survive", () => {
