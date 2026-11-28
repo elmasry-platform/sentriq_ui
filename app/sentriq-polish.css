@@ -551,3 +551,10 @@
   .inspection-record-id, .inspection-record-title { display: inline-flex; align-items: center; min-height: 44px; }
   .my-work-queue-view { display: inline-flex; align-items: center; }
 }
+/* F55: inspection list toolbar on small screens: search takes the full row, filter chips wrap (no hidden sideways scroll). */
+@media (max-width: 760px) {
+  .inspection-toolbar { flex-direction: column; align-items: stretch; }
+  .inspection-search { width: 100%; }
+  .inspection-search input { width: 100%; }
+  .inspection-filter-tabs { flex-wrap: wrap; overflow: visible; }
+}
