@@ -17,6 +17,11 @@ export const cleanMeta = <T extends { reply?: string } | undefined>(meta: T): T 
 /** Never auto-deleted: blocked entries, held entries (waiting for server support, or holding flags/reply while the server flags are off) and conflicts. */
 export const isProtectedFromPurge = (row: Pick<OutboxEntry, "state" | "lastError" | "findings" | "meta">): boolean =>
   row.state === "blocked" || row.state === "conflict" || row.lastError === WAITING_FOR_SERVER || (!SERVER_ACCEPTS_FINDINGS && (row.findings?.length ?? 0) > 0) || (!SERVER_ACCEPTS_REPLY && !!row.meta?.reply)
+/** The purge needs the warning to have been shown at least this long before. */
+export const OUTBOX_WARN_MIN_HOURS = 24
+/** Purge rule: older than the limit AND warned at least 24 h ago. Protected entries never. An entry that was never warned is kept (and warned on next show). */
+export const isPurgeable = (row: OutboxEntry, now = Date.now()): boolean =>
+  !isProtectedFromPurge(row) && Date.parse(row.queuedAt) < now - OUTBOX_MAX_AGE_DAYS * 86_400_000 && !!row.warnedAt && Date.parse(row.warnedAt) <= now - OUTBOX_WARN_MIN_HOURS * 3_600_000
 /** Entries that will be purged soon: whole days left (at least 1) when they are within OUTBOX_WARN_DAYS of the limit. Protected entries never appear. */
 export function expiringSoon(rows: OutboxEntry[], now = Date.now()): Array<{ inspectionId: string; daysLeft: number }> {
   const day = 86_400_000
@@ -71,7 +76,7 @@ export type BatchRepository = { applyOps(inspectionId: string, ops: BatchOp[]): 
 export const firstRejection = (results: OpResult[]): string | undefined => { const bad = results.filter((r): r is { ok: false; code: string } => !r.ok); return (bad.find((r) => r.code !== "previous_op_rejected") ?? bad[0])?.code }
 export const WAITING_FOR_SERVER = "waiting_for_server_support"
 export type OutboxState = "queued" | "syncing" | "conflict" | "blocked"
-export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string }
+export type OutboxEntry = { clientId: string; inspectionId: string; expectedRevision: number; answers: InspectionAnswer[]; findings: InspectionFinding[]; meta?: SubmitMeta; fingerprint: string; state: OutboxState; attempts: number; queuedAt: string; lastError?: string; /** When the person was first shown the purge warning. An entry is purged only 24 h after this. */ warnedAt?: string }
 export type FlushResult = { inspectionId: string; outcome: "submitted" | "conflict" | "blocked" | "offline" | "busy"; record?: InspectionRecord; code?: string; retryAfter?: string }
 export type OutboxScope = { userId: string; workspaceId: string }
 type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem" | "key" | "length">>
@@ -114,8 +119,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
     if (!store) return []
     try {
       const parsed = JSON.parse(store.getItem(key) ?? "[]"); if (!Array.isArray(parsed)) return []
-      const oldest = Date.now() - OUTBOX_MAX_AGE_DAYS * 86_400_000
-      const fresh = (parsed as OutboxEntry[]).filter((row) => isProtectedFromPurge(row) || !(Date.parse(row.queuedAt) < oldest))
+      const fresh = (parsed as OutboxEntry[]).filter((row) => !isPurgeable(row))
       if (fresh.length !== parsed.length) {
         store.setItem(key, JSON.stringify(fresh))
         // Remember that answers were removed, so the person is told (never a silent loss). The draft record stays.
@@ -180,7 +184,12 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
   /** How many queued submissions the purge removed since the person last saw the message. Reading clears it. */
   const takePurged = (): number => { if (!store) return 0; read(); const n = Number(store.getItem(noticeKey) ?? 0); if (n > 0) store.setItem(noticeKey, "0"); return n }
   /** Warn before deletion: entries of this person that the purge will remove within OUTBOX_WARN_DAYS. */
-  const expiring = (): Array<{ inspectionId: string; daysLeft: number }> => expiringSoon(read())
+  const expiring = (): Array<{ inspectionId: string; daysLeft: number }> => {
+    const rows = read(), soon = expiringSoon(rows), ids = new Set(soon.map((x) => x.inspectionId))
+    const stamp = rows.filter((row) => ids.has(row.inspectionId) && !row.warnedAt)
+    if (stamp.length) { const at = new Date().toISOString(); write(rows.map((row) => (stamp.includes(row) ? { ...row, warnedAt: at } : row))) } // the warning is being shown now
+    return soon
+  }
   return { takePurged, read, entry, enqueue, discard, exportBlocked, flush, expiring }
 }
 export type Outbox = ReturnType<typeof createOutbox>
