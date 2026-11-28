@@ -1,5 +1,6 @@
 "use client"
 
+import { IsoDateInput } from "@/components/sentriq/iso-date-input"
 import { useEffect, useMemo, useState } from "react"
 import { Check, Copy, Eye, Plus, Save, Trash2, X } from "lucide-react"
 import { answerableCount, calculateLocalScore, canAddAnswerable, createQuestion, emptyForm, evaluateConditions, evaluateFormula, getQuestionRuntimeStates, FIELD_TYPES, RUNNER_FIELD_TYPES, newId, roundCalculated, validateAnswer, validateForm, type ChildField, type FieldType, type FormDefinition, type Question } from "@/lib/forms/domain"
@@ -15,12 +16,6 @@ import { fieldsCount, trBuilder } from "@/lib/forms/builder-i18n"
 
 const labels: Record<FieldType, string> = { short_text: "Short text", long_text: "Long text", integer: "Integer", decimal: "Decimal", date: "Date", time: "Time", datetime: "Date & time", boolean: "Yes / No", single_select: "Single select", multi_select: "Multi-select", reference: "Reference", user: "User", site: "Site", location: "Location", photo: "Photo", file: "File", attestation: "Attestation", signature: "Signature drawing", instruction: "Instruction", gps: "GPS coordinates", barcode_qr: "Barcode / QR", calculated: "Calculated", repeat_group: "Repeat group" }
 /** A date typed as YYYY-MM-DD (left to right in both languages). The native date box shows mm/dd/yyyy in Arabic, so it is not used. Commits only a real date or an empty box. */
-function IsoDateInput({ value, onCommit, disabled }: { value: string; onCommit: (v: string) => void; disabled?: boolean }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-  const valid = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return !!m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === v }
-  return <input type="text" dir="ltr" inputMode="numeric" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" aria-invalid={text !== "" && !valid(text)} disabled={disabled} value={text} onChange={(e) => { setText(e.target.value); if (e.target.value === "" || valid(e.target.value)) onCommit(e.target.value) }} />
-}
 const val = (q: Question, key: string, fallback = "") => String(q.config[key] ?? fallback)
 export function InspectionBuilder({ onClose, formId, language = "en", demoState }: { onClose: () => void; formId?: string; language?: "en" | "ar"; /** Demo fixture only: open the screen as if the template was already sent for approval. */ demoState?: "in_approval" }) {
   const rtl = language === "ar"

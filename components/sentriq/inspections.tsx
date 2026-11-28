@@ -1,5 +1,6 @@
 "use client"
 
+import { IsoDateInput } from "@/components/sentriq/iso-date-input"
 import { isSkewed, skewMinutes, skewNote } from "@/lib/inspections/clock"
 import { actionHref, inspectionHref, reviewHref, runHref } from "@/lib/sentriq/routes"
 import { FlagPhotoList } from "./flag-photo-list"
@@ -170,7 +171,7 @@ function NewInspectionDialog({ templates, language, role, workspaceId, onClose }
     <p className="ux-dialog-hint">{t.newHint}</p>
     <label>{t.chooseForm}<select data-autofocus value={formId} onChange={(event) => setFormId(event.target.value)}>{templates.map((template) => <option key={template.id} value={template.id}>{template.title[language]} · v{template.version}</option>)}</select></label>
     <label>{t.chooseSite}<select value={siteId} onChange={(event) => setSiteId(event.target.value)}>{sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select></label>
-    <label>{t.due}<input type="date" value={dueAt} onChange={(event) => setDueAt(event.target.value)} /></label>
+    <label>{t.due}<IsoDateInput value={dueAt} onCommit={setDueAt} /></label>
     {error && <p role="alert" className="inspection-alert">{error}</p>}
     <div className="inspection-modal-actions"><button type="button" className="button-outline" onClick={onClose}>{t.cancel}</button><button type="button" className="button-primary" disabled={!formId || !siteId} onClick={create}>{t.create}</button></div>
   </Dialog>
