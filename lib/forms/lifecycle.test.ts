@@ -6,7 +6,7 @@ import { compareVersions } from "./diff.ts"
 import { createQuestion, emptyForm, reviewState } from "./domain.ts"
 
 const author: Actor = { id: "author", canApprove: false }, approver: Actor = { id: "approver", canApprove: true, canRetire: true, canClone: true }
-const ctx = { activeEligibleApprovers: 3 }
+const ctx = { independentReviewers: 1 }
 const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, "First version", 0)
 const code = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { code?: string }).code } }
 
@@ -36,13 +36,13 @@ test("approve needs the approve permission; a draft cannot be published directly
   assert.equal(code(() => approveAndPublish(inApproval(), { id: "someone", canApprove: false }, ctx)), "no_permission")
   assert.equal(code(() => approveAndPublish(newLifecycle("f", "a"), approver, ctx)), "form_publish_requires_approval")
 })
-test("single approver mode: only when enabled AND fewer than 2 eligible approvers; self-approval is stamped", () => {
+test("no single-approver mode: the author is always blocked; no independent reviewer blocks publish", () => {
   const rec = inApproval(), self: Actor = { id: "author", canApprove: true }
-  assert.equal(code(() => approveAndPublish(rec, self, { activeEligibleApprovers: 1 })), "form_approver_must_differ_from_author") // not enabled by the operator
-  assert.equal(code(() => approveAndPublish(rec, self, { singleApproverModeEnabled: true, activeEligibleApprovers: 2 })), "form_approver_must_differ_from_author") // a second approver exists
-  const done = approveAndPublish(rec, self, { singleApproverModeEnabled: true, activeEligibleApprovers: 1 })
-  assert.equal(done.history.find((e) => e.type === "approved")!.selfApproved, true)
-  assert.equal(approveAndPublish(rec, approver, ctx).history.find((e) => e.type === "approved")!.selfApproved, false)
+  assert.equal(code(() => approveAndPublish(rec, self, { independentReviewers: 1 })), "form_approver_must_differ_from_author")
+  assert.equal(code(() => approveAndPublish(rec, self, { independentReviewers: 0 })), "form_approver_must_differ_from_author")
+  assert.equal(code(() => approveAndPublish(rec, approver, { independentReviewers: 0 })), "form_no_independent_reviewer")
+  assert.equal(availableActions(rec, approver, { independentReviewers: 0 }).noIndependentReviewer, true)
+  assert.equal("selfApproved" in approveAndPublish(rec, approver, ctx).history.find((e) => e.type === "approved")!, false)
 })
 test("published is a fixed snapshot: edit opens a new draft at the next version; a change note is then required", () => {
   const pub = approveAndPublish(inApproval(), approver, ctx)
@@ -94,14 +94,21 @@ test("error codes are the DB names (060): do not rename without the backend", ()
 test("review due date: none, ok, overdue by calendar day", () => {
   assert.equal(reviewState({}, "2026-11-28"), "none"); assert.equal(reviewState({ reviewDueDate: "2026-11-28" }, "2026-11-28"), "ok"); assert.equal(reviewState({ reviewDueDate: "2026-11-27" }, "2026-11-28"), "overdue")
 })
-test("self-approved label has EN and AR text and the stamp comes from the event flag", async () => {
-  const { ui } = await import("./lifecycle-messages.ts")
-  assert.equal(ui.selfApproved.en, "Self-approved"); assert.ok(ui.selfApproved.ar.length > 0)
-})
 
 test("the FIRST send for approval also needs a change note of 5 characters (DB 058/060)", () => {
   const first = newLifecycle("f", "author")
   assert.equal(code(() => submitForApproval(first, author, undefined, 0)), "form_change_note_required")
   assert.equal(code(() => submitForApproval(first, author, "abcd", 0)), "form_change_note_required")
   assert.equal(submitForApproval(first, author, "abcde", 0).state, "in_approval")
+})
+
+test("retire needs a reason of 5+ characters, un-retire returns to published, both are logged", async () => {
+  const { retire, unretire } = await import("./lifecycle.ts")
+  const pub = approveAndPublish(inApproval(), approver, ctx)
+  assert.equal(code(() => retire(pub, approver, "no")), "form_reason_required")
+  const gone = retire(pub, approver, "Replaced by v2 form"); assert.equal(gone.state, "retired"); assert.equal(gone.history.at(-1)!.reason, "Replaced by v2 form")
+  assert.equal(code(() => unretire(pub, approver)), "form_status_transition_not_allowed")
+  assert.equal(code(() => unretire(gone, { id: "x", canRetire: false })), "no_permission")
+  const back = unretire(gone, approver); assert.equal(back.state, "published"); assert.deepEqual(back.history.slice(-2).map((e) => e.type), ["retired", "unretired"])
+  assert.equal(availableActions(gone, approver, ctx).unretire, true); assert.equal(availableActions(pub, approver, ctx).unretire, false)
 })

@@ -10,15 +10,16 @@ const errors: Record<LifecycleErrorCode, { en: string; ar: string }> = {
   form_change_note_required: { en: "Write a change note of at least 5 characters.", ar: "اكتب ملاحظة التغيير في 5 أحرف على الأقل." },
   form_reason_required: { en: "Write a reason of at least 5 characters.", ar: "اكتب سببًا لا يقل عن 5 أحرف." },
   form_approver_must_differ_from_author: { en: "You wrote or sent this template. Another person must approve it.", ar: "أنت كتبت هذا النموذج أو أرسلته. يجب أن يعتمده شخص آخر." },
+  form_no_independent_reviewer: { en: "No other reviewer is assigned. Ask an admin to assign one. This template cannot be published until then.", ar: "لا يوجد مراجع آخر معيّن. اطلب من المسؤول تعيين مراجع. لا يمكن نشر هذا النموذج قبل ذلك." },
   form_publish_requires_approval: { en: "Send it for approval first.", ar: "أرسله للاعتماد أولًا." },
   form_validation_failed: { en: "Fix the problems listed, then send it.", ar: "أصلح المشكلات المذكورة ثم أرسله." },
-  form_retired: { en: "This template is retired.", ar: "هذا النموذج مؤرشف." },
+  form_retired: { en: "This template is retired. Un-retire it to edit.", ar: "هذا النموذج موقوف. أعد تشغيله للتعديل." },
   no_permission: { en: "You don't have permission for this.", ar: "ليست لديك صلاحية لهذا الإجراء." },
 }
 export const lifecycleError = (code: LifecycleErrorCode, lang: Lang) => localDigits(errors[code][lang], lang)
 
 export const stateLabel: Record<LifecycleState, { en: string; ar: string }> = {
-  draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "بانتظار الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "مؤرشف" },
+  draft: { en: "Draft", ar: "مسودة" }, in_approval: { en: "In approval", ar: "بانتظار الاعتماد" }, published: { en: "Published", ar: "منشور" }, retired: { en: "Retired", ar: "موقوف" },
 }
 export const lockBanner: Partial<Record<LifecycleState, { en: string; ar: string }>> = {
   in_approval: errors.form_locked_in_approval,
@@ -26,10 +27,9 @@ export const lockBanner: Partial<Record<LifecycleState, { en: string; ar: string
 }
 export const ui = {
   send: { en: "Send for approval", ar: "أرسل للاعتماد" }, withdraw: { en: "Withdraw", ar: "اسحب" }, approve: { en: "Approve and publish", ar: "اعتمد وانشر" },
-  returnBtn: { en: "Return", ar: "أعِد" }, retire: { en: "Retire", ar: "أرشِف" }, clone: { en: "Clone", ar: "انسخ" },
+  returnBtn: { en: "Return", ar: "أعِد" }, retire: { en: "Retire", ar: "أوقِف" }, unretire: { en: "Un-retire", ar: "أعِد التشغيل" }, retireWhy: { en: "Reason for retiring (at least 5 characters). New assignments stop. Existing inspections stay.", ar: "سبب الإيقاف (5 أحرف على الأقل). تتوقف التكليفات الجديدة وتبقى الفحوصات الحالية." }, cancel: { en: "Cancel", ar: "إلغاء" }, clone: { en: "Clone", ar: "انسخ" },
   openPreview: { en: "Open preview", ar: "افتح المعاينة" }, previewNote: { en: "Optional. Opening it is logged and never blocks approval.", ar: "اختيارية. فتحها يُسجَّل ولا يمنع الاعتماد." },
   changeNote: { en: "Change note", ar: "ملاحظة التغيير" }, reason: { en: "Reason", ar: "السبب" }, diffTitle: { en: "What changed", ar: "ما الذي تغير" },
-  selfApproved: { en: "Self-approved", ar: "اعتماد ذاتي" },
   noChange: { en: "No changes from the published version.", ar: "لا تغييرات عن النسخة المنشورة." },
   sectionChanged: { en: "section changed", ar: "تغيّر القسم" }, titleChanged: { en: "Form title changed", ar: "تغيّر عنوان النموذج" }, problems: { en: "Fix before sending", ar: "أصلح قبل الإرسال" },
   newForm: { en: "New form", ar: "نموذج جديد" },

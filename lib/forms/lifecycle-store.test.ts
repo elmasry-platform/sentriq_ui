@@ -14,7 +14,7 @@ test("inspector, employee and form_designer cannot approve; admin and reviewer c
 test("dry run: the author is blocked and nothing is approved", () => {
   const author = demoActorForRole("company_admin")
   const sent = submitForApproval(newLifecycle("f1", author.id), author, "note text", 0)
-  const res = tryApprove(sent, author, { activeEligibleApprovers: 1 })
+  const res = tryApprove(sent, author, { independentReviewers: 1 })
   assert.equal(res.ok, false)
   assert.equal(sent.state, "in_approval")
 })
@@ -22,7 +22,7 @@ test("dry run: the author is blocked and nothing is approved", () => {
 test("dry run: another role can approve", () => {
   const author = demoActorForRole("company_admin")
   const sent = submitForApproval(newLifecycle("f1", author.id), author, "note text", 0)
-  const res = tryApprove(sent, demoActorForRole("reviewer_1"), { activeEligibleApprovers: 1 })
+  const res = tryApprove(sent, demoActorForRole("reviewer_1"), { independentReviewers: 1 })
   assert.equal(res.ok, true)
   if (res.ok) assert.equal(res.next.state, "published")
 })
@@ -42,8 +42,8 @@ test("toolbar Publish never publishes: the creator sends for approval and cannot
   assert.equal(res.kind, "sent")
   if (res.kind !== "sent") return
   assert.equal(res.next.state, "in_approval")
-  assert.equal(tryApprove(res.next, creator, { activeEligibleApprovers: 1 }).ok, false)
-  const other = tryApprove(res.next, demoActorForRole("reviewer_1"), { activeEligibleApprovers: 1 })
+  assert.equal(tryApprove(res.next, creator, { independentReviewers: 1 }).ok, false)
+  const other = tryApprove(res.next, demoActorForRole("reviewer_1"), { independentReviewers: 1 })
   assert.equal(other.ok, true)
 })
 test("Publish by a role without approve rights also needs a note, then only sends", () => {
