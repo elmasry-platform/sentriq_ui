@@ -19,3 +19,16 @@ export function normalizeDetailRoute(route: string, search: string): string {
   if (kind === "inspections") return mode === "run" ? `/app/inspections/${id}/run` : `/app/inspections/${id}`
   return mode === "view" ? `/app/${kind}/${id}` : `/app/${kind}`
 }
+
+/** An old-style detail path (/app/inspections/INS-1, /app/inspections/INS-1/run, /app/reviews/INS-1, /app/actions/A-1) has no file on a static host.
+ *  The 404 page sends it to the fixed shell with ?id=. Returns undefined for anything else (a real 404 stays a 404). */
+export function legacyDetailTarget(pathname: string): string | undefined {
+  const m = /^\/app\/(inspections|reviews|actions)\/([^/]+)(\/run)?\/?$/.exec(pathname)
+  if (!m) return undefined
+  const [, kind, raw, run] = m
+  let id: string; try { id = decodeURIComponent(raw) } catch { return undefined }
+  if (id === "view" || id === "run" || id === "." || id === ".." || id.includes("/") || id.includes("\\")) return undefined
+  if (kind === "inspections") return run ? runHref(id) : inspectionHref(id)
+  if (run) return undefined
+  return kind === "reviews" ? reviewHref(id) : actionHref(id)
+}

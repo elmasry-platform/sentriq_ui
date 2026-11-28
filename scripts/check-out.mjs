@@ -11,3 +11,7 @@ if (process.env.NEXT_PUBLIC_DEMO_FIXTURE !== "1") {
   if (demo.length) { console.error(`Demo fixture found in out/ (${demo.join(", ")}) but NEXT_PUBLIC_DEMO_FIXTURE is not 1. Remove it from the build.`); process.exit(1) }
   console.log("No demo fixture in out/ (flag off).")
 }
+
+// Old-style detail links are sent to the shell pages by the 404 page, so out/404.html must exist.
+if (!existsSync("out/404.html")) { console.error("out/404.html is missing: old detail links would be a plain 404."); process.exit(1) }
+console.log("404 page present (old detail links are redirected).")
