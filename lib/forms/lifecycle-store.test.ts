@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest } from "./lifecycle-store.ts"
-import { newLifecycle, submitForApproval } from "./lifecycle.ts"
+import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest, noteAfterStateChange } from "./lifecycle-store.ts"
+import { newLifecycle, submitForApproval, returnToDraft, recordEdit } from "./lifecycle.ts"
 const mem = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear(), key: () => null, length: 0 } as Storage
 
@@ -57,4 +57,18 @@ test("Publish sends once the typed note has 5+ characters; 4 characters still as
   const a = demoActorForRole("company_admin")
   assert.equal(publishRequest(newLifecycle("f5", a.id), a, 0, "abcd").kind, "needs_note")
   assert.equal(publishRequest(newLifecycle("f5", a.id), a, 0, "abcde").kind, "sent")
+})
+
+test("send, return, edit, Publish: the old note is gone, so Publish asks for a new note (no silent send)", () => {
+  const author = demoActorForRole("company_admin"), approver = demoActorForRole("reviewer_1")
+  let note = "First version"
+  const sent = publishRequest(newLifecycle("f6", author.id), author, 0, note)
+  assert.equal(sent.kind, "sent")
+  if (sent.kind !== "sent") return
+  note = noteAfterStateChange("draft", sent.next.state, note); assert.equal(note, "")
+  const back = returnToDraft(sent.next, approver, "Please fix the wording")
+  note = noteAfterStateChange(sent.next.state, back.state, "typed while in approval"); assert.equal(note, "")
+  const edited = recordEdit(back, author)
+  assert.equal(publishRequest(edited, author, 0, note).kind, "needs_note")
+  assert.equal(noteAfterStateChange("draft", "draft", "keep"), "keep")
 })

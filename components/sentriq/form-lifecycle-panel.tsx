@@ -1,6 +1,7 @@
 "use client"
 // Template lifecycle panel. UI only, mock only: the server decides (api.form_* RPCs).
 import { useEffect, useState } from "react"
+import { noteAfterStateChange } from "@/lib/forms/lifecycle-store"
 import { availableActions, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "@/lib/forms/lifecycle"
 import type { FormDiff } from "@/lib/forms/diff"
 import { lifecycleError, lockBanner, stateLabel, t, ui, type Lang } from "@/lib/forms/lifecycle-messages"
@@ -16,6 +17,8 @@ export function FormLifecyclePanel({ rec, actor, ctx, diff, titleOf, sectionTitl
 }) {
   const [note, setNote] = useState(""), [reason, setReason] = useState("")
   const [open, setOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1100)
+  const [seenState, setSeenState] = useState(rec.state)
+  useEffect(() => { if (rec.state !== seenState) { setNote(noteAfterStateChange(seenState, rec.state, note)); onNoteChange?.(noteAfterStateChange(seenState, rec.state, note)); setSeenState(rec.state) } }, [rec.state]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!openSignal) return
     setOpen(true)
