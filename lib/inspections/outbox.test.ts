@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { createOutbox, planOps, opClientId, toServerOp, firstRejection, type BatchOp, type OpResult, pendingCount, wipeAllOutboxes, wipeOtherUsers } from "./outbox.ts"
 import { LocalInspectionRepository, InspectionError } from "./repository.ts"
+import { expiringNotice } from "./messages.ts"
 
 function memoryStore() { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size } } }
 const A = { userId: "u_a", workspaceId: "ws_1" }
@@ -238,4 +239,28 @@ test("toServerOp puts deviceNowAtSend (device time when the request leaves) on e
   const ops = planOps(e).map((o) => toServerOp(o, { tenantId: "ws_1", inspectionId: record.id, deviceNowAtSend: sendAt }))
   assert.deepEqual(ops.map((o) => o.deviceNowAtSend), [sendAt, sendAt]); assert.ok(ops.every((o) => !("queuedAt" in o)))
   const auto = toServerOp(planOps(e)[0], { tenantId: "ws_1", inspectionId: record.id }); assert.ok(Math.abs(Date.parse(auto.deviceNowAtSend) - Date.now()) < 5000)
+})
+
+const ageRow = (store: { m: Map<string, string> }, days: number, patch: Record<string, unknown> = {}) => {
+  const key = [...store.m.keys()].find((k) => k.includes("outbox.v2"))!
+  const rows = JSON.parse(store.m.get(key)!); rows[0] = { ...rows[0], ...patch, queuedAt: new Date(Date.now() - days * 86_400_000).toISOString() }; store.m.set(key, JSON.stringify(rows))
+}
+test("blocked, held and conflict entries are never purged, even after 30 days; the person is not told they were removed", () => {
+  for (const patch of [{ state: "blocked", lastError: "validation_failed" }, { state: "conflict", lastError: "STALE_REVISION" }, { state: "queued", lastError: "waiting_for_server_support" }, { state: "queued", findings: [{ id: "f1", title: "x", priority: "high" }] }, { state: "queued", meta: { reply: "nothing changed here" } }]) {
+    const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30, patch)
+    assert.equal(outbox.read().length, 1, JSON.stringify(patch)); assert.equal(outbox.takePurged(), 0); assert.deepEqual(outbox.expiring(), [])
+  }
+})
+test("a plain queued submit is warned BEFORE it expires (last 3 days) and then purged", () => {
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes"))
+  ageRow(store, 5); assert.deepEqual(outbox.expiring(), [])
+  ageRow(store, 11.5); assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 3 }])
+  ageRow(store, 12.5); assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 2 }])
+  ageRow(store, 13.5); assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 1 }])
+  assert.equal(outbox.read().length, 1); assert.equal(outbox.takePurged(), 0)
+  ageRow(store, 14.5); assert.equal(outbox.read().length, 0); assert.equal(outbox.takePurged(), 1)
+})
+test("expiring warning text, EN and AR", () => {
+  assert.match(expiringNotice(2, "en"), /2 days/); assert.match(expiringNotice(1, "en"), /1 day /)
+  assert.ok(expiringNotice(2, "ar").length > 20)
 })
