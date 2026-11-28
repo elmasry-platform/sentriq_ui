@@ -102,3 +102,11 @@ test("overdue is derived and resolved inspections are not overdue", () => {
   assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-21T12:00:00Z" }, now), false)
   assert.equal(isOverdue({ status: "submitted", dueAt: "2026-11-19T12:00:00Z" }, now), false)
 })
+
+test("review overdue = due date passed AND review stage not done; not for finished or unsent inspections", async () => {
+  const { isReviewOverdue, isOverdue } = await import("./repository.ts")
+  const now = new Date("2026-11-28T12:00:00Z"), past = "2026-11-27T12:00:00Z", future = "2026-11-29T12:00:00Z"
+  for (const status of ["submitted", "in_review"] as const) { assert.equal(isReviewOverdue({ status, dueAt: past }, now), true); assert.equal(isReviewOverdue({ status, dueAt: future }, now), false); assert.equal(isOverdue({ status, dueAt: past }, now), false) }
+  for (const status of ["approved", "draft", "returned", "cancelled"] as const) assert.equal(isReviewOverdue({ status, dueAt: past }, now), false)
+  assert.equal(isReviewOverdue({ status: "in_review", dueAt: undefined } as never, now), false)
+})

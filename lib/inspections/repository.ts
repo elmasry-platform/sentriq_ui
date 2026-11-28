@@ -297,4 +297,9 @@ export function isOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, no
   return Boolean(record.dueAt && new Date(record.dueAt).getTime() < now.getTime() && !["submitted", "in_review", "approved", "cancelled"].includes(record.status))
 }
 
+/** Review overdue (decision 28 Nov): the due date has passed and the review stage is not done (still submitted or in review). Red in the review inbox and on the review card. */
+export function isReviewOverdue(record: Pick<InspectionRecord, "status" | "dueAt">, now = new Date()) {
+  return Boolean(record.dueAt && new Date(record.dueAt).getTime() < now.getTime() && ["submitted", "in_review"].includes(record.status))
+}
+
 export const inspectionRepository = new LocalInspectionRepository()
