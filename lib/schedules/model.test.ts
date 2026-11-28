@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { SCHEDULE_ERROR_CODES, CLIENT_SCHEDULE_ERROR_CODES, cancel, createSchedule, dueAtFor, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
+import { CREATABLE_FREQUENCIES, SCHEDULE_ERROR_CODES, CLIENT_SCHEDULE_ERROR_CODES, cancel, createSchedule, dueAtFor, isOverdueOccurrence, localDateOf, occurrenceDates, overdueCount, reassign, ScheduleError, upgradeToLatest, zonedToUtc, type Schedule } from "./model.ts"
 
 const NOW = Date.parse("2026-11-20T10:00:00Z")
 const tpl = { id: "t", version: 1, state: "published" as const }
@@ -125,4 +125,10 @@ test("occurrence label is the due DATE (occurrence date + days), not the date of
 test("every error code has EN and AR text (names tied to the DB list)", async () => {
   const { scheduleError } = await import("./messages.ts")
   for (const c of [...SCHEDULE_ERROR_CODES, ...CLIENT_SCHEDULE_ERROR_CODES]) for (const l of ["en", "ar"] as const) assert.ok(scheduleError(c, l).length > 3, `${c} ${l}`)
+})
+
+test("yearly is hidden: not offered, new yearly schedules are refused, the date math for existing ones stays", () => {
+  assert.deepEqual([...CREATABLE_FREQUENCIES], ["daily", "weekly", "monthly"])
+  assert.throws(() => mk({ frequency: "yearly" as never }), (e: unknown) => e instanceof ScheduleError && e.code === "schedule_frequency_invalid")
+  assert.deepEqual(occurrenceDates("2028-02-29", "yearly", 2), ["2028-02-29", "2029-02-28"])
 })

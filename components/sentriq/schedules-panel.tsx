@@ -1,7 +1,7 @@
 "use client"
 // M07 schedules screens. UI only, mock only: the server generates occurrences, dates and audit. Not mounted on any route yet.
 import { useMemo, useState } from "react"
-import { cancel, createSchedule, FREQUENCIES, localDateOf, overdueCount, reassign, ScheduleError, upgradeToLatest, isOverdueOccurrence, MIN_SCHEDULE_REASON, type Frequency, type Schedule, type TemplateRef } from "@/lib/schedules/model"
+import { cancel, createSchedule, CREATABLE_FREQUENCIES, localDateOf, overdueCount, reassign, ScheduleError, upgradeToLatest, isOverdueOccurrence, MIN_SCHEDULE_REASON, type Frequency, type Schedule, type TemplateRef } from "@/lib/schedules/model"
 import { S, scheduleError, t, type Lang } from "@/lib/schedules/messages"
 import { formatDate, localDigits } from "@/lib/sentriq/format"
 
@@ -29,7 +29,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label>{t(S.titleLabel, lang)}<input type="text" dir="auto" maxLength={200} placeholder={templates.find((x) => x.id === form.templateId)?.title} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
       <label>{t(S.site, lang)}<select value={form.siteId} onChange={(e) => setForm({ ...form, siteId: e.target.value })}>{sites.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
       <label>{t(S.assignee, lang)}<select value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>{people.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
-      <label>{t(S.frequency, lang)}<select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>{FREQUENCIES.map((f) => <option key={f} value={f}>{t(S[f], lang)}</option>)}</select></label>
+      <label>{t(S.frequency, lang)}<select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>{CREATABLE_FREQUENCIES.map((f) => <option key={f} value={f}>{t(S[f], lang)}</option>)}</select></label>
       <label>{t(S.start, lang)}<input type="text" dir="ltr" inputMode="numeric" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></label>
       <label>{t(S.endDate, lang)}<input type="text" dir="ltr" inputMode="numeric" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></label>
       <label>{t(S.reviewer, lang)}<select value={form.reviewerId} onChange={(e) => setForm({ ...form, reviewerId: e.target.value })}><option value="">{t(S.noReviewer, lang)}</option>{people.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>

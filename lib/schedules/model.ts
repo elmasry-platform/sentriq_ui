@@ -6,6 +6,8 @@
 import { charCount } from "../inspections/policy.ts"
 
 export const FREQUENCIES = ["daily", "weekly", "monthly", "yearly"] as const
+/** Mohamed 28 Nov: yearly is hidden in the UI and cannot be created until the requirement is approved. Existing yearly schedules and the date math stay (no data or structure is removed). */
+export const CREATABLE_FREQUENCIES = ["daily", "weekly", "monthly"] as const
 export const MAX_INTERVAL = 52
 export type Frequency = typeof FREQUENCIES[number]
 export const HORIZON_DAYS = 30   // 069: private.schedule_generate looks 30 days ahead of today
@@ -100,7 +102,7 @@ export function createSchedule(input: { id: string; template: TemplateRef & { ti
   // Same order as api.schedule_create.
   const timezone = input.timezone ?? input.siteTimezone
   if (!validTimezone(timezone)) throw new ScheduleError("schedule_timezone_invalid")
-  if (!(FREQUENCIES as readonly string[]).includes(input.frequency)) throw new ScheduleError("schedule_frequency_invalid")
+  if (!(CREATABLE_FREQUENCIES as readonly string[]).includes(input.frequency)) throw new ScheduleError("schedule_frequency_invalid")
   const interval = input.interval ?? 1
   if (!Number.isInteger(interval) || interval < 1 || interval > MAX_INTERVAL) throw new ScheduleError("schedule_interval_invalid")
   if (!Number.isInteger(input.dueAfterDays) || input.dueAfterDays < 0 || input.dueAfterDays > MAX_DUE_DAYS) throw new ScheduleError("schedule_due_days_invalid")

@@ -23,7 +23,7 @@ export const S = {
 const errors: Record<ScheduleErrorCode, M> = {
   insufficient_privilege: { en: "You are not allowed to do this.", ar: "ليس لديك صلاحية لتنفيذ هذا الإجراء." },
   schedule_timezone_invalid: { en: "This timezone is not valid. Pick one from the list.", ar: "المنطقة الزمنية غير صالحة. اختر واحدة من القائمة." },
-  schedule_frequency_invalid: { en: "Pick daily, weekly, monthly or yearly.", ar: "اختر يوميًا أو أسبوعيًا أو شهريًا أو سنويًا." },
+  schedule_frequency_invalid: { en: "Pick daily, weekly or monthly. Yearly is not available yet.", ar: "اختر يوميًا أو أسبوعيًا أو شهريًا. السنوي غير متاح بعد." },
   schedule_interval_invalid: { en: "The interval must be a whole number from 1 to 52.", ar: "الفترة يجب أن تكون عددًا صحيحًا من 1 إلى 52." },
   schedule_due_days_invalid: { en: "Due after must be a whole number of days from 0 to 365.", ar: "مدة الاستحقاق يجب أن تكون عددًا صحيحًا من الأيام بين 0 و365." },
   schedule_title_invalid: { en: "The title must be 1 to 200 characters.", ar: "العنوان يجب أن يكون من 1 إلى 200 حرف." },
