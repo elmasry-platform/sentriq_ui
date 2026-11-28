@@ -13,8 +13,8 @@ import { OUTBOX_MAX_AGE_DAYS } from "@/lib/inspections/policy"
 import { createOutbox } from "@/lib/inspections/outbox"
 import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
-import { blockedReason, blockedReasonText, criticalFlagNote } from "@/lib/inspections/messages"
-import { minReviewStages, wipeFilesAfterSubmit } from "@/lib/inspections/policy"
+import { blockedReason, blockedReasonText, criticalFlagNote, criticalBlockedText } from "@/lib/inspections/messages"
+import { minReviewStages, wipeFilesAfterSubmit, criticalSendBlocked, type ReviewRouting } from "@/lib/inspections/policy"
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
 import { confirmedHiddenKey, droppedAnswers, effectiveAnswers, hiddenIdsForChange, loadConfirmedHidden, saveConfirmedHidden, visibilityAnswers } from "@/lib/inspections/hidden"
@@ -33,11 +33,11 @@ import { answersToRows, isAnswered, personName, questionLabel, type Template } f
 
 type SaveState = "clean" | "dirty" | "saving" | "saved"
 type SyncState = "draft" | "queued" | "syncing" | "submitted" | "conflict" | "blocked"
-type Props = { userId: string; record: InspectionRecord; template?: Template; language: Language; onChange: (record: InspectionRecord) => void; onExit: () => void; /** DEMO fixture only: treat the device as offline so a queued entry stays queued. */ forceOffline?: boolean }
+type Props = { userId: string; record: InspectionRecord; template?: Template; language: Language; onChange: (record: InspectionRecord) => void; onExit: () => void; /** DEMO fixture only: treat the device as offline so a queued entry stays queued. */ forceOffline?: boolean; /** Company routing, from the caller. Undefined = not known yet: nothing is blocked. */ reviewRouting?: ReviewRouting }
 
 function priorityText(priority: string, language: Language) { const ar: Record<string, string> = { low: "منخفضة", medium: "متوسطة", high: "عالية", critical: "حرجة" }; const en: Record<string, string> = { low: "Low", medium: "Medium", high: "High", critical: "Critical" }; return (language === "ar" ? ar : en)[priority] ?? priority }
 
-export function InspectionRunner({ userId, record: initial, template, language, onChange, onExit, forceOffline = false }: Props) {
+export function InspectionRunner({ userId, record: initial, template, language, onChange, onExit, forceOffline = false, reviewRouting }: Props) {
   const isOnline = () => !forceOffline && navigator.onLine
   const rtl = language === "ar"
   const t = words[language]
@@ -224,8 +224,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const goToSection = (index: number) => { setShowReview(false); setSectionIndex(index); topRef.current?.scrollIntoView({ block: "start" }) }
   const goNext = () => { persist(); if (sectionIndex < sections.length - 1) { setTouched((current) => new Set([...current, ...visibleQuestions.map((item) => item.id)])); goToSection(sectionIndex + 1) } else { setAttempted(true); setShowReview(true); topRef.current?.scrollIntoView({ block: "start" }) } }
   const jumpTo = (question: Question) => { setAttempted(true); goToSection(Math.max(0, sectionOfQuestion(question.id))); window.setTimeout(() => { const target = document.getElementById(`question-${question.id}`); target?.scrollIntoView({ block: "center" }); target?.querySelector<HTMLElement>("input,textarea,button")?.focus({ preventScroll: true }) }, 60) }
+  const criticalBlocked = criticalSendBlocked(reviewRouting, findings)
   const submitNow = () => {
-    if (sending.current) return
+    if (sending.current || criticalBlocked) return
     if (errors.length) { jumpTo(errors[0].question); return }
     if (replyMissing) { setReplyAsked(true); setMessage(""); return }
     sending.current = true; setSubmitting(true)
@@ -376,6 +377,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
         {questionsOf(section.id).map((question) => <div className="inspection-answer-row" key={question.id}><strong>{questionLabel(question, language)}</strong>{question.type === "signature" && typeof values[question.id] === "string" && values[question.id] ? <span className="runner-review-signature"><img src={String(values[question.id])} alt={questionLabel(question, language)} /><small>{t.signedDrawn}. {t.signedBy} {personName(record.inspectorId) !== "—" ? personName(record.inspectorId) : demoActorLabel(record.inspectorId)}{signedAt[question.id] ? ` ${t.signedOn} `: ""}{signedAt[question.id] ? <bdi>{new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(signedAt[question.id]))}</bdi> : null}</small></span> : <span>{question.type === "gps" || question.type === "date" || question.type === "time" || question.type === "datetime" ? <bdi>{formatReviewAnswer(question, values[question.id], language)}</bdi> : formatReviewAnswer(question, values[question.id], language)}</span>}</div>)}</section>)}
       {findings.length > 0 && <section className="ux-review-section"><h3>{t.findingsTab}</h3>{minReviewStages(0, findings) > 0 && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}{findings.map((finding) => <div className="inspection-answer-row" key={finding.id}><strong>{finding.title}</strong><span>{priorityText(finding.priority, language)}</span><FlagPhotoList language={language} photos={finding.photos ?? []} showStatus={false} /></div>)}</section>}
       <p className="ux-submit-hint" role="status">{errors.length ? t.submitBlocked : ""}</p>
+      {criticalBlocked && <p className="inspection-offline" role="alert">{criticalBlockedText(language)}</p>}
     </div> : <>
       {sections.length > 0 && <div className="runner-section-heading"><span>{t.start} {formatNumber(sectionIndex + 1, language)} {t.of} {formatNumber(sections.length, language)}</span><h2>{currentSection?.title[language] || currentSection?.title.en}</h2><p>{currentSection?.description[language] || currentSection?.description.en}</p></div>}
       {visibleQuestions.length ? <div className="runner-questions">{visibleQuestions.map((question) => {
@@ -398,7 +400,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <div className="ux-footer-buttons">
         <button type="button" className="button-outline" disabled={!showReview && sectionIndex === 0} onClick={() => (showReview ? goToSection(sections.length - 1) : goToSection(sectionIndex - 1))}>{rtl ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />}{t.back}</button>
         <button type="button" className="button-outline" onClick={() => persist()}>{t.save}</button>
-        {showReview ? <button type="button" className="button-primary" disabled={submitting} aria-busy={submitting} onClick={submitNow}>{submitting ? t.submitting : t.submit}</button>
+        {showReview ? <button type="button" className="button-primary" disabled={submitting || criticalBlocked} aria-busy={submitting} onClick={submitNow}>{submitting ? t.submitting : t.submit}</button>
           : <button type="button" className="button-primary" onClick={goNext}>{sectionIndex < sections.length - 1 ? t.next : t.reviewSubmit}{rtl ? <ChevronLeft size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}</button>}
       </div>
     </footer>
