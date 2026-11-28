@@ -59,7 +59,8 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <h3>{t(S.occurrences, lang)}</h3>
       <ol className="sch-occ">{open.occurrences.map((o) => <li key={o.id} className={isOverdueOccurrence(o) ? "is-overdue" : ""}>
         <strong><bdi>{formatDate(`${o.dueDate}T12:00:00`, lang)}</bdi></strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>
-        <span>{t(S.assignee, lang)}: {name(people, o.assigneeId)}</span></li>)}</ol>
+        <span>{t(S.assignee, lang)}: {name(people, o.assigneeId)}</span>
+        {o.status === "cancelled" && o.cancelledOn && <small className="ux-muted">{t(S.cancelledOn, lang).replace("{date}", formatDate(`${o.cancelledOn}T12:00:00`, lang))}{o.cancelReason ? <>: <bdi>{o.cancelReason}</bdi></> : null}</small>}</li>)}</ol>
     </div>}
     <p className="ux-muted">{t(S.note, lang)}</p>
   </section>

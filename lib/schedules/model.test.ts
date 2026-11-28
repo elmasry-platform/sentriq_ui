@@ -82,6 +82,8 @@ test("cancel: whole series, reason of 5 characters without spaces, untouched dra
   const c = cancel(s, "Site closed for works", "admin", { now: Date.parse("2026-11-21T10:00:00Z"), expectedRevision: 1 })
   assert.equal(c.occurrences.length, 5); assert.deepEqual(c.occurrences.map((o) => o.status), ["open", "cancelled", "cancelled", "open", "cancelled"]) // Nov 20 is past, Nov 23 touched
   assert.equal(c.status, "cancelled"); assert.equal(c.revision, 2); assert.equal(c.audit.at(-1)!.reason, "Site closed for works")
+  assert.deepEqual(c.occurrences.filter((o) => o.status === "cancelled").map((o) => [o.cancelReason, o.cancelledOn]), [["Site closed for works", "2026-11-21"], ["Site closed for works", "2026-11-21"], ["Site closed for works", "2026-11-21"]]) // kept, not deleted; reason and date on each
+  assert.equal(c.occurrences.filter((o) => o.status !== "cancelled").every((o) => o.cancelReason === undefined && o.cancelledOn === undefined), true) // started or past: untouched
   assert.equal(code(() => cancel(c, "Site closed again", "admin", { now: NOW })), "schedule_already_cancelled")
   assert.equal(code(() => reassign(c, "u2", "admin", { now: NOW })), "schedule_already_cancelled")
   assert.equal(code(() => cancel(s, "Site closed for works", "admin", { now: NOW, expectedRevision: 9 })), "schedule_revision_conflict")

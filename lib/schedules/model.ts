@@ -23,7 +23,8 @@ export class ScheduleError extends Error { readonly code: ScheduleErrorCode; con
 
 export type TemplateRef = { id: string; version: number; state: "draft" | "in_approval" | "published" | "retired" }
 export type Occurrence = { id: string; scheduleId: string; localDate: string; dueAt: string; dueDate: string /* local date shown as "due on" = occurrence date + due days. dueAt is the START of the next day (the server stores 1 microsecond less), so never derive the label from it */; assigneeId: string; templateVersion: number; status: "open" | "done" | "cancelled"
-  /** The generated draft was touched (answers, a finding, history or evidence). Cancel and reassign leave touched drafts alone. */ touched: boolean }
+  /** The generated draft was touched (answers, a finding, history or evidence). Cancel and reassign leave touched drafts alone. */ touched: boolean
+  /** Set when the series cancel turned this empty future draft into Cancelled (not deleted): the reason and the local cancel date. */ cancelReason?: string; cancelledOn?: string }
 export type Schedule = {
   id: string; title: string; templateId: string; pinnedVersion: number; siteId: string; assigneeId: string; frequency: Frequency
   startDate: string        // YYYY-MM-DD in the schedule timezone
@@ -143,12 +144,12 @@ export function reassign(s: Schedule, assigneeId: string, actor: string, opts: {
   return { ...s, assigneeId, revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, assigneeId } : o),
     audit: [...s.audit, { at: new Date(now).toISOString(), by: actor, type: "reassigned" }] }
 }
-/** Cancel the series. Untouched drafts from today on are removed (shown as cancelled); touched and past ones stay. A reason is required. */
+/** Cancel the series. Untouched future drafts from the cancel date become Cancelled (NOT deleted) with the reason and date kept on each; anything started, with answers, evidence or history, and past ones stay as they are. A reason is required. */
 export function cancel(s: Schedule, reason: string, actor: string, opts: { expectedRevision?: number; now?: number } = {}): Schedule {
   guard(s, opts.expectedRevision)
   if (!reasonOk(reason)) throw new ScheduleError("reason_too_short")
   const now = opts.now ?? Date.now(), hit = movable(s, now)
-  return { ...s, status: "cancelled", revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, status: "cancelled" as const } : o),
+  return { ...s, status: "cancelled", revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, status: "cancelled" as const, cancelReason: reason.trim(), cancelledOn: localDateOf(new Date(now).toISOString(), s.timezone) } : o),
     audit: [...s.audit, { at: new Date(now).toISOString(), by: actor, type: "series_cancelled", reason: reason.trim() }] }
 }
 /** "Use latest version": new occurrences use the latest version, existing ones keep theirs. No mandatory upgrade in 069. */
