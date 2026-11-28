@@ -87,7 +87,8 @@ export function parseEvidenceRefDetail(source: unknown, code?: string): { questi
   const pick = (x: unknown): { questionId?: string; evidenceId?: string } | undefined => {
     if (!x || typeof x !== "object") return undefined
     const r = x as Record<string, unknown>
-    if (code && typeof r.code === "string" && r.code !== code) return undefined
+    const own = typeof r.code === "string" ? r.code : code // an item without its own code takes the caller's code
+    if (!own || !own.startsWith("evidence_ref_") || (code && own !== code)) return undefined // other codes (e.g. resubmit_no_real_change "q1,q3") are never read as evidence ids
     const q = r.questionId ?? r.question_id, e = r.evidenceId ?? r.evidence_id ?? (typeof r.detail === "string" && r.detail ? r.detail : undefined)
     return typeof q === "string" || typeof e === "string" ? { ...(typeof q === "string" ? { questionId: q } : {}), ...(typeof e === "string" ? { evidenceId: e } : {}) } : undefined
   }
