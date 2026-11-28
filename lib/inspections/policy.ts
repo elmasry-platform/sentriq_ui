@@ -46,6 +46,15 @@ export function returnPath(input: { returnedStage: string; firstStage: string; f
   return { path: resume ? "resume" : "restart", stage: resume ? input.returnedStage : input.firstStage, changedQuestionIds, changedFlagged, changedUnflagged }
 }
 
+/** Resubmission after a return needs a REAL correction (Mohamed 28 Nov 5:33 PM, relayed by Main). With flagged questions: at least one flagged question must really change (answer, evidence or finding);
+ *  changes only on unflagged questions are not enough. With no flagged questions: any real change. A written reply is only an optional note and never allows the send alone. */
+export type ResubmitCheck = "ok" | "no_change" | "only_unflagged"
+export function resubmitCheck(flaggedQuestionIds: string[], changedQuestionIds: string[]): ResubmitCheck {
+  if (changedQuestionIds.length === 0) return "no_change"
+  if (flaggedQuestionIds.length === 0) return "ok"
+  return changedQuestionIds.some((id) => flaggedQuestionIds.includes(id)) ? "ok" : "only_unflagged"
+}
+
 /** GPS questions accept typed coordinates only when the form allows it (config.manualEntry === true). Default. */
 export const GPS_MANUAL_ENTRY_NEEDS_FORM_FLAG = true
 

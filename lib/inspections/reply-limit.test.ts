@@ -19,7 +19,7 @@ test("the cut never splits an emoji", () => {
 
 test("reply_required_when_unchanged has its own EN and AR text and blocks the queue", () => {
   assert.equal(blockedReason("reply_required_when_unchanged"), "reply_required_when_unchanged")
-  assert.equal(blockedReasonText("reply_required_when_unchanged", "en"), "Write a short reply (10 characters or more) saying why nothing changed.")
+  assert.equal(blockedReasonText("reply_required_when_unchanged", "en"), "Nothing was really corrected. Change a flagged question and send again. A note alone is not enough.")
   assert.ok(blockedReasonText("reply_required_when_unchanged", "ar").length > 10)
   assert.ok(BLOCKING_CODES.includes("reply_required_when_unchanged"))
 })
