@@ -580,3 +580,4 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 
 /* Long flag titles and answers must wrap inside the review rows at 390px. */
 .inspection-answer-row { min-width:0; }.inspection-answer-row > * { min-width:0;overflow-wrap:anywhere; }
+.ux-success .ux-ref-code { display:block;color:var(--muted);font-size:11px;margin-top:-6px; }
