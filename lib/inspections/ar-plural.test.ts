@@ -1,0 +1,6 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { arCategory, arDays, arMinutes, arSections, arQuestions } from "./ar-plural.ts"
+test("Arabic count categories", () => { assert.deepEqual([0, 1, 2, 3, 10, 11, 99, 100, 102, 103, 111].map(arCategory), ["many", "one", "two", "few", "few", "many", "many", "many", "many", "few", "many"]) })
+test("days and minutes phrases", () => { assert.deepEqual([1, 2, 5, 14].map(arDays), ["يوم واحد", "يومين", "5 أيام", "14 يومًا"]); assert.deepEqual([1, 2, 7, 20].map(arMinutes), ["دقيقة واحدة", "دقيقتين", "7 دقائق", "20 دقيقة"]) })
+test("sections and questions phrases", () => { assert.deepEqual([1, 2, 4, 12].map(arSections), ["قسم واحد", "قسمان", "4 أقسام", "12 قسمًا"]); assert.deepEqual([1, 2, 7, 30].map(arQuestions), ["سؤال واحد", "سؤالان", "7 أسئلة", "30 سؤالًا"]) })

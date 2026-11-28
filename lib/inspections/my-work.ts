@@ -1,4 +1,5 @@
 import { MY_WORK_SOON_DAYS, MY_WORK_DUE_GROUPS } from "./policy.ts"
+import { arCategory } from "./ar-plural.ts"
 
 // My Work: what the signed-in inspector has to do, in the order they should do it. UI only, mock only.
 // Source: GET /v1/inspections?tenantId=&status=draft,returned&limit=50 (v_inspections, camelCase), from Backend. Not checked against the DB.
@@ -14,8 +15,8 @@ export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Recor
   return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
 }
 
-export type MyWorkGroupId = "returned" | "draft" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"
-export const MY_WORK_STATUS_ORDER: MyWorkGroupId[] = ["returned", "draft", "submitted"]
+export type MyWorkGroupId = "returned" | "started" | "todo" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"
+export const MY_WORK_STATUS_ORDER: MyWorkGroupId[] = ["returned", "started", "todo", "submitted"]
 export const MY_WORK_DUE_ORDER: MyWorkGroupId[] = ["overdue", "today", "week", "later", "nodue", "submitted"]
 export type MyWorkAction = "start" | "continue" | "fix" | "view"
 export type MyWorkItem = MyWorkRow & { group: MyWorkGroupId; action: MyWorkAction; daysLate: number }
@@ -33,9 +34,9 @@ export function myWorkAction(row: Pick<MyWorkRow, "status" | "revision">): MyWor
   return row.revision > 1 ? "continue" : "start" // a draft that was saved before has revision above 1
 }
 
-export function myWorkGroup(row: Pick<MyWorkRow, "status" | "dueDate">, now: Date, dueGroups = MY_WORK_DUE_GROUPS): MyWorkGroupId {
+export function myWorkGroup(row: Pick<MyWorkRow, "status" | "dueDate" | "revision">, now: Date, dueGroups = MY_WORK_DUE_GROUPS): MyWorkGroupId {
   if (WAITING.includes(row.status)) return "submitted"
-  if (!dueGroups) return row.status === "returned" ? "returned" : "draft"
+  if (!dueGroups) return row.status === "returned" ? "returned" : row.revision > 1 ? "started" : "todo" // started = the same test as the Continue button
   if (!row.dueDate) return "nodue"
   const days = dueDay(row.dueDate) - dayNumber(now)
   return days < 0 ? "overdue" : days === 0 ? "today" : days <= MY_WORK_SOON_DAYS ? "week" : "later"
@@ -54,4 +55,12 @@ export function buildMyWork(rows: MyWorkRow[], inspectorId: string, now = new Da
   const byUpdated = (a: MyWorkItem, b: MyWorkItem) => b.updatedAt.localeCompare(a.updatedAt) // newest first when there is no due date
   const order = dueGroups ? MY_WORK_DUE_ORDER : MY_WORK_STATUS_ORDER
   return order.map((group) => ({ group, items: items.filter((item) => item.group === group).sort((a, b) => dueOf(a) - dueOf(b) || byUpdated(a, b) || a.id.localeCompare(b.id)) })).filter((entry) => entry.items.length > 0)
+}
+
+/** "Overdue by N days", with the Arabic singular, dual, plural and over-ten forms. `t` holds lateOne, lateTwo, lateFew, lateMany; `fmt` formats the number. */
+export function lateText(n: number, language: "en" | "ar", t: { lateOne: string; lateTwo: string; lateFew: string; lateMany: string }, fmt: (n: number) => string): string {
+  if (n === 1) return t.lateOne
+  if (language === "en") return t.lateMany.replace("{n}", fmt(n))
+  const c = arCategory(n)
+  return c === "two" ? t.lateTwo : (c === "few" ? t.lateFew : t.lateMany).replace("{n}", fmt(n))
 }

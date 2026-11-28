@@ -131,7 +131,7 @@ function ActionDetail({ record, language, role, onChange }: { record: ActionReco
 
   return <section className="inspection-page" dir={language === "ar" ? "rtl" : "ltr"}>
     <Link href="/app/actions" className="inspection-back"><ArrowLeft size={16} aria-hidden="true" />{t.back}</Link>
-    <div className="inspection-detail-heading"><div><p className="eyebrow">{record.id}</p><h1>{record.title}</h1><p>{siteName(record.siteId)}</p></div><StatusBadge status={record.status} label={statusLabel(record.status, t)} /></div>
+    <div className="inspection-detail-heading"><div><p className="eyebrow"><bdi dir="ltr" className="record-id-text">{record.id}</bdi></p><h1>{record.title}</h1><p>{siteName(record.siteId)}</p></div><StatusBadge status={record.status} label={statusLabel(record.status, t)} /></div>
     <div className="inspection-meta-grid">
       <div className="inspection-meta"><span><UserRound size={15} />{t.owner}</span><strong>{personName(record.ownerId)}</strong></div>
       <div className="inspection-meta"><span><MapPin size={15} />{t.site}</span><strong>{siteName(record.siteId)}</strong></div>

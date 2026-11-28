@@ -9,7 +9,7 @@ test("sign out warning names the count in both languages", () => {
 })
 test("purge notice names the days and says the draft is kept, EN and AR", () => {
   assert.equal(purgedNotice(14, "en"), "Queued answers older than 14 days were removed from this phone. Your draft is kept.")
-  assert.match(purgedNotice(14, "ar"), /14/)
+  assert.match(purgedNotice(14, "ar"), /14 يومًا/); assert.match(purgedNotice(2, "ar"), /يومين/); assert.match(purgedNotice(5, "ar"), /5 أيام/)
 })
 
 import { blockedReason, blockedReasonText, photoStatusText } from "./messages.ts"
