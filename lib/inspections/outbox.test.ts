@@ -304,6 +304,23 @@ test("sync rejected + validation_failed (any cause, also a cancelled draft) is B
   let calls = 0; const counting = new Proxy(fakeServer(record.revision, { at: 0, code: "validation_failed" }) as object, { get(t, k) { const v = (t as Record<string | symbol, unknown>)[k]; return typeof v === "function" ? (...a: unknown[]) => { calls++; return (v as (...x: unknown[]) => unknown).apply(t, a) } : v } })
   for (let i = 0; i < 3; i++) outbox.flush(counting as never, true)
   assert.equal(calls, 0, "a blocked entry is not sent again"); assert.equal(outbox.entry(record.id)!.attempts, before.attempts); assert.equal(outbox.read().length, 1)
-  const text = blockedReasonText(blockedReason("validation_failed"), "en"); assert.match(text, /cancelled or no longer accepts changes/); assert.match(text, /Ask your admin/)
+  const text = blockedReasonText(blockedReason("validation_failed"), "en"); assert.match(text, /check the answers/); assert.match(text, /cancelled with its schedule, ask your admin/) // both causes: bad answer (inspector fixes) and cancelled (admin)
   assert.ok(blockedReasonText(blockedReason("validation_failed"), "ar").length > 30)
+})
+
+for (const code of ["validation_failed", "totally_new_reason", "busy_retry", "revision_conflict"]) test(`server result with blocking:true (${code}): entry blocked, kept and shown, never retried; a resend is a NEW op after the user fixed it`, () => {
+  const { record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  let calls = 0; const blockingServer = { applyOps(): OpResult[] { calls++; return [{ ok: false as const, code, blocking: true }] } }
+  const first = outbox.flush(blockingServer as never, true)[0]
+  assert.equal(first.outcome, "blocked"); assert.equal(first.code, code)
+  const stuck = outbox.entry(record.id)!; assert.equal(stuck.state, "blocked"); assert.deepEqual(stuck.answers, rows("mine"))
+  for (let i = 0; i < 5; i++) outbox.flush(blockingServer as never, true)
+  assert.equal(calls, 1, "no retry loop"); assert.equal(outbox.entry(record.id)!.attempts, stuck.attempts); assert.equal(outbox.read().length, 1)
+  outbox.enqueue(input(record, "fixed")); const again = outbox.entry(record.id)!
+  assert.equal(again.state, "queued"); assert.notEqual(again.clientId, stuck.clientId); assert.deepEqual(again.answers, rows("fixed"))
+})
+test("without blocking:true an unknown named reason is still limited by the old stuck rule, a retryable one is retried", () => {
+  const { record, outbox } = setup(); outbox.enqueue(input(record, "mine"))
+  const server = { applyOps(): OpResult[] { return [{ ok: false as const, code: "busy_retry" }] } }
+  assert.equal(outbox.flush(server as never, true)[0].outcome, "busy"); assert.equal(outbox.entry(record.id)!.state, "queued")
 })

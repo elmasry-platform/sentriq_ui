@@ -63,7 +63,7 @@ export function toServerOp(op: BatchOp, ctx: { tenantId: string; inspectionId: s
   if (op.kind === "findings") { const plan = planFindings(op.findings, []); return { op: "findings" as const, ...base, findings: plan.findings, removeFindingIds: [...new Set(op.removeFindingIds)], confirmHiddenQuestionIds: [...new Set(op.confirmHiddenQuestionIds)] } }
   return op.kind === "answers" ? { op: "answers" as const, ...base, answers: op.answers } : { op: "submit" as const, ...base, confirmHiddenQuestionIds: op.meta?.confirmHiddenQuestionIds ?? [] }
 }
-export type OpResult = { ok: true; record?: InspectionRecord; /** revision the server returned for this op (start returns 1) */ revision?: number } | { ok: false; code: string }
+export type OpResult = { ok: true; record?: InspectionRecord; /** revision the server returned for this op (start returns 1) */ revision?: number } | { ok: false; code: string; /** Backend: rejected for a cause that retrying cannot fix (status rejected + reason validation_failed). Blocks the entry for ANY reason. */ blocking?: boolean }
 /** After a start op the server sets the revision (DE 067: start returns 1, answers sends 1 and gets 2, findings 3, submit 4). Start sends no expectedRevision.
  *  Read the revision from the start RESULT, never hardcode it: answers sends it, submit sends it + 1 (findings sends start + 1; submit then sends start + 2). */
 export function reviseAfterStart(ops: BatchOp[], startRevision: number): BatchOp[] {
@@ -164,17 +164,18 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
           }
           const opResults = (repository as unknown as BatchRepository).applyOps(item.inspectionId, planOps(item))
           const code = firstRejection(opResults)
-          if (code) throw Object.assign(new Error(code), { code })
+          if (code) throw Object.assign(new Error(code), { code, blocking: opResults.some((r) => !r.ok && r.blocking === true) })
           record = opResults.map((r) => (r.ok ? r.record : undefined)).filter(Boolean).pop()
         } else record = repository.submit(item.inspectionId, item.answers, item.expectedRevision, item.findings, item.clientId, { ...cleanMeta(item.meta), deviceAt: new Date().toISOString() /* device time when the request leaves, NOT queuedAt (filled in at): an offline entry synced hours later with a correct clock must not look skewed */ })
         write(read().filter((row) => row.clientId !== item.clientId))
         results.push({ inspectionId: item.inspectionId, outcome: "submitted", record })
       } catch (error) {
         const code = normalizeServerCode((error as { code?: string }).code)
-        const conflict = CONFLICT_CODES.includes(code)
-        const retryable = isRetryable(code)
+        const conflict = CONFLICT_CODES.includes(code) && (error as { blocking?: boolean }).blocking !== true
+        const retryable = isRetryable(code) && (error as { blocking?: boolean }).blocking !== true
         const stuck = !conflict && !BLOCKING_CODES.includes(code) && !retryable && countsAsStuck(code, item.attempts + 1)
-        const blocked = BLOCKING_CODES.includes(code) || stuck
+        const serverBlocking = (error as { blocking?: boolean }).blocking === true // the server said retrying cannot help, whatever the reason
+        const blocked = BLOCKING_CODES.includes(code) || stuck || serverBlocking
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code, retryAfter: (error as { retryAfter?: string }).retryAfter })
       }
