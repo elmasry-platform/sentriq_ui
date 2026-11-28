@@ -29,7 +29,8 @@ export function blockedReasonText(reason: BlockedReason, language: "en" | "ar"):
     duplicate_op: { en: "This change was sent twice in one batch. It was not saved.", ar: "أُرسل هذا التغيير مرتين في دفعة واحدة. لم يُحفظ." },
     invalid_uuid: { en: "This change has a bad id. It was not saved. Your answers are still on this phone. Save a copy.", ar: "هذا التغيير يحمل معرّفًا غير صالح. لم يُحفظ. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     held_behind: { en: "An earlier change in this inspection could not be sent, so this one is waiting. Your answers are still on this phone.", ar: "تعذّر إرسال تغيير سابق في هذا التفتيش، لذلك هذا التغيير ينتظر. إجاباتك ما زالت على هذا الهاتف." },
-    wait_rate: { en: "The server is busy. Your answers are still on this phone and will be sent again in a few minutes.", ar: "الخادم مشغول. إجاباتك ما زالت على هذا الهاتف وستُرسل مرة أخرى بعد دقائق." },
+    // No timing promise until the timed resend is wired. Old wording to switch back to ONLY then: "The server is busy. Your answers are still on this phone and will be sent again in a few minutes."
+    wait_rate: { en: "The server is busy. Your answers are saved on this phone.", ar: "الخادم مشغول. إجاباتك محفوظة على هذا الهاتف." },
     already_submitted: { en: "This inspection was already submitted. Your answers are still on this phone. Save a copy.", ar: "تم إرسال هذا التفتيش من قبل. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
     too_large: { en: "This inspection is too big to send in one go. Your answers are still on this phone. Save a copy and ask your manager.", ar: "هذا التفتيش كبير جدًا ولا يمكن إرساله دفعة واحدة. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة واسأل مديرك." },
     access_revoked: { en: "Your access to this site was removed, so this inspection cannot be sent. Your answers are still on this phone. Save a copy.", ar: "تمت إزالة وصولك إلى هذا الموقع، لذلك لا يمكن إرسال هذا التفتيش. إجاباتك ما زالت على هذا الهاتف. احفظ نسخة." },
