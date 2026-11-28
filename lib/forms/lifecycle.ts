@@ -100,11 +100,13 @@ export function retire(rec: FormLifecycle, actor: Actor, reason: string): FormLi
   return ev(rec, actor, "retired", "retired", { reason: reason.trim() })
 }
 
-/** Un-retire: back to published (decision 28 Nov). Logged in History. No new reason needed; one may be given. */
+/** Where an un-retired template goes. OPEN QUESTION for Mohamed (DB 058/060 and Backend's API say draft; the UI first said published). One constant, flip here. */
+export const UNRETIRE_TARGET: "draft" | "published" = "draft"
+/** Un-retire: back to UNRETIRE_TARGET. Logged in History. No new reason needed; one may be given. */
 export function unretire(rec: FormLifecycle, actor: Actor, reason?: string): FormLifecycle {
   if (!actor.canRetire) throw new LifecycleError("no_permission")
   if (rec.state !== "retired") throw new LifecycleError("form_status_transition_not_allowed")
-  return ev(rec, actor, "unretired", "published", reason?.trim() ? { reason: reason.trim() } : {})
+  return ev(rec, actor, "unretired", UNRETIRE_TARGET, reason?.trim() ? { reason: reason.trim() } : {})
 }
 
 /** Opening the preview is logged as evidence and never blocks approval (decision 3). */

@@ -584,3 +584,6 @@
 .form-title-button { max-width: 100%; min-width: 0; }
 .form-title-button > span:last-child { min-width: 0; max-width: 100%; }
 .form-title-button strong, .form-title-button small { overflow-wrap: anywhere; min-width: 0; }
+.forms-library .form-retire-row td { display:block; padding:10px 12px; }
+.lc-retire-box { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid #c9a227; border-radius:8px; background:#fff8e1; }
+.lc-retire-box .lc-actions { display:flex; gap:8px; flex-wrap:wrap; }
