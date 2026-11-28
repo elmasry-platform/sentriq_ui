@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove } from "./lifecycle-store.ts"
+import { demoActorForRole, loadLifecycle, saveLifecycle, isInApproval, tryApprove, publishRequest } from "./lifecycle-store.ts"
 import { newLifecycle, submitForApproval } from "./lifecycle.ts"
 const mem = new Map<string, string>()
 ;(globalThis as unknown as { localStorage: Storage }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear(), key: () => null, length: 0 } as Storage
@@ -33,4 +33,21 @@ test("in approval survives a reload (saved in the store, read again)", () => {
   assert.equal(isInApproval("f9"), true)
   assert.equal(loadLifecycle("f9")?.state, "in_approval")
   assert.equal(isInApproval("other"), false)
+})
+
+test("toolbar Publish never publishes: the creator sends for approval and cannot approve", () => {
+  const creator = demoActorForRole("company_admin")
+  const res = publishRequest(newLifecycle("f2", creator.id), creator, 0)
+  assert.equal(res.kind, "sent")
+  if (res.kind !== "sent") return
+  assert.equal(res.next.state, "in_approval")
+  assert.equal(tryApprove(res.next, creator, { activeEligibleApprovers: 1 }).ok, false)
+  const other = tryApprove(res.next, demoActorForRole("reviewer_1"), { activeEligibleApprovers: 1 })
+  assert.equal(other.ok, true)
+})
+test("Publish by a role without approve rights still only sends; a published-before template needs a change note", () => {
+  const insp = demoActorForRole("inspector")
+  assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 0).kind, "sent")
+  const had = { ...newLifecycle("f4", "x"), hasPublished: true }
+  assert.equal(publishRequest(had, insp, 0).kind, "needs_note")
 })

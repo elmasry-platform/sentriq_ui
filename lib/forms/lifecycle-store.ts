@@ -1,4 +1,4 @@
-import { approveAndPublish, LifecycleError, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "./lifecycle.ts"
+import { approveAndPublish, submitForApproval, LifecycleError, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "./lifecycle.ts"
 
 // Mock only: keeps the approval state of each template in this browser, so it survives close and reopen.
 // The real state belongs to the server. Nothing here is sent anywhere.
@@ -20,4 +20,11 @@ export function currentDemoRole(): string { try { return (typeof sessionStorage 
 /** Dry run before publishing: a blocked approver (for example the author) must not publish. Returns the new record, or the error code. */
 export function tryApprove(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): { ok: true; next: FormLifecycle } | { ok: false; code: LifecycleErrorCode } {
   try { return { ok: true, next: approveAndPublish(rec, actor, ctx) } } catch (e) { return { ok: false, code: e instanceof LifecycleError ? e.code : "no_permission" } }
+}
+
+/** The toolbar Publish button never publishes by itself: it sends the template for approval. Only a different person can approve it.
+ *  A template that already has a published version needs a change note, so it is sent from "Details and actions". */
+export function publishRequest(rec: FormLifecycle, actor: Actor, validationErrorCount: number): { kind: "sent"; next: FormLifecycle } | { kind: "needs_note" } | { kind: "error"; code: LifecycleErrorCode } {
+  if (rec.hasPublished) return { kind: "needs_note" }
+  try { return { kind: "sent", next: submitForApproval(rec, actor, undefined, validationErrorCount) } } catch (e) { return { kind: "error", code: e instanceof LifecycleError ? e.code : "no_permission" } }
 }
