@@ -5,7 +5,7 @@ import { validationMessage } from "@/lib/forms/validation-messages"
 import { inspectionHref } from "@/lib/sentriq/routes"
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, CloudOff, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
+import { AlertTriangle, CloudOff, RefreshCw, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
 import { evaluateFormula, getQuestionRuntimeStates, roundCalculated, RUNNER_FIELD_TYPES, validateAnswer, type Question } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionAnswer, type InspectionFinding, type InspectionRecord } from "@/lib/inspections/repository"
 import { purgedNotice } from "@/lib/inspections/messages"
@@ -78,6 +78,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [online, setOnline] = useState(!forceOffline)
   const [stillOffline, setStillOffline] = useState(false)
   const busyRetries = useRef(0)
+  const busyTimer = useRef<number | undefined>(undefined)
+  const flushTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => { window.clearTimeout(busyTimer.current); window.clearTimeout(flushTimer.current) }, [])
   const [signedAt, setSignedAt] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const sending = useRef(false)
@@ -148,9 +151,10 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
   const runFlush = (current: InspectionRecord) => {
     setSyncState("syncing"); setStillOffline(false)
-    window.setTimeout(() => {
+    window.clearTimeout(busyTimer.current)
+    flushTimer.current = window.setTimeout(() => {
       const result = outbox.flush(inspectionRepository, isOnline(), current.id)[0]
-      if (result?.outcome === "busy") { setSyncState("queued"); if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else setStillOffline(true) }
+      if (result?.outcome === "busy") { if (busyRetries.current < MAX_AUTO_RETRIES) { busyRetries.current += 1; busyTimer.current = window.setTimeout(() => flushRef.current(current), retryAfterMs(undefined)) } else { setSyncState("queued"); setStillOffline(true) } }
       else if (!result || result.outcome === "offline") { setSyncState("queued"); setStillOffline(true) }
       else if (result.outcome === "submitted") { if (result.record) { setRecord(result.record); onChange(result.record) } setSyncState("submitted"); if (blobStore && wipeFilesAfterSubmit(result.outcome)) wipeInspectionFiles(blobStore, evidenceScope).catch((e) => console.error("could not remove saved files after submit", e)) } // only after the server accepted it
       else setSyncState(result.outcome === "conflict" ? "conflict" : "blocked")
@@ -307,7 +311,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
 
   if (done) return <section className="inspection-runner ux-success" dir={rtl ? "rtl" : "ltr"} aria-live="polite">
     {purgeNote}
-    <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
+    <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : syncState === "syncing" ? <RefreshCw size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
     <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}

@@ -11,12 +11,12 @@ export const SERVER_FINDING_MAX_PHOTO_REFS = 10
 const CODE_ALIASES: Record<string, string> = {
   stale_revision: "STALE_REVISION", not_editable: "NOT_EDITABLE", not_found: "NOT_FOUND", reply_required: "REPLY_REQUIRED",
   client_id_payload_mismatch: "CLIENT_ID_PAYLOAD_MISMATCH", access_revoked: "ACCESS_REVOKED", forbidden: "FORBIDDEN", template_retired: "TEMPLATE_RETIRED",
-  P0409: "revision_conflict", "55P03": "form_locked_try_again", busy_retry: "busy_retry",
+  inspection_revision_conflict: "inspection_revision_conflict", P0409: "revision_conflict", "55P03": "form_locked_try_again", busy_retry: "busy_retry",
 }
 export const normalizeServerCode = (code: string | undefined): string => (code ? CODE_ALIASES[code] ?? CODE_ALIASES[code.toLowerCase()] ?? code : "UNKNOWN")
 
 /** Do not retry: P0409 (revision conflict) and 23514 (check violation). */
-export const NO_RETRY_CODES = ["revision_conflict", "STALE_REVISION", "23514", "validation_failed"]
+export const NO_RETRY_CODES = ["revision_conflict", "inspection_revision_conflict", "STALE_REVISION", "23514", "validation_failed"]
 /** Retry once or twice, then keep the entry queued: 55P03 (form_locked_try_again) and HTTP 503 busy_retry (Retry-After 1). */
 export const RETRY_CODES = ["form_locked_try_again", "busy_retry"]
 export const MAX_AUTO_RETRIES = 2
@@ -30,22 +30,25 @@ export function codeFromHttp(status: number, body: { code?: string; reason?: str
 }
 export const retryAfterMs = (header: string | null | undefined): number => { const n = Number(header); return (Number.isFinite(n) && n > 0 ? Math.min(n, 10) : DEFAULT_RETRY_AFTER_SECONDS) * 1000 }
 
-export type ServerFinding = { id: string; questionId?: string; title: string; description?: string; photoRefs: string[] }
-/** UI flag to server finding. photoRefs are the server evidence ids of photos that are uploaded (a photo with a `ref`); the first 10 only.
- *  `pendingPhotos` counts photos with no server id yet: the caller must upload them first, or keep the entry queued. */
+export const SERVER_FINDING_DESCRIPTION_MAX = 4000
+export const SERVER_PHOTO_LABEL_MAX = 200
+export type ServerFinding = { id: string; questionId?: string; title: string; description?: string; priority: InspectionFinding["priority"]; photoRefs: string[] }
+/** UI flag to server finding. photoRefs are plain text labels (1 to 200 characters, at most 10): the photo name, cut to 200. Not evidence ids.
+ *  priority is sent with the same names (the server defaults to medium, which would lose a critical flag).
+ *  `pendingPhotos` counts photos not "ready" yet, for status display only; it never filters photoRefs. */
 export function toServerFinding(finding: InspectionFinding): { finding: ServerFinding; pendingPhotos: number; droppedOverLimit: number } {
-  const refs = (finding.photos ?? []).map((photo) => photo.ref).filter((ref): ref is string => typeof ref === "string" && ref.length > 0)
-  const total = (finding.photos ?? []).length
+  const photos = finding.photos ?? []
+  const labels = photos.map((photo) => photo.name.trim().slice(0, SERVER_PHOTO_LABEL_MAX)).filter((name) => name.length > 0)
   return {
-    finding: { id: finding.id, questionId: finding.questionId || undefined, title: finding.title, description: finding.description?.trim() ? finding.description.trim() : undefined, photoRefs: refs.slice(0, SERVER_FINDING_MAX_PHOTO_REFS) },
-    pendingPhotos: total - refs.length,
-    droppedOverLimit: Math.max(0, refs.length - SERVER_FINDING_MAX_PHOTO_REFS),
+    finding: { id: finding.id, questionId: finding.questionId || undefined, title: finding.title, description: finding.description?.trim() ? finding.description.trim().slice(0, SERVER_FINDING_DESCRIPTION_MAX) : undefined, priority: finding.priority, photoRefs: labels.slice(0, SERVER_FINDING_MAX_PHOTO_REFS) },
+    pendingPhotos: photos.filter((photo) => photo.status !== "ready").length,
+    droppedOverLimit: Math.max(0, labels.length - SERVER_FINDING_MAX_PHOTO_REFS),
   }
 }
 /** Findings to send, and the ids to remove on the server: those the server has (`serverIds`) that the UI no longer has. */
 export function planFindings(findings: InspectionFinding[], serverIds: string[]) {
   const mapped = findings.map((finding) => toServerFinding(finding))
-  return { findings: mapped.map((m) => m.finding), removeFindingIds: serverIds.filter((id) => !findings.some((f) => f.id === id)), pendingPhotos: mapped.reduce((n, m) => n + m.pendingPhotos, 0) }
+  return { findings: mapped.map((m) => m.finding), removeFindingIds: [...new Set(serverIds)].filter((id) => !findings.some((f) => f.id === id)), pendingPhotos: mapped.reduce((n, m) => n + m.pendingPhotos, 0) }
 }
 
 /** The server has no reopen function. The UI must never send a reopen op. Reopen in the screens is the local mock only. */
