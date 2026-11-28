@@ -184,8 +184,12 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
   /** How many queued submissions the purge removed since the person last saw the message. Reading clears it. */
   const takePurged = (): number => { if (!store) return 0; read(); const n = Number(store.getItem(noticeKey) ?? 0); if (n > 0) store.setItem(noticeKey, "0"); return n }
   /** Warn before deletion: entries of this person that the purge will remove within OUTBOX_WARN_DAYS. */
-  const expiring = (): Array<{ inspectionId: string; daysLeft: number }> => {
-    const rows = read(), soon = expiringSoon(rows), ids = new Set(soon.map((x) => x.inspectionId))
+  /** Pass the inspection ids whose warning the caller is about to RENDER. Only those are returned and stamped (warnedAt).
+   *  Without ids it only reads: nothing is stamped, because nothing was shown. */
+  const expiring = (shownIds?: string[]): Array<{ inspectionId: string; daysLeft: number }> => {
+    const rows = read(), all = expiringSoon(rows)
+    if (!shownIds) return all
+    const soon = all.filter((x) => shownIds.includes(x.inspectionId)), ids = new Set(soon.map((x) => x.inspectionId))
     const stamp = rows.filter((row) => ids.has(row.inspectionId) && !row.warnedAt)
     if (stamp.length) { const at = new Date().toISOString(); write(rows.map((row) => (stamp.includes(row) ? { ...row, warnedAt: at } : row))) } // the warning is being shown now
     return soon

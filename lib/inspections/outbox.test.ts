@@ -264,9 +264,22 @@ test("a plain queued submit is warned BEFORE it expires (last 3 days) and then p
 test("never opened in the warning window: an entry 30 days old and never warned is kept, warned on first show, purged only 24 h later", () => {
   const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes")); ageRow(store, 30)
   assert.equal(outbox.read().length, 1); assert.equal(outbox.takePurged(), 0)
-  assert.deepEqual(outbox.expiring(), [{ inspectionId: record.id, daysLeft: 1 }]) // shown at once, stamps warnedAt
+  assert.deepEqual(outbox.expiring([record.id]), [{ inspectionId: record.id, daysLeft: 1 }]) // shown at once, stamps warnedAt
   assert.equal(outbox.read().length, 1); assert.ok(outbox.read()[0].warnedAt)
   ageRow(store, 30, { warnedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() }); assert.equal(outbox.read().length, 0); assert.equal(outbox.takePurged(), 1)
+})
+test("only the warning that is shown is stamped: B stays unwarned and is kept after 30 days", () => {
+  const { store, record, outbox } = setup(); outbox.enqueue(input(record, "yes"))
+  const key = [...store.m.keys()].find((k) => k.includes("outbox.v2"))!
+  const rows = JSON.parse(store.m.get(key)!); const a = { ...rows[0], inspectionId: "INS-A", clientId: "ca" }, b = { ...rows[0], inspectionId: "INS-B", clientId: "cb" }
+  const old = new Date(Date.now() - 30 * 86_400_000).toISOString(); a.queuedAt = old; b.queuedAt = old
+  store.m.set(key, JSON.stringify([a, b]))
+  assert.deepEqual(outbox.expiring(["INS-A"]).map((x) => x.inspectionId), ["INS-A"])
+  let saved = JSON.parse(store.m.get(key)!); assert.ok(saved.find((r: { inspectionId: string }) => r.inspectionId === "INS-A").warnedAt); assert.equal(saved.find((r: { inspectionId: string }) => r.inspectionId === "INS-B").warnedAt, undefined)
+  outbox.expiring() // read only: stamps nothing
+  saved = JSON.parse(store.m.get(key)!); assert.equal(saved.find((r: { inspectionId: string }) => r.inspectionId === "INS-B").warnedAt, undefined)
+  saved[0].warnedAt = new Date(Date.now() - 48 * 3_600_000).toISOString(); store.m.set(key, JSON.stringify(saved))
+  assert.deepEqual(outbox.read().map((r) => r.inspectionId), ["INS-B"]) // A purged after its shown warning, B kept
 })
 test("flag flip: a held entry that was protected for 30 days becomes unprotected, is kept and warned first", async () => {
   const { isPurgeable } = await import("./outbox.ts")
