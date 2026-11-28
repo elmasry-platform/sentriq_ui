@@ -176,7 +176,7 @@ test("batch: someone wrote first -> first op revision_conflict, later op previou
   assert.equal(outbox.flush(fakeServer(record.revision + 1) as never, true)[0].outcome, "conflict")
   assert.equal(outbox.entry(record.id)?.lastError, "revision_conflict"); assert.deepEqual(outbox.entry(record.id)?.answers, rows("mine"))
 })
-for (const code of ["validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned"]) test(`batch: first rejection ${code} is the reason shown, not previous_op_rejected; blocked, answers kept`, () => {
+for (const code of ["validation_failed", "site_access_lost", "assignment_revoked", "inspection_returned", "NOT_FOUND"]) test(`batch: first rejection ${code} is the reason shown, not previous_op_rejected; blocked, answers kept`, () => {
   const { record, outbox } = setup()
   outbox.enqueue(input(record, "mine"))
   const r = outbox.flush(fakeServer(record.revision, { at: 0, code }) as never, true)[0]

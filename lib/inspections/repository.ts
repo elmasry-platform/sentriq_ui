@@ -183,9 +183,12 @@ export class LocalInspectionRepository implements InspectionRepository {
   create(input: InspectionDraftInput) {
     const records = this.read()
     const now = new Date().toISOString()
+    // Mock only: the last 4 digits of the clock repeat inside one millisecond, so make sure the id is new (two creates in a row got the same id).
+    let serial = Date.now(); const idFor = (n: number) => `INS-${new Date().getFullYear()}-${String(n).slice(-4)}`
+    while (records.some((x) => x.id === idFor(serial))) serial += 1
     const record: InspectionRecord = {
       ...input,
-      id: `INS-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+      id: idFor(serial),
       status: "draft",
       currentStage: null,
       answers: [],
