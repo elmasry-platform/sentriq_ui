@@ -233,7 +233,9 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     const saved = persist()
     if (!saved) { sending.current = false; setSubmitting(false); return }
     // Write to the device queue first, then send. Same client id on every retry.
-    outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(openReturn && reply.trim() ? { reply: reply.trim() } : {}), confirmHiddenQuestionIds: confirmedHidden.filter((id) => findings.some((finding) => finding.questionId === id)), droppedHidden: form ? droppedAnswers(form, values) : [] } })
+    try {
+      outbox.enqueue({ inspectionId: saved.id, expectedRevision: saved.revision, answers: rowsFor(true), findings, meta: { ...(openReturn && reply.trim() ? { reply: reply.trim() } : {}), confirmHiddenQuestionIds: confirmedHidden.filter((id) => findings.some((finding) => finding.questionId === id)), droppedHidden: form ? droppedAnswers(form, values) : [] } })
+    } catch (error) { sending.current = false; setSubmitting(false); if ((error as { code?: string }).code === "SAME_FAILED_PAYLOAD") { setMessage(t.sameFailedPayload); return }; throw error }
     sending.current = false; setSubmitting(false)
     runFlush(saved)
   }
