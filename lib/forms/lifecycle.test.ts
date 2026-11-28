@@ -7,13 +7,13 @@ import { createQuestion, emptyForm, reviewState } from "./domain.ts"
 
 const author: Actor = { id: "author", canApprove: false }, approver: Actor = { id: "approver", canApprove: true, canRetire: true, canClone: true }
 const ctx = { independentReviewers: 1 }
-const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, "First version", 0)
+const inApproval = () => submitForApproval(newLifecycle("f1", "author"), author, "First version", 0, ctx)
 const code = (fn: () => unknown) => { try { fn() } catch (e) { return (e as { code?: string }).code } }
 
 test("in approval: edit refused for everyone, only Withdraw (author) or Approve/Return (approver)", () => {
   const rec = inApproval()
   assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval"); assert.equal(code(() => recordEdit(rec, approver)), "form_locked_in_approval")
-  assert.equal(code(() => submitForApproval(rec, author, "x".repeat(9), 0)), "form_locked_in_approval")
+  assert.equal(code(() => submitForApproval(rec, author, "x".repeat(9), 0, ctx)), "form_locked_in_approval")
   const a = availableActions(rec, author, ctx), b = availableActions(rec, approver, ctx)
   assert.deepEqual([a.edit, a.submit, a.withdraw, a.approve], [false, false, true, false]); assert.deepEqual([b.withdraw, b.approve, b.return], [false, true, true])
 })
@@ -27,7 +27,7 @@ test("withdraw and return both need a 5 character reason (tested at 4 and 5) and
 test("author rule: creator, last editor and submitter cannot approve; another approver can", () => {
   const rec = inApproval(); const self: Actor = { id: "author", canApprove: true }
   assert.equal(code(() => approveAndPublish(rec, self, ctx)), "form_approver_must_differ_from_author")
-  const edited = submitForApproval(recordEdit(newLifecycle("f", "creator"), { id: "editor" }), { id: "submitter" }, "First version", 0)
+  const edited = submitForApproval(recordEdit(newLifecycle("f", "creator"), { id: "editor" }), { id: "submitter" }, "First version", 0, ctx)
   for (const id of ["creator", "editor", "submitter"]) assert.equal(code(() => approveAndPublish(edited, { id, canApprove: true }, ctx)), "form_approver_must_differ_from_author")
   assert.equal(approveAndPublish(edited, approver, ctx).state, "published")
   assert.equal(availableActions(rec, self, ctx).approveBlockedBecauseAuthor, true)
@@ -48,10 +48,10 @@ test("published is a fixed snapshot: edit opens a new draft at the next version;
   const pub = approveAndPublish(inApproval(), approver, ctx)
   const next = recordEdit(pub, { id: "author2" })
   assert.deepEqual([next.state, next.version, next.hasPublished], ["draft", 2, true])
-  assert.equal(code(() => submitForApproval(next, author, "", 0)), "form_change_note_required")
-  assert.equal(code(() => submitForApproval(next, author, "abcd", 0)), "form_change_note_required")
-  assert.equal(submitForApproval(next, author, "Fixed the wording", 0).changeNote, "Fixed the wording")
-  assert.equal(code(() => submitForApproval(next, author, "Fixed the wording", 2)), "form_validation_failed")
+  assert.equal(code(() => submitForApproval(next, author, "", 0, ctx)), "form_change_note_required")
+  assert.equal(code(() => submitForApproval(next, author, "abcd", 0, ctx)), "form_change_note_required")
+  assert.equal(submitForApproval(next, author, "Fixed the wording", 0, ctx).changeNote, "Fixed the wording")
+  assert.equal(code(() => submitForApproval(next, author, "Fixed the wording", 2, ctx)), "form_validation_failed")
 })
 test("preview is logged as evidence and never blocks approval", () => {
   const rec = logPreviewOpened(inApproval(), approver)
@@ -84,7 +84,7 @@ test("diff: a section move or rename and a title change are not 'same'", () => {
 
 test("error codes are the DB names (060): do not rename without the backend", () => {
   const codes = ["form_locked_in_approval", "form_status_transition_not_allowed", "form_return_reason_required", "form_reason_required", "form_change_note_required", "form_approver_must_differ_from_author", "form_publish_requires_approval", "form_validation_failed"]
-  const rec = submitForApproval(newLifecycle("f", "author"), author, "First version", 0)
+  const rec = submitForApproval(newLifecycle("f", "author"), author, "First version", 0, ctx)
   assert.equal(code(() => approveAndPublish(rec, { id: "author", canApprove: true }, ctx)), "form_approver_must_differ_from_author")
   assert.equal(code(() => recordEdit(rec, author)), "form_locked_in_approval")
   assert.equal(code(() => returnToDraft(rec, approver, "abc")), "form_return_reason_required")
@@ -97,9 +97,9 @@ test("review due date: none, ok, overdue by calendar day", () => {
 
 test("the FIRST send for approval also needs a change note of 5 characters (DB 058/060)", () => {
   const first = newLifecycle("f", "author")
-  assert.equal(code(() => submitForApproval(first, author, undefined, 0)), "form_change_note_required")
-  assert.equal(code(() => submitForApproval(first, author, "abcd", 0)), "form_change_note_required")
-  assert.equal(submitForApproval(first, author, "abcde", 0).state, "in_approval")
+  assert.equal(code(() => submitForApproval(first, author, undefined, 0, ctx)), "form_change_note_required")
+  assert.equal(code(() => submitForApproval(first, author, "abcd", 0, ctx)), "form_change_note_required")
+  assert.equal(submitForApproval(first, author, "abcde", 0, ctx).state, "in_approval")
 })
 
 test("retire needs a reason of 5+ characters, un-retire returns to published, both are logged", async () => {
