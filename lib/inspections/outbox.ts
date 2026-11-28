@@ -1,5 +1,5 @@
 import { OUTBOX_MAX_AGE_DAYS, SERVER_ACCEPTS_FINDINGS, SERVER_ACCEPTS_REPLY } from "./policy.ts"
-import { isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
+import { countsAsStuck, isRetryable, normalizeServerCode, planFindings, UNKNOWN_CODE_MAX_ATTEMPTS } from "./server-contract.ts"
 import { payloadFingerprint, type SubmitMeta, type InspectionAnswer, type InspectionFinding, type InspectionRecord, type InspectionRepository } from "./repository.ts"
 
 // A device-side queue for submissions, one queue per user AND company. An entry is written BEFORE the first send,
@@ -158,7 +158,7 @@ export function createOutbox(scope: OutboxScope, store: Store | undefined = defa
         const code = normalizeServerCode((error as { code?: string }).code)
         const conflict = CONFLICT_CODES.includes(code)
         const retryable = isRetryable(code)
-        const stuck = !conflict && !BLOCKING_CODES.includes(code) && code !== "UNKNOWN" && (retryable ? false : (item.attempts + 1) >= UNKNOWN_CODE_MAX_ATTEMPTS)
+        const stuck = !conflict && !BLOCKING_CODES.includes(code) && !retryable && countsAsStuck(code, item.attempts + 1)
         const blocked = BLOCKING_CODES.includes(code) || stuck
         write(read().map((row) => row.clientId === item.clientId ? { ...row, state: conflict ? "conflict" as const : blocked ? "blocked" as const : "queued" as const, lastError: code } : row))
         results.push({ inspectionId: item.inspectionId, outcome: conflict ? "conflict" : blocked ? "blocked" : retryable ? "busy" : "offline", code })

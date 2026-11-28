@@ -19,18 +19,39 @@ export const isOpTooBig = (op: unknown) => opBytes(op) > MAX_OP_BYTES
 
 /** The bad op from a 400 DTO message "ops.N.field ...". Returns the index, or undefined. */
 export const badOpIndex = (message: string | undefined): number | undefined => { const m = /ops\.(\d+)\./.exec(message ?? ""); return m ? Number(m[1]) : undefined }
-/** After a 400: park the bad op (by clientOpId or by DTO index) and return the rest to resend. */
-export function parkBadOp<T extends { clientOpId: string }>(ops: T[], bad: { clientOpId?: string; message?: string }): { parked?: T; rest: T[] } {
-  const index = bad.clientOpId ? ops.findIndex((op) => op.clientOpId === bad.clientOpId) : (badOpIndex(bad.message) ?? -1)
-  if (index < 0 || index >= ops.length) return { rest: ops }
-  return { parked: ops[index], rest: ops.filter((_, i) => i !== index) }
+type OpLike = { clientOpId: string; inspectionId?: string }
+/** When one op is parked, every LATER op of the same inspection waits behind it: its expectedRevision would skip the parked change and come back revision_conflict (stored forever). */
+export function holdBehind<T extends OpLike>(ops: T[], parked: T[]): { send: T[]; held: T[] } {
+  const firstParked = new Map<string, number>()
+  parked.forEach((p) => { const at = ops.indexOf(p); if (p.inspectionId !== undefined && at >= 0) firstParked.set(p.inspectionId, Math.min(at, firstParked.get(p.inspectionId) ?? Infinity)) })
+  const held = ops.filter((op, i) => !parked.includes(op) && op.inspectionId !== undefined && (firstParked.get(op.inspectionId) ?? Infinity) < i)
+  return { send: ops.filter((op) => !parked.includes(op) && !held.includes(op)), held }
 }
-/** 413: split the batch in two. A single op that is too big is parked (never sent again). */
-export function splitForTooLarge<T>(ops: T[]): { send: T[][]; parked: T[] } {
-  const parked = ops.filter((op) => isOpTooBig(op)), fit = ops.filter((op) => !isOpTooBig(op))
-  if (fit.length <= 1) return { send: fit.length ? [fit] : [], parked }
+/** After a 400 (not duplicate_client_op_id): park the bad op (by clientOpId or DTO index); later ops of the same inspection are held behind it. */
+export function parkBadOp<T extends OpLike>(ops: T[], bad: { clientOpId?: string; message?: string }): { parked?: T; rest: T[]; held: T[] } {
+  const index = bad.clientOpId ? ops.findIndex((op) => op.clientOpId === bad.clientOpId) : (badOpIndex(bad.message) ?? -1)
+  if (index < 0 || index >= ops.length) return { rest: ops, held: [] }
+  const parked = ops[index], { send, held } = holdBehind(ops, [parked])
+  return { parked, rest: send, held }
+}
+/** duplicate_client_op_id: do NOT park the first op (that would drop a real change). A later op with the same id and the same bytes is dropped;
+ *  a later op with different content gets a new clientOpId. Order is kept. */
+export function fixDuplicateClientOpIds<T extends { clientOpId: string }>(ops: T[], newId: () => string = () => crypto.randomUUID()): { ops: T[]; dropped: T[]; renewed: T[] } {
+  const seen = new Map<string, string>(), out: T[] = [], dropped: T[] = [], renewed: T[] = []
+  for (const op of ops) {
+    const bytes = JSON.stringify(op), first = seen.get(op.clientOpId)
+    if (first === undefined) { seen.set(op.clientOpId, bytes); out.push(op) }
+    else if (first === bytes) dropped.push(op)
+    else { const next = rebuildOp(op, undefined, newId); seen.set(next.clientOpId, JSON.stringify(next)); renewed.push(next); out.push(next) }
+  }
+  return { ops: out, dropped, renewed }
+}
+/** 413: split the batch in two. A single op that is too big is parked (never sent again); later ops of the same inspection are held behind it. */
+export function splitForTooLarge<T extends OpLike>(ops: T[]): { send: T[][]; parked: T[]; held: T[] } {
+  const parked = ops.filter((op) => isOpTooBig(op)), { send: fit, held } = holdBehind(ops, parked)
+  if (fit.length <= 1) return { send: fit.length ? [fit] : [], parked, held }
   const half = Math.ceil(fit.length / 2)
-  return { send: [fit.slice(0, half), fit.slice(half)], parked }
+  return { send: [fit.slice(0, half), fit.slice(half)], parked, held }
 }
 /** Results come back in the same order as the ops. Match by position only. Returns undefined when the counts differ (do not guess). */
 export function matchByPosition<O, R>(ops: O[], results: R[]): Array<{ op: O; result: R }> | undefined {

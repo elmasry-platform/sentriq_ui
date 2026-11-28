@@ -61,3 +61,9 @@ export function planFindings(findings: InspectionFinding[], serverIds: string[])
 export const SERVER_HAS_REOPEN = false
 /** 062 api.inspection_resubmit(uuid, integer, text) is not on TEST yet. Until it is, a resubmit stays queued, nothing is sent. */
 export const SERVER_HAS_RESUBMIT = false
+
+/** 429 (incl. sync_log_cap_reached), 503 busy_retry and 502 database_error WAIT: they never count toward the stuck-after-N rule. */
+export const WAIT_CODES = ["sync_log_cap_reached", "rate_limited", "busy_retry", "form_locked_try_again", "database_error"]
+export const isWaitCode = (code: string | undefined) => WAIT_CODES.includes(normalizeServerCode(code))
+/** An unknown named code stops after UNKNOWN_CODE_MAX_ATTEMPTS tries; a wait code never does. */
+export const countsAsStuck = (code: string, attemptsIncludingThis: number): boolean => code !== "UNKNOWN" && !isWaitCode(code) && attemptsIncludingThis >= UNKNOWN_CODE_MAX_ATTEMPTS
