@@ -69,8 +69,8 @@ export const photoStatusText = (status: PhotoStatus, language: "en" | "ar"): str
 
 /** Said next to the "critical" choice and on the review screen. Preview only; the server forces the stage. Arabic is a draft for native review. */
 export const criticalFlagNote = (language: "en" | "ar"): string => language === "ar"
-  ? "الملاحظة الحرجة تتطلب مراجعًا دائمًا، حتى لو لم يكن للنموذج مراحل مراجعة."
-  : "A critical finding always goes to a reviewer, even if the form has no review stages."
+  ? "عند عدم وجود مراحل مراجعة، تذهب الملاحظة الحرجة إلى دور المراجع الافتراضي. إذا لم يكن للشركة دور كهذا، يُمنع الإرسال."
+  : "With no review stages, a critical finding goes to the Default Reviewer Role. If the company has none, sending is blocked."
 
 /** Shown when an evidence link has expired or was refused (brief EV-5). Short, says what to do. */
 export const evidenceLinkExpiredText = (language: "en" | "ar"): string => language === "ar"
