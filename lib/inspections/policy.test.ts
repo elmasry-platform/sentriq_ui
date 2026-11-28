@@ -51,3 +51,17 @@ test("note-only resubmit is blocked (no change + note = NO_REAL_CHANGE); change 
   assert.equal(resubmitCheck(["q1"], []), "no_change") // note is not an input to the check
   assert.equal(resubmitCheck(["q1"], ["q1"]), "ok")
 })
+
+test("file picker accept list is exactly the allowed types; heif counts as the heic family; webp, svg, zip stay refused", async () => {
+  const { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } = await import("./policy.ts"); const { checkEvidence, sha256Hex } = await import("./evidence.ts")
+  assert.doesNotMatch(EVIDENCE_PHOTO_ACCEPT, /\*|webp|svg/); assert.doesNotMatch(EVIDENCE_FILE_ACCEPT, /\*|zip/)
+  for (const t of [".jpg", ".jpeg", ".png", ".heic", ".heif", "image/heif"]) assert.ok(EVIDENCE_PHOTO_ACCEPT.includes(t), t)
+  assert.equal(EVIDENCE_FILE_ACCEPT, ".pdf,application/pdf")
+  assert.equal(checkEvidence({ name: "a.heif", type: "image/heif", size: 100 }), undefined)
+  assert.equal(checkEvidence({ name: "a.webp", type: "image/webp", size: 100 }), "evidence_type_not_allowed")
+  assert.equal(checkEvidence({ name: "p.pdf", type: "application/pdf", size: 25 * 1024 * 1024 }), undefined)
+  assert.equal(checkEvidence({ name: "p.pdf", type: "application/pdf", size: 25 * 1024 * 1024 + 1 }), "evidence_too_large")
+  assert.equal(checkEvidence({ name: "a.jpg", type: "image/jpeg", size: 10 * 1024 * 1024 + 1 }), "evidence_too_large")
+  const bytes = new TextEncoder().encode("abc")
+  assert.equal(await sha256Hex({ arrayBuffer: async () => bytes.buffer as ArrayBuffer }), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+})

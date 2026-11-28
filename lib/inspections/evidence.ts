@@ -47,3 +47,10 @@ export function filterEvidence<T extends { name: string; type: string; size: num
   for (const file of incoming) { const code = checkEvidence(file, total); if (code) { problem ||= evidenceMessage(code, lang); continue } kept.push(file); total += file.size }
   return { kept, problem }
 }
+
+/** sha256 of the file bytes as lowercase hex. Used as the photo identity (same bytes under another name is not a change). Returns undefined when the browser has no crypto. */
+export async function sha256Hex(file: { arrayBuffer: () => Promise<ArrayBuffer> }): Promise<string | undefined> {
+  const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle; if (!subtle) return undefined
+  const digest = await subtle.digest("SHA-256", await file.arrayBuffer())
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
+}

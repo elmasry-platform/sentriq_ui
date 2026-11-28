@@ -57,3 +57,13 @@ test("demo role, people and reviewer-count session keys live under the demo pref
   assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-role"), null); assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-people"), null); assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-reviewers"), null)
   assert.equal(ss.getItem("sentriq-demo-role"), "REAL_SHELL_ROLE")
 })
+test("Reset demo data keeps the one language key; /demo and /app both read sentriq-lang (unprefixed)", async () => {
+  const { resetDemoPrefix, appLocal } = await import("./storage-ns.ts"); const { writeLanguage, readLanguage } = await import("./sentriq/language.ts")
+  const mk = () => { const m = new Map<string, string>(); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } }
+  const ls = mk(), ss = mk(); Object.assign(globalThis, { localStorage: ls, sessionStorage: ss, location: { pathname: "/demo/forms" } })
+  writeLanguage("ar", ls, ss); appLocal()!.setItem("x", "1")
+  resetDemoPrefix(ls, ss)
+  assert.equal(ls.getItem("sentriq-lang"), "ar"); assert.equal(ls.getItem(DEMO_PREFIX + "x"), null)
+  Object.assign(globalThis, { location: { pathname: "/app/inspections" } }); assert.equal(readLanguage(ls, ss), "ar")
+  Object.assign(globalThis, { location: { pathname: "/demo" } }); assert.equal(readLanguage(ls, ss), "ar")
+})

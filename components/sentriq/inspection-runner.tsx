@@ -6,7 +6,7 @@ import { validationMessage } from "@/lib/forms/validation-messages"
 import { inspectionHref } from "@/lib/sentriq/routes"
 import Link from "@/components/sentriq/app-link"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, CloudOff, RefreshCw, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
+import { Clock3, AlertTriangle, CloudOff, RefreshCw, MapPin, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Flag, Upload, WifiOff } from "lucide-react"
 import { evaluateFormula, getQuestionRuntimeStates, roundCalculated, RUNNER_FIELD_TYPES, validateAnswer, type Question } from "@/lib/forms/domain"
 import { inspectionRepository, type InspectionAnswer, type InspectionFinding, type InspectionRecord } from "@/lib/inspections/repository"
 import { expiringNotice, purgedNotice } from "@/lib/inspections/messages"
@@ -15,7 +15,9 @@ import { createOutbox } from "@/lib/inspections/outbox"
 import { createIndexedDbBlobStore, evidenceBase, persistFiles, restoreFiles, wipeInspectionFiles, type BlobStore } from "@/lib/inspections/blob-store"
 import { FlagPhotoList } from "./flag-photo-list"
 import { removeEvidenceId, inferBadEvidenceId, EVIDENCE_REF_CODES } from "@/lib/inspections/outbox"
-import { blockedReason, blockedReasonText, criticalFlagNote, criticalBlockedText } from "@/lib/inspections/messages"
+import { EVIDENCE_PHOTO_ACCEPT, EVIDENCE_FILE_ACCEPT } from "@/lib/inspections/policy"
+import { sha256Hex } from "@/lib/inspections/evidence"
+import { heldBadge, heldSendAgain, heldLine, blockedReason, blockedReasonText, criticalFlagNote, criticalBlockedText } from "@/lib/inspections/messages"
 import { minReviewStages, wipeFilesAfterSubmit, criticalSendBlocked, type ReviewRouting } from "@/lib/inspections/policy"
 import { cleanupDone } from "@/lib/inspections/pending-wipe"
 import { filterEvidence, usedEvidenceBytes } from "@/lib/inspections/evidence"
@@ -72,7 +74,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
   const [flagging, setFlagging] = useState<Question | null>(null)
   const [evidenceProblem, setEvidenceProblem] = useState<Record<string, string>>({})
   const [flagPhotoError, setFlagPhotoError] = useState("")
-  const [draftFinding, setDraftFinding] = useState({ title: "", description: "", priority: "medium" as InspectionFinding["priority"], photos: [] as { name: string; size: number; file?: File }[] })
+  const [draftFinding, setDraftFinding] = useState({ title: "", description: "", priority: "medium" as InspectionFinding["priority"], photos: [] as { name: string; size: number; sha256?: string; file?: File }[] })
   const [showReview, setShowReview] = useState(false)
   const [syncState, setSyncState] = useState<SyncState>(() => { if (initial.status === "submitted") return "submitted"; const entry = createOutbox({ userId: userId, workspaceId: initial.workspaceId }).entry(initial.id); return entry ? (entry.state === "conflict" ? "conflict" : entry.state === "blocked" ? "blocked" : "queued") : "draft" })
   const [conflictItems, setConflictItems] = useState<ConflictItem[] | null>(null)
@@ -257,8 +259,8 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     const findingId = `FND-${Date.now()}`
     setConfirmedHidden((current) => current.filter((id) => id !== flagging.id)) // a new finding on this question: ask again before hiding it
     // Flag photos are NOT saved on the device yet (no restore, no upload). Build save, restore and upload together with M05.
-    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: (draftFinding.title.trim() || questionLabel(flagging, language)).slice(0, FINDING_TITLE_MAX), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size }) => ({ name, size, status: "on_device" as const })) }])
-    setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] })
+    setFindings((current) => [...current, { id: findingId, questionId: flagging.id, title: (draftFinding.title.trim() || questionLabel(flagging, language)).slice(0, FINDING_TITLE_MAX), description: draftFinding.description.trim(), priority: draftFinding.priority, photoName: draftFinding.photos[0]?.name, photos: draftFinding.photos.map(({ name, size, sha256 }) => ({ name, size, ...(sha256 ? { sha256 } : {}), status: "on_device" as const })) }])
+    setSaveState("dirty"); setFlagging(null); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; sha256?: string; file?: File }[] })
   }
 
   const [locating, setLocating] = useState("")
@@ -290,7 +292,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       const selected = question.type === "multi_select" ? Array.isArray(value) && value.includes(choice.id) : value === choice.id
       return <label className={`runner-option${selected ? " selected" : ""}`} key={choice.id}><input type={question.type === "multi_select" ? "checkbox" : "radio"} name={question.id} checked={selected} onChange={() => setAnswer(question, question.type === "multi_select" ? (selected ? (value as string[]).filter((item) => item !== choice.id) : [...(Array.isArray(value) ? value : []), choice.id]) : choice.id)} /><span>{choice.label[language] || choice.label.en}</span></label>
     })}</div>
-    if (question.type === "photo" || question.type === "file") return <div className="runner-evidence"><label className="runner-file" htmlFor={id}><Upload size={20} aria-hidden="true" /><span>{question.type === "photo" ? t.addPhoto : t.addFile}</span><input id={id} aria-label={name} type="file" accept={question.type === "photo" ? "image/*" : "*/*"} capture={question.type === "photo" ? "environment" : undefined} multiple={Number(question.config.maxFiles ?? 1) > 1} onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings, question.id), language); setEvidenceProblem((c) => ({ ...c, [question.id]: problem })); updateEvidence(question, kept); event.target.value = "" }} /></label>{evidenceProblem[question.id] && <small className="runner-error" role="alert">{evidenceProblem[question.id]}</small>}
+    if (question.type === "photo" || question.type === "file") return <div className="runner-evidence"><label className="runner-file" htmlFor={id}><Upload size={20} aria-hidden="true" /><span>{question.type === "photo" ? t.addPhoto : t.addFile}</span><input id={id} aria-label={name} type="file" accept={question.type === "photo" ? EVIDENCE_PHOTO_ACCEPT : EVIDENCE_FILE_ACCEPT} capture={question.type === "photo" ? "environment" : undefined} multiple={Number(question.config.maxFiles ?? 1) > 1} onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings, question.id), language); setEvidenceProblem((c) => ({ ...c, [question.id]: problem })); updateEvidence(question, kept); event.target.value = "" }} /></label>{evidenceProblem[question.id] && <small className="runner-error" role="alert">{evidenceProblem[question.id]}</small>}
       {Array.isArray(value) && value.length > 0 && <div className="runner-evidence-list">{value.map((file, index) => { const fileName = typeof file === "string" ? file : (file as File).name; return <div className="runner-evidence-item" key={`${fileName}-${index}`}>{question.type === "photo" && evidenceUrls[question.id]?.[index] && <img src={evidenceUrls[question.id][index]} alt={language === "ar" ? `معاينة ${index + 1}` : `Evidence ${index + 1} preview`} />}<span>{fileName}</span><button type="button" aria-label={`${t.remove} ${fileName}`} onClick={() => updateEvidence(question, (value as File[]).filter((_, fileIndex) => fileIndex !== index))}>{t.remove}</button></div> })}</div>}</div>
     if (question.type === "calculated") return <p className="runner-calculated" id={id} role="status"><small>{t.calculatedLabel}</small><strong>{isAnswered(values[question.id]) ? formatNumber(Number(values[question.id]), language) : t.calculatedWait}</strong></p>
     if (question.type === "signature") return <SignaturePad value={typeof value === "string" ? value : ""} label={name} hint={t.signHere} clearLabel={t.clearSignature} signedLabel={t.signed} onChange={(data) => { setAnswer(question, data); setSignedAt((current) => { const next = { ...current }; if (data) next[question.id] = new Date().toISOString(); else delete next[question.id]; return next }) }} />
@@ -327,24 +329,26 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     resender.current.cancel(record.id); outbox.discard(record.id); setAnswers((current) => ({ ...current, [detail.questionId!]: removeEvidenceId([{ questionId: detail.questionId!, value }], detail.questionId!, bad)[0].value })); mark(detail.questionId); setSyncState("draft"); setSaveState("dirty")
   }
   const saveCopy = () => { const text = outbox.exportBlocked(record.id) ?? JSON.stringify({ inspectionId: record.id, answers: rowsFor(false), findings }, null, 2); const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); link.download = `${record.id}-answers.json`; link.click(); URL.revokeObjectURL(link.href) }
-  const stateLabel: Record<SyncState, string> = { draft: record.status === "returned" ? t.returned : t.stateDraft, queued: t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
+  const held = syncState === "queued" && outbox.entry(record.id)?.lastError === "no_independent_reviewer" // own state: waiting for a reviewer, not offline
+  const stateLabel: Record<SyncState, string> = { draft: record.status === "returned" ? t.returned : t.stateDraft, queued: held ? heldBadge(language) : t.stateQueued, syncing: t.stateSyncing, submitted: t.stateSubmitted, conflict: t.conflictShort, blocked: t.blockedShort }
 
   if (conflictItems) return <section className="inspection-runner" dir={rtl ? "rtl" : "ltr"}><SyncConflict items={conflictItems} language={language} onResolve={resolveChoices} /></section>
 
   if (done) return <section className="inspection-runner ux-success" dir={rtl ? "rtl" : "ltr"} aria-live="polite">
     {purgeNote}
-    <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : syncState === "syncing" ? <RefreshCw size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
+    <span className="ux-success-mark">{syncState === "submitted" ? <CheckCircle2 size={34} aria-hidden="true" /> : syncState === "syncing" ? <RefreshCw size={34} aria-hidden="true" /> : held ? <Clock3 size={34} aria-hidden="true" /> : <CloudOff size={34} aria-hidden="true" />}</span>
     <span className={`sync-badge is-${syncState}`} data-testid="sync-state">{stateLabel[syncState]}</span>
     <h1 className={syncState === "blocked" ? "ux-success-title-small" : undefined}>{t[syncHeadingKey(syncState)]}</h1>
     <p className="ux-success-meta">{template?.title[language] ?? record.title} · <bdi dir="ltr" className="record-id-text">{record.id}</bdi></p>
     {syncState === "submitted" && <p>{t.submittedHint}</p>}
-    {syncState === "queued" && <p>{stillOffline ? (serverProblem ? t.serverProblem : t.stillOffline) : t.syncing}</p>}
+    {syncState === "queued" && outbox.entry(record.id)?.lastError === "no_independent_reviewer" && <p>{heldLine(language)}</p>}
+    {syncState === "queued" && outbox.entry(record.id)?.lastError !== "no_independent_reviewer" && <p>{stillOffline ? (serverProblem ? t.serverProblem : t.stillOffline) : t.syncing}</p>}
     {syncState === "syncing" && <p role="status">{t.sendingNow}</p>}
 
     {syncState === "conflict" && <button type="button" className="button-primary" onClick={startResolve}>{t.reload}</button>}
     {syncState === "queued" && outbox.entry(record.id)?.lastError === "no_independent_reviewer" && <p role="status">{blockedReasonText("no_reviewer", language)}</p>}
     {syncState === "queued" && isWaitCode(outbox.entry(record.id)?.lastError) && <p role="status">{blockedReasonText("wait_rate", language)}</p>}
-    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
+    {syncState === "queued" && <div className="ux-success-actions"><button type="button" className="button-primary" onClick={() => { busyRetries.current = 0; setServerProblem(false); runFlush(record) }}>{held ? heldSendAgain(language) : t.retryNow}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.changeAnswers}</button></div>}
     {syncState === "blocked" && <p role="alert">{blockedReasonText(blockedReason(outbox.entry(record.id)?.lastError), language)}</p>}
     {syncState === "blocked" && outbox.entry(record.id)?.lastError && <small className="ux-ref-code">{t.referenceLabel}: <bdi dir="ltr">{outbox.entry(record.id)?.lastError}</bdi></small>}
     {syncState === "blocked" && EVIDENCE_REF_CODES.includes(outbox.entry(record.id)?.lastError ?? "") && (() => { const d = outbox.entry(record.id)?.detail; const q = form?.questions.find((item) => item.id === d?.questionId); return d?.questionId ? <p role="status" data-testid="evidence-ref-question">{language === "ar" ? "السؤال: " : "Question: "}<strong>{q ? questionLabel(q, language) : d.questionId}</strong>{d.evidenceId && <> <small className="ux-ref-code"><bdi dir="ltr">{d.evidenceId}</bdi></small></>}</p> : null })()}
@@ -352,7 +356,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
     {syncState === "blocked" && (["needs_reply", "reply_required_when_unchanged", "reply_invalid"].includes(blockedReason(outbox.entry(record.id)?.lastError))
       ? <div className="ux-success-actions"><button type="button" className="button-primary" onClick={backToEdit}>{t.openInspection}</button><button type="button" className="button-outline" onClick={saveCopy}>{t.saveCopy}</button></div>
       : <div className="ux-success-actions"><button type="button" className="button-primary" onClick={saveCopy}>{t.saveCopy}</button><button type="button" className="button-outline" onClick={backToEdit}>{t.keepDraft}</button></div>)}
-    <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
+    <dl className="ux-success-stats"><div><dt>{t.answered.charAt(0).toUpperCase() + t.answered.slice(1)}</dt><dd>{formatNumber(outbox.entry(record.id) ? outbox.entry(record.id)!.answers.filter((a) => isAnswered(a.value)).length : answeredCount, language)}/{formatNumber(totalCount, language)}</dd></div><div><dt>{t.findingsTab}</dt><dd>{plural(language, "finding", findings.length)}</dd></div></dl>
     <div className="ux-success-actions">
       <Link className={syncState === "conflict" ? "button-outline" : "button-primary"} href="/app/inspections">{t.backWork}</Link>
       {syncState === "submitted" && <Link className="button-outline" href={inspectionHref(record.id)}>{t.viewInspection}</Link>}
@@ -407,7 +411,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
           {flaggedIds.has(question.id) && <p className="runner-flagged-chip">{t.flaggedByReviewer}</p>}
           {lockedQuestion(question.id) ? <fieldset disabled className="runner-locked"><legend className="sr-only">{t.lockedNotFlagged}</legend>{field(question)}<small>{t.lockedNotFlagged}</small></fieldset> : field(question)}
           {show && <small className="runner-error" role="alert"><AlertTriangle size={13} aria-hidden="true" />{error}</small>}
-        <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button>
+        <button type="button" className={`runner-raise${flagged ? " is-flagged" : ""}`} onClick={() => { setFlagging(question); setDraftFinding({ title: "", description: "", priority: "medium", photos: [] as { name: string; size: number; sha256?: string; file?: File }[] }) }} aria-label={`${t.flagIssue}: ${questionLabel(question, language)}`}><Flag size={14} aria-hidden="true" />{flagged ? `${formatNumber(flagged, language)} ${t.flagged}` : t.flagIssue}</button>
         </article> })}</div> : <p className="inspection-empty">{t.noQuestions}</p>}
     </>}
 
@@ -430,7 +434,7 @@ export function InspectionRunner({ userId, record: initial, template, language, 
       <label>{t.description}<textarea value={draftFinding.description} onChange={(event) => setDraftFinding({ ...draftFinding, description: event.target.value })} /></label>
       <label>{t.priority}<select value={draftFinding.priority} onChange={(event) => setDraftFinding({ ...draftFinding, priority: event.target.value as InspectionFinding["priority"] })}><option value="low">{priorityText("low", language)}</option><option value="medium">{priorityText("medium", language)}</option><option value="high">{priorityText("high", language)}</option><option value="critical">{priorityText("critical", language)}</option></select></label>
       {draftFinding.priority === "critical" && <p className="inspection-offline" role="note">{criticalFlagNote(language)}</p>}
-      <label>{t.photo}<input type="file" accept="image/*" capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size, file: f as File }))] }); event.target.value = "" }} /></label>
+      <label>{t.photo}<input type="file" accept={EVIDENCE_PHOTO_ACCEPT} capture="environment" multiple onChange={(event) => { const { kept, problem } = filterEvidence(Array.from(event.target.files ?? []), usedEvidenceBytes(answers, findings) + draftFinding.photos.reduce((n, p) => n + p.size, 0), language); setFlagPhotoError(problem); setDraftFinding({ ...draftFinding, photos: [...draftFinding.photos, ...kept.map((f) => ({ name: f.name, size: f.size, file: f as File }))] }); kept.forEach((f) => { sha256Hex(f as File).then((hash) => setDraftFinding((d) => ({ ...d, photos: d.photos.map((p) => p.file === f && hash ? { ...p, sha256: hash } : p) }))).catch(() => undefined) }); event.target.value = "" }} /></label>
       {flagPhotoError && <p className="lc-error" role="alert">{flagPhotoError}</p>}
       <FlagPhotoList language={language} showStatus={false} photos={draftFinding.photos.map((p) => ({ ...p, status: "on_device" as const }))} onRemove={(i) => setDraftFinding({ ...draftFinding, photos: draftFinding.photos.filter((_, j) => j !== i) })} />
       {draftFinding.photos.length > 0 && <small className="ux-help" role="note">{language === "ar" ? "صور الملاحظة غير محفوظة على الجهاز بعد. إن أغلقت التطبيق قبل الإرسال ستفقدها." : "Flag photos are not saved on the device yet. If you close the app before sending, they are lost."}</small>}
