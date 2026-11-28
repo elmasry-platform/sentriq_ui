@@ -53,10 +53,9 @@ export const charCount = (text: string | undefined) => [...(text ?? "").replace(
 export const MIN_UNCHANGED_REPLY_LENGTH = 10
 /** Backend limit: a sync batch with a submit reply over 2000 characters (or not a string) is refused whole with 400 reply_invalid. Counted as JS string length (UTF-16 units). */
 export const MAX_REPLY_LENGTH = 2000
-/** Cuts a reply to the limit without splitting an emoji (a surrogate pair). */
+/** Cuts a reply to the limit without splitting an emoji (a surrogate pair). Always drops a trailing lone high surrogate, even under the limit. */
 export const clampReply = (text: string): string => {
-  if (text.length <= MAX_REPLY_LENGTH) return text
-  const cut = text.slice(0, MAX_REPLY_LENGTH), last = cut.charCodeAt(cut.length - 1)
+  const cut = text.length <= MAX_REPLY_LENGTH ? text : text.slice(0, MAX_REPLY_LENGTH), last = cut.charCodeAt(cut.length - 1)
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
 }
 
