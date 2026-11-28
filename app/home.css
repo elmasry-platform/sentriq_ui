@@ -156,3 +156,4 @@
 .demo-shell-top{flex-wrap:wrap}
 .demo-shell-main{min-width:0;max-width:100vw}
 html:has(.demo-shell),html:has(.demo-shell) body{overflow-x:clip}
+.demo-shell-tools{flex-wrap:wrap}.demo-shell-tools label{display:flex;flex-direction:column;gap:2px;font-size:12px}.demo-shell-tools select{max-width:150px}

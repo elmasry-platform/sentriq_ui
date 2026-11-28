@@ -32,3 +32,28 @@ test("no external font host anywhere: fonts are self-hosted, CSP does not allow 
   assert.doesNotMatch(css, /googleapis|gstatic/); assert.doesNotMatch(headers, /googleapis|gstatic/)
   for (const f of ["ibm-plex-sans-latin-400-normal.woff2", "ibm-plex-sans-arabic-arabic-700-normal.woff2", "OFL-LICENSE-ibm-plex.txt"]) assert.ok(existsSync(new URL("../public/fonts/" + f, import.meta.url)), f)
 })
+test("soft navigation: data written under /demo is not served at /app, and /app data is not served at /demo (same repository object, no cache)", async () => {
+  const mk = () => { const m = new Map<string, string>(); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } }
+  Object.assign(globalThis, { localStorage: mk(), sessionStorage: mk(), location: { pathname: "/demo/inspections" } })
+  const { LocalInspectionRepository } = await import("./inspections/repository.ts")
+  const repo = new LocalInspectionRepository(), base = repo.list().length
+  repo.create({ workspaceId: "ws_northstar", siteId: "site_central", templateId: "form_safety_walk", templateVersion: 3, title: "DEMO-ONLY", inspectorId: "u_inspector" } as never)
+  assert.equal(repo.list().length, base + 1)
+  Object.assign(globalThis, { location: { pathname: "/app/inspections" } })
+  assert.equal(repo.list().length, base); assert.ok(!repo.list().some((r) => r.title === "DEMO-ONLY"))
+  repo.create({ workspaceId: "ws_northstar", siteId: "site_central", templateId: "form_safety_walk", templateVersion: 3, title: "REAL-ONLY", inspectorId: "u_inspector" } as never)
+  Object.assign(globalThis, { location: { pathname: "/demo/inspections" } })
+  assert.ok(!repo.list().some((r) => r.title === "REAL-ONLY")); assert.ok(repo.list().some((r) => r.title === "DEMO-ONLY"))
+})
+test("demo role, people and reviewer-count session keys live under the demo prefix and reset clears them; the shell's raw keys are untouched", async () => {
+  const { appSession, resetDemoPrefix } = await import("./storage-ns.ts")
+  const mk = () => { const m = new Map<string, string>(); return { m, get length() { return m.size }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } }
+  const ss = mk(), ls = mk(); Object.assign(globalThis, { sessionStorage: ss, localStorage: ls, location: { pathname: "/demo/forms" } })
+  ss.setItem("sentriq-demo-role", "REAL_SHELL_ROLE")
+  for (const k of ["sentriq-demo-role", "sentriq-demo-people", "sentriq-demo-reviewers"]) appSession()!.setItem(k, "x")
+  assert.equal(ss.getItem("sentriq-demo-role"), "REAL_SHELL_ROLE")
+  assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-reviewers"), "x")
+  resetDemoPrefix(ls, ss)
+  assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-role"), null); assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-people"), null); assert.equal(ss.getItem(DEMO_PREFIX + "sentriq-demo-reviewers"), null)
+  assert.equal(ss.getItem("sentriq-demo-role"), "REAL_SHELL_ROLE")
+})

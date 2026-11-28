@@ -1,5 +1,6 @@
 "use client"
 
+import { appSession } from "@/lib/storage-ns"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
@@ -30,7 +31,7 @@ export function DemoShell({ route: demoRoute }: { route: string }) {
   const [role, setRole] = useState<DemoRole>("inspector")
   useEffect(() => {
     setLanguage(storedLanguage())
-    const saved = window.sessionStorage.getItem("sentriq-demo-role")
+    const saved = appSession()?.getItem("sentriq-demo-role") ?? null
     if (saved && demoRoles.some((r) => r.value === saved)) setRole(saved as DemoRole)
   }, [])
   const rtl = language === "ar"
@@ -43,7 +44,7 @@ export function DemoShell({ route: demoRoute }: { route: string }) {
       <header className="demo-shell-top">
         <Link className="public-brand" href="/demo"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link>
         <div className="demo-shell-tools">
-          <label>{t.role}<select value={role} onChange={(e) => { const next = e.target.value as DemoRole; setRole(next); window.sessionStorage.setItem("sentriq-demo-role", next) }}>{roles.map((r) => <option key={r.value} value={r.value}>{rtl ? r.ar : r.en}</option>)}</select></label>
+          <label>{t.role}<select value={role} onChange={(e) => { const next = e.target.value as DemoRole; setRole(next); appSession()?.setItem("sentriq-demo-role", next) }}>{roles.map((r) => <option key={r.value} value={r.value}>{rtl ? r.ar : r.en}</option>)}</select></label>
           <button type="button" onClick={() => { const next = rtl ? "en" : "ar"; setLanguage(next); applyLanguage(next) }}>{t.lang}</button>
         </div>
       </header>

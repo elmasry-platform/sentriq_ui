@@ -159,8 +159,10 @@ export const MY_WORK_SOON_DAYS = 7
 export const MY_WORK_DUE_GROUPS = false
 
 /** Due dates are days in the time zone SAVED ON THE ASSIGNMENT (schedule), with its saved due date; there is no company-level zone.
- *  MOCK STAND-IN: inspection records here carry no zone yet, so a record without `dueTimezone` uses this value. Real build: always the assignment's own zone, never this. */
-export const ASSIGNMENT_TIMEZONE_FALLBACK = "Africa/Cairo"
+ *  A record without `dueTimezone` is read in UTC and shown with a visible "UTC" label. Real build: always the assignment's own zone, never this. */
+export const ASSIGNMENT_TIMEZONE_FALLBACK = "UTC"
+/** Zone label shown beside a due date: the stored zone, or "UTC" when none is stored (never a guessed country). */
+export const dueZoneLabel = (tz?: string): string => tz ?? ASSIGNMENT_TIMEZONE_FALLBACK
 /** Local calendar day (YYYY-MM-DD) of a moment in a zone. A date-only string ("2026-11-28") is already a day and is returned as is. DST safe: the zone decides the day, never a fixed offset. */
 export function localDay(value: string | number | Date, tz: string = ASSIGNMENT_TIMEZONE_FALLBACK): string {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value

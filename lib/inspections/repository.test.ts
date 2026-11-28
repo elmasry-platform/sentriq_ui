@@ -143,3 +143,13 @@ test("Inspection Overdue with the entry still in the phone queue (offline, not a
   for (const status of ["draft", "in_progress", "returned", "scheduled"] as const) assert.equal(isOverdue({ status, dueAt: past }, now), true)
   for (const status of ["submitted", "in_review", "approved", "cancelled"] as const) assert.equal(isOverdue({ status, dueAt: past }, now), false)
 })
+
+test("no stored zone: UTC is used and labelled, never Egypt", async () => {
+  const { ASSIGNMENT_TIMEZONE_FALLBACK, dueZoneLabel } = await import("./policy.ts")
+  assert.equal(ASSIGNMENT_TIMEZONE_FALLBACK, "UTC"); assert.equal(dueZoneLabel(undefined), "UTC"); assert.equal(dueZoneLabel("Africa/Cairo"), "Africa/Cairo")
+  // 22:30Z on the 27th is already the 28th in Cairo but still the 27th in UTC: with no stored zone it is NOT overdue
+  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27" }, Date.parse("2026-11-27T22:30:00Z")), false)
+  assert.equal(isOverdue({ status: "draft", dueAt: "2026-11-27" }, Date.parse("2026-11-28T00:30:00Z")), true)
+  const { readFileSync } = await import("node:fs")
+  for (const f of ["../../components/sentriq/inspections.tsx", "../../components/sentriq/forms-library.tsx", "./policy.ts"]) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), "utf8"), /Africa\/Cairo["']/ , f)
+})

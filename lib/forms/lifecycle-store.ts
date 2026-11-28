@@ -1,4 +1,4 @@
-import { appLocal } from "../storage-ns.ts"
+import { appLocal, appSession } from "../storage-ns.ts"
 import { approveAndPublish, submitForApproval, LifecycleError, type Actor, type ApprovalContext, type FormLifecycle, type LifecycleErrorCode } from "./lifecycle.ts"
 
 // Mock only: keeps the approval state of each template in this browser, so it survives close and reopen.
@@ -16,11 +16,11 @@ export function demoActorForRole(role: string | null | undefined): Actor {
   const r = role || "company_admin"
   return { id: `demo-${r}`, canApprove: !NO_APPROVE.has(r), canRetire: !NO_APPROVE.has(r), canClone: true }
 }
-export function currentDemoRole(): string { try { return (typeof sessionStorage !== "undefined" && sessionStorage.getItem("sentriq-demo-role")) || "company_admin" } catch { return "company_admin" } }
+export function currentDemoRole(): string { try { return (typeof sessionStorage !== "undefined" && appSession()?.getItem("sentriq-demo-role")) || "company_admin" } catch { return "company_admin" } }
 
 /** MOCK ONLY. How many independent reviewers the company has. The real number must come from Backend in one server field (DB 062/064 + 075, not built). The demo fixture sets it with sessionStorage "sentriq-demo-reviewers"; when nothing is set the mock assumes 1. A caller that knows the real count passes it to the builder instead. */
 export const MOCK_INDEPENDENT_REVIEWERS_DEFAULT = 1
-export function mockIndependentReviewers(): number { try { const v = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("sentriq-demo-reviewers") : null; const n = v === null ? NaN : Number(v); return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : MOCK_INDEPENDENT_REVIEWERS_DEFAULT } catch { return MOCK_INDEPENDENT_REVIEWERS_DEFAULT } }
+export function mockIndependentReviewers(): number { try { const v = appSession() ? appSession()!.getItem("sentriq-demo-reviewers") : null; const n = v === null ? NaN : Number(v); return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : MOCK_INDEPENDENT_REVIEWERS_DEFAULT } catch { return MOCK_INDEPENDENT_REVIEWERS_DEFAULT } }
 
 /** Dry run before publishing: a blocked approver (for example the author) must not publish. Returns the new record, or the error code. */
 export function tryApprove(rec: FormLifecycle, actor: Actor, ctx: ApprovalContext): { ok: true; next: FormLifecycle } | { ok: false; code: LifecycleErrorCode } {
