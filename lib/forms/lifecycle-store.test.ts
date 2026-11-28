@@ -52,3 +52,9 @@ test("Publish by a role without approve rights also needs a note, then only send
   assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 0, "First version").kind, "sent")
   assert.equal(publishRequest(newLifecycle("f3", insp.id), insp, 2, "First version").kind, "error")
 })
+
+test("Publish sends once the typed note has 5+ characters; 4 characters still asks for a note", () => {
+  const a = demoActorForRole("company_admin")
+  assert.equal(publishRequest(newLifecycle("f5", a.id), a, 0, "abcd").kind, "needs_note")
+  assert.equal(publishRequest(newLifecycle("f5", a.id), a, 0, "abcde").kind, "sent")
+})
