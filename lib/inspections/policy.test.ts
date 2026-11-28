@@ -37,3 +37,17 @@ test("resubmitCheck: flagged questions need a real change on one of them; no fla
   assert.equal(resubmitCheck([], ["q2"]), "ok")
   assert.equal(resubmitCheck([], []), "no_change")
 })
+
+test("evidence on findings is compared by sha256 / server id, not by file name; same bytes under a new name is not a change", async () => {
+  const { changedFindings } = await import("./policy.ts")
+  const f = (photos: { name: string; size?: number; sha256?: string; ref?: string }[]) => [{ questionId: "q1", title: "t", description: "d", priority: "high", photos }]
+  assert.deepEqual(changedFindings(f([{ name: "a.jpg", sha256: "aa" }]), f([{ name: "renamed.jpg", sha256: "aa" }])), [])
+  assert.deepEqual(changedFindings(f([{ name: "a.jpg", sha256: "aa" }]), f([{ name: "a.jpg", sha256: "bb" }])), ["q1"])
+  assert.deepEqual(changedFindings(f([{ name: "a.jpg", ref: "ev_1" }]), f([{ name: "x.jpg", ref: "ev_1" }])), [])
+  assert.deepEqual(changedFindings(f([{ name: "a.jpg", ref: "ev_1" }]), f([{ name: "a.jpg", ref: "ev_2" }])), ["q1"])
+  assert.deepEqual(changedFindings(f([{ name: "a.jpg", size: 10 }]), f([{ name: "a.jpg", size: 99 }])), ["q1"])
+})
+test("note-only resubmit is blocked (no change + note = NO_REAL_CHANGE); change on a flagged question + note is allowed", () => {
+  assert.equal(resubmitCheck(["q1"], []), "no_change") // note is not an input to the check
+  assert.equal(resubmitCheck(["q1"], ["q1"]), "ok")
+})

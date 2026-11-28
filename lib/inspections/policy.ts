@@ -25,8 +25,11 @@ export function changedAnswers(before: ReturnAnswer[], after: ReturnAnswer[]): s
   return [...new Set([...a.keys(), ...b.keys()])].filter((id) => (a.get(id) ?? "~") !== (b.get(id) ?? "~")).sort()
 }
 /** A finding as the comparison sees it. Evidence on a finding = its photo names. Ids and timestamps do not count. */
-export type ReturnFinding = { questionId: string; title: string; description: string; priority: string; photoName?: string; photos?: { name: string }[] }
-const findingKey = (f: ReturnFinding) => JSON.stringify([f.title.trim(), f.description.trim(), f.priority, (f.photos?.length ? f.photos.map((p) => p.name) : f.photoName ? [f.photoName] : []).sort()])
+export type ReturnFinding = { questionId: string; title: string; description: string; priority: string; photoName?: string; photos?: { name: string; size?: number; sha256?: string; ref?: string }[] }
+/** Photo identity (REVIEW 354): sha256 of the bytes, else the server evidence id, else name + size. A file NAME alone is never identity. Re-adding the same bytes is not a change.
+ *  The runner does not compute sha256 yet (UI gap): until it does, identity falls back to ref, then name + size. */
+export const photoIdentity = (p: { name: string; size?: number; sha256?: string; ref?: string }): string => p.sha256 ? `sha256:${p.sha256}` : p.ref ? `ref:${p.ref}` : `file:${p.name}:${p.size ?? ""}`
+const findingKey = (f: ReturnFinding) => JSON.stringify([f.title.trim(), f.description.trim(), f.priority, (f.photos?.length ? f.photos.map(photoIdentity) : f.photoName ? [`file:${f.photoName}:`] : []).sort()])
 const findingsByQuestion = (list: ReturnFinding[]) => { const m = new Map<string, string>(); for (const f of list) m.set(f.questionId, JSON.stringify([...(m.has(f.questionId) ? JSON.parse(m.get(f.questionId)!) : []), findingKey(f)].sort())); return m }
 /** Question ids whose findings differ (added, removed or edited, including their photos). */
 export function changedFindings(before: ReturnFinding[], after: ReturnFinding[]): string[] {
