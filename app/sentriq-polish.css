@@ -529,3 +529,17 @@
   .fb-workspace .fb-reorder button { min-width: 44px; min-height: 44px; }
   .lc-panel { max-height: 34dvh; }
 }
+/* F51 */
+.form-next-draft { display: block; margin-top: 2px; color: #8A5A12; font-size: 11px; font-weight: 600; }
+.fb-settings-toggle { display: none; }
+.fb-content { min-height: min(300px, 38dvh); }
+.fb-workspace { overflow-y: auto; }
+.fb-check, .fb-workspace label:has(> input[type=checkbox]) { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 1100px) {
+  .fb-check, .fb-workspace label:has(> input[type=checkbox]) { min-height: 44px; }
+  .fb-workspace input[type=checkbox] { width: 22px; height: 22px; min-height: 22px; flex: 0 0 22px; margin: 0; }
+}
+@media (max-width: 480px) {
+  .fb-settings-toggle { display: inline-flex; width: 100%; justify-content: center; align-items: center; }
+  .fb-toolbar-collapsed .fb-field { display: none; }
+}
