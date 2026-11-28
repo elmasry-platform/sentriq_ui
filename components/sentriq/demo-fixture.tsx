@@ -3,6 +3,8 @@
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
 // Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
+import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
+import type { MyWorkRow } from "@/lib/inspections/my-work"
 import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
@@ -21,6 +23,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "queue3", label: "Queue of 3, the middle one blocked" },
   { id: "hidden", label: "Hidden question: say Yes to a leak, flag the description, then say No (hide dialog)" },
   { id: "returned_sig", label: "Returned with a flagged signature question" },
+  { id: "mywork", label: "My Work list (mock rows shaped like v_inspections)" },
   { id: "all17", label: "All 17 question types in one form" },
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
@@ -99,6 +102,7 @@ export function DemoFixture() {
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])
   if (!state) return null
+  if (state.scenario === "mywork") return <MyWorkDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   if (state.scenario === "queue3") return <QueueDemo language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
   const setLang = (l: "en" | "ar") => { localStorage.setItem("sentriq-demo-language", l); sessionStorage.setItem("sentriq-demo-language", l); location.reload() }
   const compareForm = (() => {
@@ -136,5 +140,25 @@ function QueueDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: 
     <ul data-testid="queue3">{rows.map((r) => <li key={r.id} data-state={r.state}>{r.id}: {r.state}{r.code ? ` (${r.code})` : ""}</li>)}</ul>
     <button type="button" className="button-primary" onClick={sendAll}>{language === "ar" ? "إرسال الكل" : "Send all"}</button>
     {log && <p data-testid="queue3-log">{log}</p>}
+  </main>
+}
+
+/** DEMO ONLY: My Work with mock rows. Column names are a guess at a v_inspections row, not DE's list. Dates are set from today so the groups stay filled. */
+function MyWorkDemo({ language, setLang }: { language: "en" | "ar"; setLang: (l: "en" | "ar") => void }) {
+  const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return d.toISOString() }
+  const row = (id: string, template_title: string, site_name: string, status: string, due_at: string | null, returned_reason: string | null = null, assignee_id = "u_inspector"): MyWorkRow => ({ id, template_title, site_name, status, due_at, returned_reason, assignee_id, cycle: 0 })
+  const rows = [
+    row("INS-9001", "Site Safety Walkthrough", "Central Operations", "draft", day(-3)),
+    row("INS-9002", "Fire Prevention Checklist", "Warehouse B", "returned", day(-1), "Photo is not clear, please check again."),
+    row("INS-9003", "Environmental Controls Review", "Central Operations", "in_progress", day(0)),
+    row("INS-9004", "Site Safety Walkthrough", "Warehouse B", "draft", day(3)),
+    row("INS-9005", "Forklift Pre-use Check", "Central Operations", "draft", day(20)),
+    row("INS-9006", "Housekeeping Round", "Warehouse B", "draft", null),
+    row("INS-9007", "Site Safety Walkthrough", "Central Operations", "in_review", day(-2)),
+    row("INS-9008", "Fire Prevention Checklist", "Warehouse B", "draft", day(1), null, "u_other"),
+  ]
+  return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
+    <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · My Work, mock rows (7 of 8 are mine, 1 of those is already in review) <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
+    <MyWorkInspections rows={rows} assigneeId="u_inspector" language={language} />
   </main>
 }

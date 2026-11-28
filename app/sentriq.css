@@ -581,3 +581,11 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 /* Long flag titles and answers must wrap inside the review rows at 390px. */
 .inspection-answer-row { min-width:0; }.inspection-answer-row > * { min-width:0;overflow-wrap:anywhere; }
 .ux-success .ux-ref-code { display:block;color:var(--muted);font-size:11px;margin-top:-6px; }
+/* Inspector to-do list (My Work, inspections only) */
+.insp-todo h2 { font-size:18px;margin:0 0 10px; }.insp-todo-count { color:var(--muted);font-weight:500;font-size:14px; }
+.insp-todo-group { margin-bottom:16px; }.insp-todo-group h3 { font-size:13px;margin:0 0 8px;color:var(--muted);text-transform:none; }.insp-todo-group h3.is-overdue { color:#A33B35; }.insp-todo-group h3 span { font-weight:500; }
+.insp-todo ul { list-style:none;margin:0;padding:0;display:grid;gap:8px; }
+.insp-todo-card { display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid #EAE7DF;border-inline-start:4px solid #315A50;border-radius:6px;background:#fff;min-width:0; }.insp-todo-card.is-overdue { border-inline-start-color:#A33B35; }
+.insp-todo-main { display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere; }.insp-todo-main span,.insp-todo-main small { font-size:12px;color:var(--muted); }.insp-todo-main .ux-overdue-note { color:#A33B35; }
+.insp-todo-card a { min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-align:center; }
+@media(min-width:640px) { .insp-todo-card { flex-direction:row;align-items:center;justify-content:space-between; } }
