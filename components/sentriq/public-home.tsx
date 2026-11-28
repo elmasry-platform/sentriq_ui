@@ -91,7 +91,7 @@ export function PublicHome() {
       <header className="public-header">
         <Link className="public-brand" href="/" aria-label="SENTRIQ"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link>
         <nav className="public-nav" aria-label={rtl ? "التنقل الرئيسي" : "Main navigation"}>{t.nav.map((label, index) => <a key={label} href={index === 2 ? "#modules" : index === 1 ? "#platform" : "#about"}>{label}</a>)}</nav>
-        <div className="public-actions"><button className="language-switch" onClick={() => setLanguage(rtl ? "en" : "ar")} aria-label={rtl ? "التبديل إلى الإنجليزية" : "Switch to Arabic"}>{rtl ? "EN" : "العربية"}</button><Link className="public-signin" href="/login">{t.signIn}</Link><Link className="public-enter" href="/login">{t.enter}<ArrowUpRight size={15} /></Link></div>
+        <div className="public-actions"><button className="language-switch" onClick={() => setLanguage(rtl ? "en" : "ar")} aria-label={rtl ? "التبديل إلى الإنجليزية" : "Switch to Arabic"}>{rtl ? "English" : "العربية"}</button><Link className="public-signin" href="/login">{t.signIn}</Link><Link className="public-enter" href="/login">{t.enter}<ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="public-hero">
         <div className="hero-copy">
