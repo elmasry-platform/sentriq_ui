@@ -15,7 +15,7 @@ export const MIN_SCHEDULE_REASON = 5 // 069: at least 5 characters without space
 export const SCHEDULE_ERROR_CODES = ["insufficient_privilege", "schedule_timezone_invalid", "schedule_frequency_invalid", "schedule_interval_invalid", "schedule_due_days_invalid", "schedule_title_invalid", "schedule_start_in_past", "schedule_end_before_start", "template_retired", "template_not_published", "inspector_no_site_access", "reviewer_not_in_tenant", "schedule_not_found", "schedule_revision_conflict", "schedule_already_cancelled", "reason_too_short", "cannot_reassign_own_schedule", "inspector_unchanged", "schedule_version_unchanged"] as const
 export type ServerScheduleErrorCode = typeof SCHEDULE_ERROR_CODES[number]
 /** Checked on the device before anything is sent; the server never sees it (a typed date picker cannot send a non-date). */
-export const CLIENT_SCHEDULE_ERROR_CODES = ["start_date_missing", "forbidden", "busy"] as const // forbidden and busy come from the API layer (named by Backend via Main), not from 069 itself
+export const CLIENT_SCHEDULE_ERROR_CODES = ["start_date_missing", "reviewer_same_as_inspector", "forbidden", "busy"] as const // forbidden and busy come from the API layer (named by Backend via Main), not from 069 itself
 export type ScheduleErrorCode = ServerScheduleErrorCode | typeof CLIENT_SCHEDULE_ERROR_CODES[number]
 export class ScheduleError extends Error { readonly code: ScheduleErrorCode; constructor(code: ScheduleErrorCode) { super(code); this.code = code } }
 
@@ -110,6 +110,8 @@ export function createSchedule(input: { id: string; template: TemplateRef & { ti
   if (!m || new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) !== input.startDate) throw new ScheduleError("start_date_missing")
   const today = localDateOf(new Date(input.now ?? Date.now()).toISOString(), timezone)
   if (input.startDate < today) throw new ScheduleError("schedule_start_in_past") // a local date in the schedule timezone
+  // STAND-IN, not a 069 rule: block reviewer = inspector until DE confirms whether 069 does (then use the server code, or remove this).
+  if (input.reviewerId && input.reviewerId === input.assigneeId) throw new ScheduleError("reviewer_same_as_inspector")
   if (input.endDate && input.endDate < input.startDate) throw new ScheduleError("schedule_end_before_start")
   if (input.template.state === "retired") throw new ScheduleError("template_retired")
   if (input.template.state !== "published") throw new ScheduleError("template_not_published")
@@ -134,6 +136,7 @@ export function reassign(s: Schedule, assigneeId: string, actor: string, opts: {
   guard(s, opts.expectedRevision)
   if (s.assigneeId === actor) throw new ScheduleError("cannot_reassign_own_schedule")
   if (assigneeId === s.assigneeId) throw new ScheduleError("inspector_unchanged")
+  if (s.reviewerId && s.reviewerId === assigneeId) throw new ScheduleError("reviewer_same_as_inspector") // STAND-IN, see createSchedule
   const now = opts.now ?? Date.now(), hit = movable(s, now)
   return { ...s, assigneeId, revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, assigneeId } : o),
     audit: [...s.audit, { at: new Date(now).toISOString(), by: actor, type: "reassigned" }] }

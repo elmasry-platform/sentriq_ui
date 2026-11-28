@@ -44,6 +44,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
     {error && <p className="lc-error" role="alert">{error}</p>}
     {list.length === 0 ? <p className="ux-muted">{t(S.empty, lang)}</p> : <ul className="sch-list">{list.map((s) => { const od = overdueCount(s); return <li key={s.id}><button type="button" className="sch-row" aria-expanded={openId === s.id} onClick={() => setOpenId(openId === s.id ? null : s.id)}>
       <strong>{s.title}</strong><span>{name(sites, s.siteId)} · {t(S[s.frequency], lang)} · {name(people, s.assigneeId)}</span>
+      <span>{t(S.reviewerShort, lang)}: {s.reviewerId ? name(people, s.reviewerId) : t(S.noReviewer, lang)} · {s.endDate ? <>{t(S.ends, lang)} <bdi dir="ltr">{s.endDate}</bdi></> : t(S.noEnd, lang)}</span>
       <span>{t(S.pinned, lang)} {localDigits(`v${s.pinnedVersion}`, lang)}</span><span className={od ? "sch-od" : "ux-muted"}>{od ? `${localDigits(String(od), lang)} ${t(S.overdue, lang)}` : t(S.none, lang)}</span></button></li> })}</ul>}
     {open && <div className="sch-detail">
       {open.status === "cancelled" && <p className="ux-muted">{t(S.cancelled, lang)}</p>}
@@ -54,6 +55,7 @@ export function SchedulesPanel({ lang, templates, sites, people, initial = [], a
       <label className="lc-field">{t(S.reason, lang)}<textarea dir="auto" rows={2} value={reason} onChange={(e) => { setReason(e.target.value); setConfirmSeries(false) }} /></label>
       <small className="ux-muted">{t(S.cancelNote, lang)}</small>
       <button type="button" className="ib-secondary" onClick={() => { if (!confirmSeries) { setConfirmSeries(true); window.setTimeout(() => setConfirmSeries(false), 5000); return } setConfirmSeries(false); run(() => { update(cancel(open, reason, actor, { expectedRevision: open.revision })); setReason("") }) }}>{confirmSeries ? t(S.confirmSeries, lang) : t(S.cancelSeries, lang)}</button></>}
+      <p className="ux-muted">{t(S.reviewerShort, lang)}: {open.reviewerId ? name(people, open.reviewerId) : t(S.noReviewer, lang)} · {open.endDate ? <>{t(S.ends, lang)} <bdi dir="ltr">{open.endDate}</bdi></> : t(S.noEnd, lang)}</p>
       <h3>{t(S.occurrences, lang)}</h3>
       <ol className="sch-occ">{open.occurrences.map((o) => <li key={o.id} className={isOverdueOccurrence(o) ? "is-overdue" : ""}>
         <strong><bdi>{formatDate(`${o.dueDate}T12:00:00`, lang)}</bdi></strong><span>{t(S[o.status === "open" ? "open" : o.status === "done" ? "done" : "cancelled"], lang)} · {localDigits(`v${o.templateVersion}`, lang)}</span>

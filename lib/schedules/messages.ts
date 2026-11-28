@@ -15,6 +15,7 @@ export const S = {
   reason: { en: "Reason for the next cancel (cleared after use)", ar: "سبب الإلغاء التالي (يُمسح بعد الاستخدام)" }, confirmSeries: { en: "Tap again to cancel the whole series", ar: "اضغط مرة أخرى لإلغاء السلسلة كاملة" }, tzHint: { en: "Pick from the list", ar: "اختر من القائمة" }, confirm: { en: "Confirm", ar: "أكّد" }, open: { en: "Open", ar: "مفتوح" }, done: { en: "Done", ar: "منجز" }, cancelled: { en: "Cancelled", ar: "ملغى" },
   history: { en: "Assigned to", ar: "أُسند إلى" }, empty: { en: "No schedules yet.", ar: "لا توجد جداول بعد." }, note: { en: "UI preview only. The server generates and dates the occurrences.", ar: "معاينة للواجهة فقط. الخادم هو من ينشئ المرّات ويحدد تواريخها." },
   titleLabel: { en: "Title", ar: "العنوان" }, endDate: { en: "End date (optional)", ar: "تاريخ الانتهاء (اختياري)" }, reviewer: { en: "Reviewer (optional)", ar: "المراجع (اختياري)" }, noReviewer: { en: "No reviewer", ar: "بلا مراجع" },
+  ends: { en: "Ends", ar: "تنتهي" }, noEnd: { en: "No end date", ar: "بلا تاريخ انتهاء" }, reviewerShort: { en: "Reviewer", ar: "المراجع" },
   cancelNote: { en: "Cancel stops new occurrences and removes only drafts nobody has touched, from today on. Other drafts stay.", ar: "الإلغاء يوقف المرّات الجديدة ويزيل فقط المسودات التي لم يلمسها أحد، من اليوم فصاعدًا. تبقى المسودات الأخرى." },
   reassignNote: { en: "Reassign moves only drafts nobody has touched, from today on.", ar: "إعادة التعيين تنقل فقط المسودات التي لم يلمسها أحد، من اليوم فصاعدًا." },
   tzList: { en: "Pick a timezone from the list", ar: "اختر منطقة زمنية من القائمة" },
@@ -41,6 +42,7 @@ const errors: Record<ScheduleErrorCode, M> = {
   schedule_version_unchanged: { en: "Already on the latest version.", ar: "الجدول على أحدث إصدار بالفعل." },
   forbidden: { en: "You are not allowed to do this.", ar: "ليس لديك صلاحية لتنفيذ هذا الإجراء." },
   busy: { en: "The server is busy. Try again in a moment.", ar: "الخادم مشغول. حاول مرة أخرى بعد لحظات." },
+  reviewer_same_as_inspector: { en: "The reviewer and the inspector must be different people.", ar: "يجب أن يكون المراجع والمفتش شخصين مختلفين." },
   start_date_missing: { en: "Pick a start date.", ar: "اختر تاريخ البدء." },
 }
 export const t = (m: M, lang: Lang) => localDigits(m[lang], lang)

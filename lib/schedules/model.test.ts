@@ -104,6 +104,10 @@ test("own error codes for frequency, interval, due days, title, end date, start 
   assert.equal(code(() => mk({ dueAfterDays: 365, interval: 52, title: "x".repeat(200) })), undefined)
   assert.equal(mk({ title: undefined }).title, "T") // defaults to the template title (mock only; the real call needs a title)
 })
+test("STAND-IN: reviewer cannot be the inspector (create and reassign)", () => {
+  assert.equal(code(() => mk({ reviewerId: "u1" })), "reviewer_same_as_inspector"); assert.equal(code(() => mk({ reviewerId: "u2" })), undefined)
+  assert.equal(code(() => reassign(mk({ reviewerId: "u2" }), "u2", "admin")), "reviewer_same_as_inspector")
+})
 test("the code list is exactly the 069 v3 list", () => {
   assert.deepEqual([...SCHEDULE_ERROR_CODES].sort(), ["cannot_reassign_own_schedule", "inspector_no_site_access", "inspector_unchanged", "insufficient_privilege", "reason_too_short", "reviewer_not_in_tenant", "schedule_already_cancelled", "schedule_due_days_invalid", "schedule_end_before_start", "schedule_frequency_invalid", "schedule_interval_invalid", "schedule_not_found", "schedule_revision_conflict", "schedule_start_in_past", "schedule_timezone_invalid", "schedule_title_invalid", "schedule_version_unchanged", "template_not_published", "template_retired"])
   for (const old of ["schedule_invalid_start", "schedule_invalid_count", "schedule_invalid_due", "schedule_invalid_interval", "schedule_upgrade_not_allowed", "schedule_already_latest", "occurrence_not_open"]) assert.ok(!(SCHEDULE_ERROR_CODES as readonly string[]).includes(old))
