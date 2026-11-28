@@ -132,3 +132,15 @@ export const MY_WORK_SOON_DAYS = 7
 
 /** My Work: group by due date only when schedule occurrences exist on the server (069 is not applied). Until then: Returned, In progress, Submitted. */
 export const MY_WORK_DUE_GROUPS = false
+
+/** The company's local time zone. Due dates are days in THIS zone (Mohamed 28 Nov 5:28 PM, relayed by Main). Mock value: the real one is a company setting, not wired. */
+export const COMPANY_TIMEZONE = "Africa/Cairo"
+/** Local calendar day (YYYY-MM-DD) of a moment in a zone. A date-only string ("2026-11-28") is already a day and is returned as is. DST safe: the zone decides the day, never a fixed offset. */
+export function localDay(value: string | number | Date, tz: string = COMPANY_TIMEZONE): string {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value))
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ""
+  return `${get("year")}-${get("month")}-${get("day")}`
+}
+/** Statuses the server has NOT received (or not accepted). Only these can be overdue. A queued, unsent entry leaves the record in one of them. */
+export const NOT_RECEIVED_STATUSES = ["scheduled", "draft", "in_progress", "returned"] as const

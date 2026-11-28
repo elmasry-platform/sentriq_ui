@@ -1,4 +1,4 @@
-import { AR_DIGITS } from "../inspections/policy.ts"
+import { AR_DIGITS, COMPANY_TIMEZONE } from "../inspections/policy.ts"
 export type Language = "en" | "ar"
 
 // One digit rule everywhere, set by AR_DIGITS in policy.ts. "ar-EG" gives Arabic-Indic digits; plain "ar" gives western digits.
@@ -16,6 +16,8 @@ export function formatDate(value: string | undefined, language: Language, option
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(locale(language), options).format(date)
 }
+/** A due date is a day in the company time zone, shown the same on every phone. */
+export const formatDueDate = (value: string | undefined, language: Language) => formatDate(value, language, { dateStyle: "medium", timeZone: COMPANY_TIMEZONE })
 export const formatDateTime = (value: string | undefined, language: Language) => formatDate(value, language, { dateStyle: "medium", timeStyle: "short" })
 export const formatNumber = (value: number, language: Language) => new Intl.NumberFormat(locale(language)).format(value)
 
