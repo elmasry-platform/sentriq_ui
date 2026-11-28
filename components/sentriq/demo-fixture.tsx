@@ -1,7 +1,7 @@
 "use client"
 // DEMO ONLY. Mock data in this browser (localStorage). Not a product page. Lets QA reach states that are hard to reach by hand:
 // every photo/file type, a returned inspection with flagged questions, a queued outbox entry for each blocking reason, the no-change resubmit box.
-// Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
+// Built only with NEXT_PUBLIC_DEMO_FIXTURE=1 (off by default). Open /demo-fixture?s=reviews12 (12 review rows, then opens /app/reviews) or /demo-fixture?s=types|returned|approved|compare|queued|conflict|blocked&code=NOT_FOUND|empty. Language: the button here sets the same key the app uses.
 import { useEffect, useState } from "react"
 import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
 import { formRepository } from "@/lib/forms/repository"
@@ -72,6 +72,17 @@ export function DemoFixture() {
   useEffect(() => {
     const p = new URLSearchParams(location.search)
     const scenario = p.get("s") === "blocked" ? `blocked:${p.get("code") ?? "NOT_FOUND"}` : (p.get("s") ?? "types")
+    if (scenario === "reviews12") {
+      // Demo only: 12 submitted inspections in the demo workspace, so the reviewer inbox (/app/reviews) has a long list. Local data, mock only. Open as a reviewer role.
+      const WS = "ws_northstar", titles = ["Daily site safety walk", "Scaffold check", "Fire extinguisher round", "Forklift pre-use", "Housekeeping audit", "Electrical panel check", "PPE compliance", "Chemical store check", "Excavation inspection", "Crane daily check", "Emergency exit check", "First aid kit check"]
+      const siteIds = people.find((x) => x.id === "u_r1")?.siteIds ?? [] // the reviewer's own sites, so all 12 rows show
+      if (inspectionRepository.list(WS).filter((x) => x.title.startsWith("Review demo")).length < 12) titles.forEach((title, k) => {
+        const day = 86_400_000, dueAt = new Date(Date.now() + (k % 3 === 0 ? -(k + 1) : k + 1) * day).toISOString()
+        const rec = inspectionRepository.create({ workspaceId: WS, siteId: siteIds[k % siteIds.length] ?? "s1", templateId: "form_demo", templateVersion: 1, title: `Review demo ${String(k + 1).padStart(2, "0")}: ${title}`, inspectorId: "u_inspector", dueAt })
+        try { inspectionRepository.submit(rec.id, [], rec.revision) } catch { /* mock only */ }
+      })
+      location.replace("/app/reviews"); return
+    }
     const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
     document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
     const form = buildForm(scenario === "empty", scenario === "all17", scenario === "hidden")

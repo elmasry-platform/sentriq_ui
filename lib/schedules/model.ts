@@ -1,28 +1,37 @@
-// M07 scheduling: UI preview logic only, mock only. The server owns generation, uniqueness (schedule, due_at), timezone math and audit.
-// RPC names, frequencies and the timezone rule are NOT confirmed by DE yet: they are constants here (FREQUENCIES, DEFAULT_HORIZON_DAYS).
+// M07 scheduling: UI preview logic only, mock only. The server owns generation, uniqueness, timezone math and audit.
+// Rules below follow the 069 v3 patch (supabase/migrations/202611250069_hse_scheduling.sql, as attached by Main), read by me, NOT run against a database:
+// frequencies daily/weekly/monthly/yearly, interval 1 to 52, due after 0 to 365 days, generation horizon 30 days from today in the schedule timezone,
+// one series cancel (no cancel-one, no generate-more, no count), cancel and reassign act only on UNTOUCHED drafts from today on,
+// a manager cannot reassign their own schedule, every change checks the schedule revision.
 import { charCount } from "../inspections/policy.ts"
 
-export const FREQUENCIES = ["daily", "weekly", "monthly", "yearly"] as const // DE, 2026-11-28 (names not final until their patch)
+export const FREQUENCIES = ["daily", "weekly", "monthly", "yearly"] as const
 export const MAX_INTERVAL = 52
 export type Frequency = typeof FREQUENCIES[number]
-export const DEFAULT_HORIZON_DAYS = 31   // how far ahead the preview lists occurrences
-export const MIN_SCHEDULE_REASON = 5
+export const HORIZON_DAYS = 30   // 069: private.schedule_generate looks 30 days ahead of today
+export const MIN_SCHEDULE_REASON = 5 // 069: at least 5 characters without spaces (schedule_reason_ok)
 
-export const SCHEDULE_ERROR_CODES = ["template_not_published", "template_retired", "schedule_timezone_invalid", "reason_too_short", "schedule_not_found", "schedule_already_cancelled", "schedule_start_in_past", "schedule_invalid_start", "schedule_invalid_count", "schedule_invalid_due", "schedule_invalid_interval", "schedule_upgrade_not_allowed", "schedule_already_latest", "occurrence_not_open"] as const
-export type ScheduleErrorCode = typeof SCHEDULE_ERROR_CODES[number]
+/** The error names api.schedule_* raise in 069 v3 (from the migration text). */
+export const SCHEDULE_ERROR_CODES = ["insufficient_privilege", "schedule_timezone_invalid", "schedule_frequency_invalid", "schedule_interval_invalid", "schedule_due_days_invalid", "schedule_title_invalid", "schedule_start_in_past", "schedule_end_before_start", "template_retired", "template_not_published", "inspector_no_site_access", "reviewer_not_in_tenant", "schedule_not_found", "schedule_revision_conflict", "schedule_already_cancelled", "reason_too_short", "cannot_reassign_own_schedule", "inspector_unchanged", "schedule_version_unchanged"] as const
+export type ServerScheduleErrorCode = typeof SCHEDULE_ERROR_CODES[number]
+/** Checked on the device before anything is sent; the server never sees it (a typed date picker cannot send a non-date). */
+export const CLIENT_SCHEDULE_ERROR_CODES = ["start_date_missing", "forbidden", "busy"] as const // forbidden and busy come from the API layer (named by Backend via Main), not from 069 itself
+export type ScheduleErrorCode = ServerScheduleErrorCode | typeof CLIENT_SCHEDULE_ERROR_CODES[number]
 export class ScheduleError extends Error { readonly code: ScheduleErrorCode; constructor(code: ScheduleErrorCode) { super(code); this.code = code } }
 
 export type TemplateRef = { id: string; version: number; state: "draft" | "in_approval" | "published" | "retired" }
-export type Occurrence = { id: string; scheduleId: string; dueAt: string; dueDate: string /* local date shown as "due on" = occurrence date + due days. dueAt is the START of the next day, so never derive the label from it */; assigneeId: string; templateVersion: number; status: "open" | "done" | "cancelled"; assignmentHistory: { assigneeId: string; at: string; by: string }[]; cancelReason?: string }
+export type Occurrence = { id: string; scheduleId: string; localDate: string; dueAt: string; dueDate: string /* local date shown as "due on" = occurrence date + due days. dueAt is the START of the next day (the server stores 1 microsecond less), so never derive the label from it */; assigneeId: string; templateVersion: number; status: "open" | "done" | "cancelled"
+  /** The generated draft was touched (answers, a finding, history or evidence). Cancel and reassign leave touched drafts alone. */ touched: boolean }
 export type Schedule = {
-  id: string; templateId: string; pinnedVersion: number; siteId: string; assigneeId: string; frequency: Frequency
+  id: string; title: string; templateId: string; pinnedVersion: number; siteId: string; assigneeId: string; frequency: Frequency
   startDate: string        // YYYY-MM-DD in the schedule timezone
-  dueAfterDays: number     // DE: due is the END of (occurrence date + dueAfterDays) in the schedule timezone
-  interval: number         // DE: every N days/weeks/months/years, 1..52
+  endDate?: string
+  reviewerId?: string      // optional reviewer (a company member)
+  dueAfterDays: number     // due is the END of (occurrence date + dueAfterDays) in the schedule timezone
+  interval: number         // every N days/weeks/months/years, 1..52
   timezone: string         // IANA; default is the site's
   status: "active" | "cancelled"
-  mandatoryUpgrade?: boolean
-  started: boolean         // an occurrence was started or completed: a mandatory upgrade is then refused
+  revision: number         // every change sends the revision it saw; a mismatch is schedule_revision_conflict
   occurrences: Occurrence[]
   audit: { at: string; by: string; type: string; reason?: string }[]
 }
@@ -74,65 +83,74 @@ export function isOverdueOccurrence(o: Occurrence, now = Date.now()) { return o.
 export function overdueCount(s: Schedule, now = Date.now()) { return s.occurrences.filter((o) => isOverdueOccurrence(o, now)).length }
 
 export const MAX_DUE_DAYS = 365
-/** Plain ScheduleError instead of a raw RangeError for bad numbers or dates. */
-export function checkInput(o: { dueAfterDays: number; startDate: string; count?: number; interval?: number }) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(o.startDate)
-  const real = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === o.startDate
-  if (!real) throw new ScheduleError("schedule_invalid_start")
-  if (!Number.isFinite(o.dueAfterDays) || !Number.isInteger(o.dueAfterDays) || o.dueAfterDays < 0 || o.dueAfterDays > MAX_DUE_DAYS) throw new ScheduleError("schedule_invalid_due")
-  if (o.interval !== undefined && (!Number.isInteger(o.interval) || o.interval < 1 || o.interval > MAX_INTERVAL)) throw new ScheduleError("schedule_invalid_interval")
-  if (o.count !== undefined && (!Number.isInteger(o.count) || o.count < 1 || o.count > DEFAULT_HORIZON_DAYS)) throw new ScheduleError("schedule_invalid_count")
+const addDays = (date: string, n: number) => { const [y, m, d] = date.split("-").map(Number); const t = ymd(Date.UTC(y, m - 1, d + n)); return `${t.y}-${pad(t.m)}-${pad(t.d)}` }
+/** Local dates of a schedule from `from` to `until` (inclusive), never before the start or after the end date. Same rule as private.schedule_dates. */
+export function scheduleDatesUntil(startDate: string, frequency: Frequency, interval: number, from: string, until: string, endDate?: string): string[] {
+  const out: string[] = []
+  for (let k = 1; k <= 4001; k++) {
+    const d = occurrenceDates(startDate, frequency, k, interval)[k - 1]
+    if (d > until || (endDate && d > endDate)) break
+    if (d >= from && d >= startDate) out.push(d)
+  }
+  return out
 }
-export function createSchedule(input: { id: string; template: TemplateRef; siteId: string; siteTimezone: string; timezone?: string; assigneeId: string; frequency: Frequency; interval?: number; startDate: string; dueAfterDays: number; actor: string; count?: number; now?: number }): Schedule {
-  if (input.template.state === "retired") throw new ScheduleError("template_retired")
-  if (input.template.state !== "published") throw new ScheduleError("template_not_published")
-  checkInput(input)
+const reasonOk = (reason: string) => charCount(reason.replace(/\s/g, "")) >= MIN_SCHEDULE_REASON
+
+export function createSchedule(input: { id: string; template: TemplateRef & { title?: string }; siteId: string; siteTimezone: string; timezone?: string; assigneeId: string; frequency: Frequency; interval?: number; startDate: string; endDate?: string; reviewerId?: string; dueAfterDays: number; title?: string; actor: string; now?: number }): Schedule {
+  // Same order as api.schedule_create.
   const timezone = input.timezone ?? input.siteTimezone
   if (!validTimezone(timezone)) throw new ScheduleError("schedule_timezone_invalid")
-  // DE: a start date in the past is NOT allowed (compared as a local date in the schedule timezone)
-  if (input.startDate < localDateOf(new Date(input.now ?? Date.now()).toISOString(), timezone)) throw new ScheduleError("schedule_start_in_past")
-  const now = new Date().toISOString()
-  const occurrences = occurrenceDates(input.startDate, input.frequency, input.count ?? 4, input.interval ?? 1).map((date): Occurrence => {
+  if (!(FREQUENCIES as readonly string[]).includes(input.frequency)) throw new ScheduleError("schedule_frequency_invalid")
+  const interval = input.interval ?? 1
+  if (!Number.isInteger(interval) || interval < 1 || interval > MAX_INTERVAL) throw new ScheduleError("schedule_interval_invalid")
+  if (!Number.isInteger(input.dueAfterDays) || input.dueAfterDays < 0 || input.dueAfterDays > MAX_DUE_DAYS) throw new ScheduleError("schedule_due_days_invalid")
+  const title = (input.title ?? input.template.title ?? "").trim()
+  if (charCount(title) < 1 || charCount(title) > 200) throw new ScheduleError("schedule_title_invalid")
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.startDate)
+  if (!m || new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) !== input.startDate) throw new ScheduleError("start_date_missing")
+  const today = localDateOf(new Date(input.now ?? Date.now()).toISOString(), timezone)
+  if (input.startDate < today) throw new ScheduleError("schedule_start_in_past") // a local date in the schedule timezone
+  if (input.endDate && input.endDate < input.startDate) throw new ScheduleError("schedule_end_before_start")
+  if (input.template.state === "retired") throw new ScheduleError("template_retired")
+  if (input.template.state !== "published") throw new ScheduleError("template_not_published")
+  const now = new Date(input.now ?? Date.now()).toISOString()
+  // The server generates the first 30 days when the schedule is created; a job adds more later (not mocked).
+  const occurrences = scheduleDatesUntil(input.startDate, input.frequency, interval, today, addDays(today, HORIZON_DAYS), input.endDate).map((date): Occurrence => {
     const dueAt = dueAtFor(date, input.dueAfterDays, timezone)
-    return { id: `${input.id}:${dueAt}`, scheduleId: input.id, dueAt, dueDate: dueDateFor(date, input.dueAfterDays), assigneeId: input.assigneeId, templateVersion: input.template.version, status: "open", assignmentHistory: [{ assigneeId: input.assigneeId, at: now, by: input.actor }] }
+    return { id: `${input.id}:${date}`, scheduleId: input.id, localDate: date, dueAt, dueDate: dueDateFor(date, input.dueAfterDays), assigneeId: input.assigneeId, templateVersion: input.template.version, status: "open", touched: false }
   })
-  return { id: input.id, templateId: input.template.id, pinnedVersion: input.template.version, siteId: input.siteId, assigneeId: input.assigneeId, frequency: input.frequency, interval: input.interval ?? 1, startDate: input.startDate, dueAfterDays: input.dueAfterDays, timezone, status: "active", started: false, occurrences, audit: [{ at: now, by: input.actor, type: "created" }] }
+  return { id: input.id, title, templateId: input.template.id, pinnedVersion: input.template.version, siteId: input.siteId, assigneeId: input.assigneeId, frequency: input.frequency, interval, startDate: input.startDate, endDate: input.endDate, reviewerId: input.reviewerId, dueAfterDays: input.dueAfterDays, timezone, status: "active", revision: 1, occurrences, audit: [{ at: now, by: input.actor, type: "created" }] }
 }
 
-/** Idempotent: the unique key is (schedule, due_at). Running it twice adds nothing. */
-export function generateMore(s: Schedule, count: number, latestVersionPinned = s.pinnedVersion, template?: TemplateRef, now = Date.now()): Schedule {
-  // Cancelled is final. A retired template also stops new occurrences (note only: the server decides what happens to open ones).
-  if (s.status === "cancelled" || template?.state === "retired") return s
-  checkInput({ dueAfterDays: s.dueAfterDays, startDate: s.startDate, count, interval: s.interval })
-  const have = new Set(s.occurrences.map((o) => o.dueAt)); const added: Occurrence[] = []
-  const today = localDateOf(new Date(now).toISOString(), s.timezone) // DE: past dates are never regenerated
-  for (const date of occurrenceDates(s.startDate, s.frequency, count, s.interval)) {
-    if (date < today) continue
-    const dueAt = dueAtFor(date, s.dueAfterDays, s.timezone)
-    if (!have.has(dueAt)) added.push({ id: `${s.id}:${dueAt}`, scheduleId: s.id, dueAt, dueDate: dueDateFor(date, s.dueAfterDays), assigneeId: s.assigneeId, templateVersion: latestVersionPinned, status: "open", assignmentHistory: [{ assigneeId: s.assigneeId, at: new Date().toISOString(), by: "scheduler" }] })
-  }
-  return { ...s, occurrences: [...s.occurrences, ...added] }
+const guard = (s: Schedule, expectedRevision: number | undefined) => {
+  if (expectedRevision !== undefined && expectedRevision !== s.revision) throw new ScheduleError("schedule_revision_conflict")
+  if (s.status === "cancelled") throw new ScheduleError("schedule_already_cancelled")
 }
+/** Untouched open drafts from today on: the only ones cancel and reassign act on. */
+const movable = (s: Schedule, now: number) => { const today = localDateOf(new Date(now).toISOString(), s.timezone); return (o: Occurrence) => o.status === "open" && !o.touched && o.localDate >= today }
 
-export function reassign(s: Schedule, occurrenceId: string, assigneeId: string, actor: string): Schedule {
-  return { ...s, occurrences: s.occurrences.map((o) => { if (o.id !== occurrenceId) return o; if (o.status !== "open") throw new ScheduleError("occurrence_not_open"); return { ...o, assigneeId, assignmentHistory: [...o.assignmentHistory, { assigneeId, at: new Date().toISOString(), by: actor }] } }),
-    audit: [...s.audit, { at: new Date().toISOString(), by: actor, type: "reassigned" }] }
+/** Move the schedule and its untouched future drafts to another inspector. A manager who is the current inspector cannot do it (another manager does). */
+export function reassign(s: Schedule, assigneeId: string, actor: string, opts: { expectedRevision?: number; now?: number } = {}): Schedule {
+  guard(s, opts.expectedRevision)
+  if (s.assigneeId === actor) throw new ScheduleError("cannot_reassign_own_schedule")
+  if (assigneeId === s.assigneeId) throw new ScheduleError("inspector_unchanged")
+  const now = opts.now ?? Date.now(), hit = movable(s, now)
+  return { ...s, assigneeId, revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, assigneeId } : o),
+    audit: [...s.audit, { at: new Date(now).toISOString(), by: actor, type: "reassigned" }] }
 }
-/** Cancel one occurrence or the series (future open ones). Past and done ones stay. Nothing is deleted. A reason is required. */
-export function cancel(s: Schedule, scope: { occurrenceId: string } | "series", reason: string, actor: string, now = Date.now()): Schedule {
-  if (charCount(reason) < MIN_SCHEDULE_REASON) throw new ScheduleError("reason_too_short")
-  const hit = (o: Occurrence) => o.status === "open" && (scope === "series" ? Date.parse(o.dueAt) >= now : o.id === scope.occurrenceId)
-  if (scope !== "series" && !s.occurrences.some((o) => o.id === scope.occurrenceId && o.status === "open")) throw new ScheduleError("occurrence_not_open")
-  return { ...s, status: scope === "series" ? "cancelled" : s.status, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, status: "cancelled" as const, cancelReason: reason.trim() } : o),
-    audit: [...s.audit, { at: new Date().toISOString(), by: actor, type: scope === "series" ? "series_cancelled" : "occurrence_cancelled", reason: reason.trim() }] }
+/** Cancel the series. Untouched drafts from today on are removed (shown as cancelled); touched and past ones stay. A reason is required. */
+export function cancel(s: Schedule, reason: string, actor: string, opts: { expectedRevision?: number; now?: number } = {}): Schedule {
+  guard(s, opts.expectedRevision)
+  if (!reasonOk(reason)) throw new ScheduleError("reason_too_short")
+  const now = opts.now ?? Date.now(), hit = movable(s, now)
+  return { ...s, status: "cancelled", revision: s.revision + 1, occurrences: s.occurrences.map((o) => hit(o) ? { ...o, status: "cancelled" as const } : o),
+    audit: [...s.audit, { at: new Date(now).toISOString(), by: actor, type: "series_cancelled", reason: reason.trim() }] }
 }
-
-/** "Use latest version": new occurrences use the latest version, existing ones keep theirs. Mandatory upgrade (critical change) only for a schedule not started yet. */
-export function upgradeToLatest(s: Schedule, latest: TemplateRef, actor: string, opts: { mandatory?: boolean } = {}): Schedule {
+/** "Use latest version": new occurrences use the latest version, existing ones keep theirs. No mandatory upgrade in 069. */
+export function upgradeToLatest(s: Schedule, latest: TemplateRef, actor: string, opts: { expectedRevision?: number } = {}): Schedule {
+  guard(s, opts.expectedRevision)
+  if (latest.state === "retired") throw new ScheduleError("template_retired")
   if (latest.state !== "published") throw new ScheduleError("template_not_published")
-  if (latest.version <= s.pinnedVersion) throw new ScheduleError("schedule_already_latest")
-  if (opts.mandatory && s.started) throw new ScheduleError("schedule_upgrade_not_allowed")
-  const now = new Date().toISOString()
-  const occurrences = opts.mandatory ? s.occurrences.map((o) => o.status === "open" ? { ...o, templateVersion: latest.version } : o) : s.occurrences
-  return { ...s, pinnedVersion: latest.version, mandatoryUpgrade: opts.mandatory, occurrences, audit: [...s.audit, { at: now, by: actor, type: opts.mandatory ? "mandatory_upgrade" : "upgraded" }] }
+  if (latest.version <= s.pinnedVersion) throw new ScheduleError("schedule_version_unchanged")
+  return { ...s, pinnedVersion: latest.version, revision: s.revision + 1, audit: [...s.audit, { at: new Date().toISOString(), by: actor, type: "upgraded" }] }
 }

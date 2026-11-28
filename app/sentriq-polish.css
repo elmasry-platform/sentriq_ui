@@ -497,3 +497,4 @@
 
 /* Record ids (INS-2026-0148) never wrap or flip in right-to-left pages. */
 .record-id-text, .inspection-record-id { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+.sch { scroll-margin-top: 76px; }.sch > h2 { margin: 0; padding-top: 12px; scroll-margin-top: 76px; }
