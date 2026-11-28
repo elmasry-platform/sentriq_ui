@@ -1,0 +1,18 @@
+import type { Actor, FormLifecycle } from "./lifecycle.ts"
+
+// Mock only: keeps the approval state of each template in this browser, so it survives close and reopen.
+// The real state belongs to the server. Nothing here is sent anywhere.
+const KEY = "sentriq.forms.lifecycle.v1"
+type Store = Record<string, FormLifecycle>
+function read(): Store { try { return typeof localStorage === "undefined" ? {} : (JSON.parse(localStorage.getItem(KEY) || "{}") as Store) } catch { return {} } }
+export function loadLifecycle(formId: string): FormLifecycle | undefined { return read()[formId] }
+export function saveLifecycle(rec: FormLifecycle) { try { const all = read(); all[rec.formId] = rec; localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* mock: ignore */ } }
+export function isInApproval(formId: string) { return read()[formId]?.state === "in_approval" }
+
+/** Stand-in until the real approve key is wired: the demo role decides who can approve. The creator is still blocked by the author rule. */
+const NO_APPROVE = new Set(["inspector", "employee", "form_designer"])
+export function demoActorForRole(role: string | null | undefined): Actor {
+  const r = role || "company_admin"
+  return { id: `demo-${r}`, canApprove: !NO_APPROVE.has(r), canRetire: !NO_APPROVE.has(r), canClone: true }
+}
+export function currentDemoRole(): string { try { return (typeof sessionStorage !== "undefined" && sessionStorage.getItem("sentriq-demo-role")) || "company_admin" } catch { return "company_admin" } }

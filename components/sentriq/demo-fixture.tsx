@@ -11,6 +11,7 @@ import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { people } from "@/components/sentriq/inspection-shared"
 import { InspectionDetail } from "@/components/sentriq/inspections"
 import { CompareVersionsDialog } from "@/components/sentriq/compare-versions-dialog"
+import { FormsLibrary } from "@/components/sentriq/forms-library"
 import { InspectionBuilder } from "@/components/sentriq/inspection-builder"
 import { InspectionRunner } from "@/components/sentriq/inspection-runner"
 import { emptyForm, createQuestion, RUNNER_FIELD_TYPES, type FormDefinition } from "@/lib/forms/domain"
@@ -34,6 +35,7 @@ const SCENARIOS: { id: string; label: string }[] = [
   { id: "approved", label: "Approved record: reopen menu and server/device time (20 min skew)" },
   { id: "compare", label: "Form with 2 published versions: Compare versions" },
   { id: "empty", label: "Form with no questions" },
+  { id: "library", label: "Forms library (opens the real library and builder; send a template for approval, close, reopen)" },
   { id: "builder_published", label: "Builder: a Published template (locked banner, first edit starts v2)" },
   { id: "builder_in_approval", label: "Builder: a template In approval (locked)" },
   { id: "builder_broken", label: "Builder: broken rules (no title, bad formula, review stages 7), press Publish or Send for approval" },
@@ -94,6 +96,7 @@ function seedBuilderFixture(scenario: string): { formId: string; demoState?: "in
 
 export function DemoFixture() {
   const [builder, setBuilder] = useState<{ formId: string; demoState?: "in_approval"; language: "en" | "ar" } | null>(null)
+  const [libLang, setLibLang] = useState<"en" | "ar" | null>(null)
   const [backOnline, setBackOnline] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [state, setState] = useState<{ record: InspectionRecord; template: never; language: "en" | "ar"; scenario: string } | null>(null)
@@ -112,6 +115,7 @@ export function DemoFixture() {
       location.replace("/app/reviews"); return
     }
     const language = (localStorage.getItem("sentriq-demo-language") === "ar" ? "ar" : "en") as "en" | "ar"
+    if (scenario === "library") { document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"; setLibLang(language); return }
     if (scenario.startsWith("builder_") || scenario === "forms151") { document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"; setBuilder({ ...seedBuilderFixture(scenario), language }); return }
     document.documentElement.lang = language; document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
     const form = buildForm(scenario === "empty", scenario === "all17", scenario === "hidden")
@@ -148,6 +152,7 @@ export function DemoFixture() {
     }
     setState({ record: inspectionRepository.get(r.id) ?? r, template: template as never, language, scenario })
   }, [])
+  if (libLang) return <main style={{ padding: 16 }} dir={libLang === "ar" ? "rtl" : "ltr"}><FormsLibrary language={libLang} /></main>
   if (builder) return <InspectionBuilder formId={builder.formId} demoState={builder.demoState} language={builder.language} onClose={() => { location.href = "/demo-fixture?s=types" }} />
   if (!state) return null
   if (state.scenario.startsWith("mywork")) return <MyWorkDemo scenario={state.scenario} targetId={state.record.id} language={state.language} setLang={(l) => { localStorage.setItem("sentriq-demo-language", l); location.reload() }} />
