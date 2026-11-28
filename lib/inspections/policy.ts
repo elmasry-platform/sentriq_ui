@@ -96,3 +96,6 @@ export const isValidReviewStages = (value: unknown): value is 0 | 1 | 2 | 3 => t
 /** C2-14 clock skew. The server time is the time of record; the device time is stored beside it. A gap bigger than this is FLAGGED (a note only, never a block).
  *  5 minutes is a default pending Mohamed/DE. The server will compute the real skew; this is a UI preview with mock time. */
 export const CLOCK_SKEW_FLAG_MINUTES = 5
+
+/** Minimum time the "sending" state stays visible, so a fast send is still seen. */
+export const FLUSH_MIN_VISIBLE_MS = 600
