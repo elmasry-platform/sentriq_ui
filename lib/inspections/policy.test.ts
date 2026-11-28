@@ -89,3 +89,23 @@ test("upload intent mime comes from the name: .heic with empty or heif mime goes
 test("loose UI check only: a .png name with an image/heic mime passes the client check; the server checks the real file", () => {
   assert.equal(checkEvidence({ name: "a.png", type: "image/heic", size: 100 }), undefined)
 })
+
+test("returned screen, Submit with no change: nothing is queued or sent, the red message shows (static source order)", async () => {
+  const { readFileSync } = await import("node:fs")
+  const src = readFileSync("components/sentriq/inspection-runner.tsx", "utf8")
+  const fn = src.slice(src.indexOf("const submitNow = () => {"), src.indexOf("// An open return:"))
+  const refuse = fn.indexOf('if (resubmit !== "ok") { setReplyAsked(true); setMessage(""); return }')
+  assert.ok(refuse > 0, "refusal line exists")
+  assert.ok(refuse < fn.indexOf("outbox.enqueue"), "refusal comes before the queue write")
+  assert.ok(refuse < fn.indexOf("runFlush("), "refusal comes before the send")
+  assert.ok(refuse < fn.indexOf("persist()"), "refusal comes before any save")
+  assert.equal(resubmitCheck(["q1"], []), "no_change")
+})
+
+test("date error text comes from the language prop, not document.lang", async () => {
+  const { readFileSync } = await import("node:fs")
+  const src = readFileSync("components/sentriq/iso-date-input.tsx", "utf8")
+  assert.ok(!/documentElement|document\.lang/.test(src.replace(/\/\*\*[^]*?\*\//g, "")), "no document.lang read")
+  const { isoDateError } = await import("../../components/sentriq/iso-date-input.tsx")
+  assert.match(isoDateError.en, /YYYY-MM-DD/); assert.match(isoDateError.ar, /[\u0600-\u06FF]/)
+})
