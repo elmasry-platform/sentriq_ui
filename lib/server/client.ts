@@ -1,0 +1,61 @@
+import type { ApiErrorBody, InspectionDetail, InspectionListItem, ReviewDecisionRequest, SyncRequest, SyncResponse, EvidenceDiscardRequest } from "./contract-types.ts"
+import { codeFromHttp, retryAfterMs } from "../inspections/server-contract.ts"
+
+// Backend client for Forms & Inspections. Built against Backend's route doc rev 2 (DRAFT). MOCK-TESTED ONLY: no real call has been made.
+// Rules from the doc: Bearer token on every route except /health; no cookies; one error shape; key on `code`, never on text; 401 has no code;
+// 503 busy_retry is retried ONCE after Retry-After; 409 is never retried; unknown code is a stop. No file bytes go through the Backend.
+// Evidence intent/confirm/download are NOT here: their request shapes are not typed yet (DB 068, spec only).
+
+export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
+export type ApiFailure = { ok: false; kind: "auth" | "offline" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number }
+export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure
+
+export type BackendClientOptions = { baseUrl: string; getToken: () => Promise<string | null> | string | null; fetchImpl?: ClientFetch; sleep?: (ms: number) => Promise<void> }
+
+export function createBackendClient(options: BackendClientOptions) {
+  const base = options.baseUrl.replace(/\/+$/, "")
+  const doFetch: ClientFetch = options.fetchImpl ?? ((url, init) => fetch(url, init))
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+
+  async function once<T>(method: string, path: string, body: unknown, auth: boolean): Promise<ApiResult<T>> {
+    const headers: Record<string, string> = { accept: "application/json" }
+    if (auth) {
+      const token = await options.getToken()
+      if (!token) return { ok: false, kind: "auth", status: 401, code: "http_401", retryAfterMs: 0 }
+      headers.authorization = `Bearer ${token}`
+    }
+    if (body !== undefined) headers["content-type"] = "application/json"
+    let res
+    try { res = await doFetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }) }
+    catch { return { ok: false, kind: "offline", status: 0, code: "offline", retryAfterMs: 0 } }
+    const raw = await res.text().catch(() => "")
+    let json: unknown
+    try { json = raw ? JSON.parse(raw) : undefined } catch { json = undefined }
+    if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: json as T }
+    const err = (json && typeof json === "object" ? json : {}) as Partial<ApiErrorBody>
+    const wait = retryAfterMs(res.headers.get("retry-after"))
+    if (res.status === 401) return { ok: false, kind: "auth", status: 401, code: "http_401", retryAfterMs: 0 }
+    const code = res.status === 429 && !err.code ? "rate_limited" : codeFromHttp(res.status, { code: err.code })
+    if (code === "busy_retry" || res.status === 429) return { ok: false, kind: "retry_later", status: res.status, code, retryAfterMs: wait }
+    if (res.status >= 500) return { ok: false, kind: "server", status: res.status, code: res.status === 503 ? "busy_retry" : "database_error", retryAfterMs: wait }
+    return { ok: false, kind: "rejected", status: res.status, code, retryAfterMs: 0 }
+  }
+
+  /** 503 busy_retry is tried once more after Retry-After. Nothing else is retried here (409 never). */
+  async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<ApiResult<T>> {
+    const first = await once<T>(method, path, body, auth)
+    if (!first.ok && first.kind === "retry_later" && first.status === 503) { await sleep(first.retryAfterMs); return once<T>(method, path, body, auth) }
+    return first
+  }
+  const q = (params: Record<string, string | undefined>) => { const p = Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v as string)}`).join("&"); return p ? `?${p}` : "" }
+
+  return {
+    request,
+    health: () => request<unknown>("GET", "/health", undefined, false),
+    listInspections: (params: Record<string, string | undefined> = {}) => request<InspectionListItem[]>("GET", `/v1/inspections${q(params)}`),
+    getInspection: (id: string) => request<InspectionDetail>("GET", `/v1/inspections/${encodeURIComponent(id)}`),
+    sync: (body: SyncRequest) => request<SyncResponse>("POST", "/v1/inspections/sync", body),
+    review: (id: string, body: ReviewDecisionRequest) => request<unknown>("POST", `/v1/inspections/${encodeURIComponent(id)}/review`, body),
+    discardEvidence: (id: string, body: EvidenceDiscardRequest) => request<undefined>("POST", `/v1/evidence/${encodeURIComponent(id)}/discard`, body),
+  }
+}
