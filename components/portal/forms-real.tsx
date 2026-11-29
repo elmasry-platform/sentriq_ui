@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createBackendClient, type ApiResult } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
-import { serverErrorText } from "@/lib/inspections/server-error-text"
+import { failMessage } from "@/lib/forms/fail-text"
 import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
 import { readCheck, problemLine } from "@/lib/forms/check-result"
 import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
@@ -15,7 +15,7 @@ import { PortalEmpty, PortalError, PortalLoading } from "./states"
 export const LIST_LIMIT = 50
 /** `make` rebuilds the text in the current language, so a message already on screen follows an EN/AR switch. dir="auto" puts the full stop on the correct side of mixed text. */
 type Msg = { tone: "ok" | "warn" | "error"; text: string; make?: (lang: "en" | "ar", t: (k: never) => string) => string } | null
-const failLater = (r: Extract<ApiResult<unknown>, { ok: false }>) => (lang: "en" | "ar") => serverErrorText(r.kind === "auth" ? "http_401" : r.code, lang)
+const failLater = (r: Extract<ApiResult<unknown>, { ok: false }>) => (lang: "en" | "ar") => failMessage(r, lang)
 function Note({ msg }: { msg: Msg }) {
   const t = useT(); const lang = usePortalLang()
   if (!msg) return null
@@ -34,7 +34,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   // Language is read from a ref: switching EN/AR must not change this function, or the open form would re-read and lose unsaved input.
   const langRef = useRef(lang)
   langRef.current = lang
-  const failText = useCallback((r: Extract<ApiResult<unknown>, { ok: false }>) => serverErrorText(r.kind === "auth" ? "http_401" : r.code, langRef.current), [])
+  const failText = useCallback((r: Extract<ApiResult<unknown>, { ok: false }>) => failMessage(r, langRef.current), [])
 
   const [rows, setRows] = useState<FormRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
