@@ -42,7 +42,7 @@ test("503 busy_retry waits Retry-After and tries ONCE more; second answer is ret
 })
 test("429 is retry_later (never auto-retried); sync_log_cap_reached keeps its code and 60 s", async () => {
   const m = mk([{ status: 429, body: { code: "sync_log_cap_reached" }, headers: { "retry-after": "60" } }]); const r = await m.client.sync({ tenantId: "t", ops: [] })
-  assert.ok(!r.ok && r.kind === "retry_later" && r.code === "sync_log_cap_reached" && r.retryAfterMs === 10000 && m.calls.length === 1)
+  assert.ok(!r.ok && r.kind === "retry_later" && r.code === "sync_log_cap_reached" && r.retryAfterMs === 60000 && m.calls.length === 1)
   const n = mk([{ status: 429 }]); const r2 = await n.client.listInspections(); assert.ok(!r2.ok && r2.code === "rate_limited")
 })
 test("413 payload_too_large, 422 evidence code, 502 database_error", async () => {
@@ -56,4 +56,16 @@ test("network failure is offline (stay queued), not a rejection", async () => {
 test("204 with no body is success; ids are URL-encoded", async () => {
   const m = mk([{ status: 204 }]); const r = await m.client.discardEvidence("a/b", { tenantId: "t" })
   assert.ok(r.ok && r.status === 204); assert.equal(m.calls[0].url, "https://be.test/v1/evidence/a%2Fb/discard")
+})
+
+test("forms wrappers use the doc's verbs and paths", async () => {
+  const m = mk(Array.from({ length: 6 }, () => ({ status: 200, body: {} })))
+  await m.client.createForm({ tenantId: "t", title: { en: "x" }, category: "c", definition: {} })
+  await m.client.saveForm("f1", { title: { en: "x" }, category: "c", definition: {}, expectedRevision: 2 })
+  await m.client.approveForm("f1", { expectedRevision: 3 })
+  await m.client.setFormStatus("f1", { expectedRevision: 4, status: "retired" })
+  await m.client.getFormVersion("f1", 2)
+  await m.client.reviewQueue({ limit: "5" })
+  assert.deepEqual(m.calls.map((c) => `${c.init.method} ${c.url.replace("https://be.test", "")}`), ["POST /v1/forms", "PUT /v1/forms/f1", "POST /v1/forms/f1/approve", "POST /v1/forms/f1/status", "GET /v1/forms/f1/versions/2", "GET /v1/inspections/review-queue?limit=5"])
+  assert.equal(JSON.parse(m.calls[1].init.body!).expectedRevision, 2)
 })

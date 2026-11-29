@@ -18,7 +18,7 @@ test("retry rules: 503 busy_retry and 55P03 retry; P0409 and 23514 do not", () =
   assert.ok(CONFLICT_CODES.includes(normalizeServerCode("P0409")))
   assert.equal(blockedReason("inspection_returned"), "returned")
   assert.ok(BLOCKING_CODES.includes("23514"))
-  assert.equal(retryAfterMs("1"), 1000); assert.equal(retryAfterMs(null), 1000); assert.equal(retryAfterMs("99"), 10000)
+  assert.equal(retryAfterMs("1"), 1000); assert.equal(retryAfterMs(null), 1000); assert.equal(retryAfterMs("99"), 60000); assert.equal(retryAfterMs("60"), 60000); assert.equal(retryAfterMs("7"), 7000)
 })
 test("findings: priority kept, labels not ids, limits", () => {
   const base = { id: "f1", questionId: "", title: "Leak", description: "  ", priority: "critical" as const }

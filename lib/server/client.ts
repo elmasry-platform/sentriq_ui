@@ -1,4 +1,4 @@
-import type { ApiErrorBody, InspectionDetail, InspectionListItem, ReviewDecisionRequest, SyncRequest, SyncResponse, EvidenceDiscardRequest } from "./contract-types.ts"
+import type { ApiErrorBody, CreateFormRequest, SaveFormRequest, SubmitFormRequest, ApproveFormRequest, ReturnFormRequest, FormStatusRequest, CloneFormRequest, ValidateFormRequest, InspectionDetail, InspectionListItem, ReviewDecisionRequest, SyncRequest, SyncResponse, EvidenceDiscardRequest } from "./contract-types.ts"
 import { codeFromHttp, retryAfterMs } from "../inspections/server-contract.ts"
 
 // Backend client for Forms & Inspections. Built against Backend's route doc rev 2 (DRAFT). MOCK-TESTED ONLY: no real call has been made.
@@ -56,6 +56,20 @@ export function createBackendClient(options: BackendClientOptions) {
     getInspection: (id: string) => request<InspectionDetail>("GET", `/v1/inspections/${encodeURIComponent(id)}`),
     sync: (body: SyncRequest) => request<SyncResponse>("POST", "/v1/inspections/sync", body),
     review: (id: string, body: ReviewDecisionRequest) => request<unknown>("POST", `/v1/inspections/${encodeURIComponent(id)}/review`, body),
+    listForms: (params: Record<string, string | undefined> = {}) => request<unknown[]>("GET", `/v1/forms${q(params)}`),
+    getForm: (id: string) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}`),
+    validateForm: (body: ValidateFormRequest) => request<unknown>("POST", "/v1/forms/validate", body),
+    createForm: (body: CreateFormRequest) => request<{ id: string }>("POST", "/v1/forms", body),
+    saveForm: (id: string, body: SaveFormRequest) => request<unknown>("PUT", `/v1/forms/${encodeURIComponent(id)}`, body),
+    submitForm: (id: string, body: SubmitFormRequest) => request<undefined>("POST", `/v1/forms/${encodeURIComponent(id)}/submit`, body),
+    returnForm: (id: string, body: ReturnFormRequest) => request<undefined>("POST", `/v1/forms/${encodeURIComponent(id)}/return`, body),
+    approveForm: (id: string, body: ApproveFormRequest) => request<{ version: number }>("POST", `/v1/forms/${encodeURIComponent(id)}/approve`, body),
+    setFormStatus: (id: string, body: FormStatusRequest) => request<undefined>("POST", `/v1/forms/${encodeURIComponent(id)}/status`, body),
+    cloneForm: (id: string, body: CloneFormRequest = {}) => request<{ id: string }>("POST", `/v1/forms/${encodeURIComponent(id)}/clone`, body),
+    listFormVersions: (id: string) => request<unknown[]>("GET", `/v1/forms/${encodeURIComponent(id)}/versions`),
+    getFormVersion: (id: string, version: number) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/versions/${version}`),
+    compareForm: (id: string, params: Record<string, string | undefined>) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/compare${q(params)}`),
+    reviewQueue: (params: Record<string, string | undefined> = {}) => request<unknown[]>("GET", `/v1/inspections/review-queue${q(params)}`),
     discardEvidence: (id: string, body: EvidenceDiscardRequest) => request<undefined>("POST", `/v1/evidence/${encodeURIComponent(id)}/discard`, body),
   }
 }
