@@ -26,7 +26,7 @@ export const MAX_AUTO_RETRIES = 2
 export const DEFAULT_RETRY_AFTER_SECONDS = 1
 export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(normalizeServerCode(code))
 
-/** An HTTP answer to a code. 503 with busy_retry is "try again"; the wait is Retry-After seconds (default 1, at most 10). */
+/** An HTTP answer to a code. 503 with busy_retry is "try again"; the wait is Retry-After seconds (default 1, at most 60: sync_log_cap_reached sends 60). */
 export function codeFromHttp(status: number, body: { code?: string; reason?: string } | undefined): string {
   if (status === 503) return "busy_retry"
   if (status === 413) return "payload_too_large"
@@ -35,7 +35,7 @@ export function codeFromHttp(status: number, body: { code?: string; reason?: str
   if (status === 502 || status >= 500) return "database_error" // any other 5xx: wait and try again, never blocked
   return normalizeServerCode(body?.code ?? body?.reason)
 }
-export const retryAfterMs = (header: string | null | undefined): number => { const n = Number(header); return (Number.isFinite(n) && n > 0 ? Math.min(n, 10) : DEFAULT_RETRY_AFTER_SECONDS) * 1000 }
+export const retryAfterMs = (header: string | null | undefined): number => { const n = Number(header); return (Number.isFinite(n) && n > 0 ? Math.min(n, 60) : DEFAULT_RETRY_AFTER_SECONDS) * 1000 }
 
 export const SERVER_FINDING_DESCRIPTION_MAX = 4000
 export const SERVER_PHOTO_LABEL_MAX = 200
