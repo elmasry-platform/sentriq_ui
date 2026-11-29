@@ -1,5 +1,6 @@
 // Server error code -> UI text (EN, AR). Built from Backend's "error-texts-en-ar" DRAFT (e3ec5a68). AR is a MACHINE DRAFT for a native reader.
 // UI only: no screen calls the server yet. Show this text for the `code`, never the raw server text. HTTP 401 has no code: use "http_401".
+// unsupported_type and video_not_allowed come from the route doc's Backend-only list (no text in the error draft): texts are machine AR drafts.
 // One text for file_too_large / evidence_photo_too_large / evidence_file_too_large (Backend). The "100 MB per inspection" part of the draft is left out on purpose: its scope is not decided yet.
 export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
   assignment_revoked: { en: "This inspection was reassigned. Your changes were not saved.", ar: "تمت إعادة إسناد هذا التفتيش. لم يتم حفظ تغييراتك." },
@@ -37,6 +38,8 @@ export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
   evidence_supersede_invalid: { en: "This file cannot be replaced.", ar: "لا يمكن استبدال هذا الملف." },
   evidence_target_missing: { en: "The file or the inspection it belongs to was not found.", ar: "لم يتم العثور على الملف أو التفتيش التابع له." },
   evidence_type_blocked: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
+  unsupported_type: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
+  video_not_allowed: { en: "Video files are not allowed.", ar: "ملفات الفيديو غير مسموحة." },
   evidence_type_not_allowed: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
   file_too_large: { en: "This file is too large (limits: photo 10 MB, file 25 MB).", ar: "هذا الملف كبير جدًا (الحدود: صورة 10 ميغابايت، ملف 25 ميغابايت)." },
   flag_unknown_question: { en: "A flagged question is not in this inspection.", ar: "أحد الأسئلة المحددة غير موجود في هذا التفتيش." },

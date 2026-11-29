@@ -69,3 +69,22 @@ test("forms wrappers use the doc's verbs and paths", async () => {
   assert.deepEqual(m.calls.map((c) => `${c.init.method} ${c.url.replace("https://be.test", "")}`), ["POST /v1/forms", "PUT /v1/forms/f1", "POST /v1/forms/f1/approve", "POST /v1/forms/f1/status", "GET /v1/forms/f1/versions/2", "GET /v1/inspections/review-queue?limit=5"])
   assert.equal(JSON.parse(m.calls[1].init.body!).expectedRevision, 2)
 })
+
+test("evidence wrappers: intent, status, confirm, download, discard use the doc's paths and bodies", async () => {
+  const m = mk(Array.from({ length: 5 }, () => ({ status: 200, body: {} })))
+  await m.client.evidenceIntent({ tenantId: "t", clientEvidenceId: "c", linkedType: "inspection", linkedId: "i", fileName: "a.png", mimeType: "image/png", bytes: 5 })
+  await m.client.evidenceStatus("e1")
+  await m.client.confirmEvidence("e1", { tenantId: "t", sha256: "ab" })
+  await m.client.evidenceDownload("e1", "t")
+  await m.client.discardEvidence("e1", { tenantId: "t" })
+  assert.deepEqual(m.calls.map((c) => `${c.init.method} ${c.url.replace("https://be.test", "")}`), ["POST /v1/evidence/intents", "GET /v1/evidence/e1", "POST /v1/evidence/e1/confirm", "GET /v1/evidence/e1/download?tenantId=t", "POST /v1/evidence/e1/discard"])
+  assert.equal(JSON.parse(m.calls[0].init.body!).fileName, "a.png")
+})
+test("21st file and type refusals surface as rejected codes with UI text", async () => {
+  const { serverErrorText } = await import("../inspections/server-error-text.ts")
+  for (const code of ["evidence_inspection_full", "evidence_type_not_allowed", "unsupported_type"]) {
+    const r = await mk([{ status: 422, body: { code } }]).client.evidenceIntent({ tenantId: "t", clientEvidenceId: "c", linkedType: "inspection", linkedId: "i", fileName: "a.heic", mimeType: "image/heic", bytes: 5 })
+    assert.ok(!r.ok && r.kind === "rejected" && r.code === code)
+    assert.notEqual(serverErrorText(code, "en"), serverErrorText("database_error", "en"), code)
+  }
+})
