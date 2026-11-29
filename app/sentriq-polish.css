@@ -412,3 +412,7 @@
   .ops-primary-action, .ops-secondary-action, .ops-section-link, .ops-work-row, .ops-attention-row, .people-filter select, .people-view-action, .people-manage-action { min-height: 44px; }
 }
 @media print { .ops-print-button { display: none !important; } }
+
+/* Arrows that point forward must point left in Arabic (module pages). */
+[dir=rtl] .flip-rtl { transform: scaleX(-1); }
+@media (max-width: 720px) { .is-rtl .module-workflow-step svg { transform: rotate(90deg); } }

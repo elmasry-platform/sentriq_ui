@@ -1,6 +1,8 @@
 "use client"
 
 import Link from "next/link"
+import { moduleLinkAr, modulePurposeAr, moduleText, moduleWorkflowAr } from "@/lib/sentriq/module-ar"
+import { applyLanguage, pickLanguage, saveLanguage } from "@/lib/sentriq/language-key"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Bell, Building2, ChevronDown, ChevronLeft, ChevronRight,
@@ -133,12 +135,9 @@ export function AppShell({ route }: { route: string }) {
   useEffect(() => {
     const savedRole = window.sessionStorage.getItem("sentriq-demo-role")
     if (savedRole && demoRoles.some((item) => item.value === savedRole)) setRole(savedRole as DemoRole)
-    const savedLanguage = window.localStorage.getItem("sentriq-demo-language") ?? window.sessionStorage.getItem("sentriq-demo-language")
-    if (savedLanguage === "en" || savedLanguage === "ar") {
-      setLanguage(savedLanguage)
-      document.documentElement.lang = savedLanguage
-      document.documentElement.dir = savedLanguage === "ar" ? "rtl" : "ltr"
-    }
+    const savedLanguage = pickLanguage(window.localStorage)
+    setLanguage(savedLanguage)
+    applyLanguage(document.documentElement, savedLanguage)
   }, [])
 
   useEffect(() => {
@@ -183,10 +182,8 @@ export function AppShell({ route }: { route: string }) {
 
   const setLanguageAndPersist = (nextLanguage: Language) => {
     setLanguage(nextLanguage)
-    window.localStorage.setItem("sentriq-demo-language", nextLanguage)
-    window.sessionStorage.setItem("sentriq-demo-language", nextLanguage)
-    document.documentElement.lang = nextLanguage
-    document.documentElement.dir = nextLanguage === "ar" ? "rtl" : "ltr"
+    saveLanguage(window.localStorage, nextLanguage)
+    applyLanguage(document.documentElement, nextLanguage)
   }
   const changeRole = (nextRole: DemoRole) => { setRole(nextRole); window.sessionStorage.setItem("sentriq-demo-role", nextRole) }
   const dashboard = route === "/app/dashboard"
@@ -223,7 +220,7 @@ export function AppShell({ route }: { route: string }) {
         <nav className="side-nav side-nav-admin" aria-label={rtl ? "إدارة المؤسسة" : "Administration"}>
           {administration.map(({ label, ar, href, icon: Icon }) => <Link key={href} href={href} onClick={() => setMobileOpen(false)} className={`nav-link${(href.startsWith("/app/admin") ? route.startsWith("/app/admin") : route === href) ? " nav-link-active" : ""}`} aria-current={(href.startsWith("/app/admin") ? route.startsWith("/app/admin") : route === href) ? "page" : undefined} title={collapsed ? (rtl ? ar : label) : undefined}><Icon size={18} strokeWidth={1.8} /><span className="nav-link-text">{rtl ? ar : label}</span></Link>)}
         </nav>
-        <div className="sidebar-bottom sq-sidebar-bottom"><Link className={`nav-link${route === "/app/modules" ? " nav-link-active" : ""}`} href="/app/modules" onClick={() => setMobileOpen(false)} aria-current={route === "/app/modules" ? "page" : undefined} title={rtl ? "كل التطبيقات" : "All apps"}><Grid2X2 size={17} /><span className="nav-link-text">{rtl ? "كل التطبيقات" : "All apps"}</span></Link>{!collapsed && <div className="sidebar-version"><span>QHSE WORKSPACE</span><span>PREVIEW · SAMPLE DATA</span></div>}</div>
+        <div className="sidebar-bottom sq-sidebar-bottom"><Link className={`nav-link${route === "/app/modules" ? " nav-link-active" : ""}`} href="/app/modules" onClick={() => setMobileOpen(false)} aria-current={route === "/app/modules" ? "page" : undefined} title={rtl ? "كل التطبيقات" : "All apps"}><Grid2X2 size={17} /><span className="nav-link-text">{rtl ? "كل التطبيقات" : "All apps"}</span></Link>{!collapsed && <div className="sidebar-version"><span>{moduleText[language].sidebarA}</span><span>{moduleText[language].sidebarB}</span></div>}</div>
         <button className="collapse-button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? (rtl ? <ChevronLeft size={16} /> : <ChevronRight size={16} />) : (rtl ? <ChevronRight size={16} /> : <ChevronLeft size={16} />)}</button>
       </aside>
       <div className="main-column">
@@ -252,7 +249,7 @@ export function AppShell({ route }: { route: string }) {
           <span>{rtl ? ({ Inspections: "التفتيشات", "Findings & actions": "الملاحظات والإجراءات", "Risk & compliance": "المخاطر والامتثال", Organization: "المؤسسة", "Documents & resources": "المستندات والموارد", "Intelligence & governance": "الذكاء والحوكمة" } as Record<string, string>)[contextualGroups.label] : contextualGroups.label}</span>{contextualItems.map((module) => { const active = route === module.href || route.startsWith(`${module.href}/`); return <Link key={module.href} href={module.href} className={active ? "is-active" : ""} aria-current={route === module.href ? "page" : undefined}>{rtl ? moduleArabic[module.name] : module.name}</Link>})}
         </nav> : null}
         <main className="main-content" id="main-content" tabIndex={-1}>
-          {dashboard ? <OverviewDashboard data={data} language={language} search={search} role={role} workspaceId={workspaceId} /> : route === "/app/people" || route.startsWith("/app/people/") ? <PeopleDirectory route={route} workspaceId={workspaceId} role={role} language={language} sessionMembers={sessionMembers} sessionMembersLoaded={sessionMembersLoaded} onAddMember={addSessionMember} /> : route.startsWith("/app/admin") ? <AdminCenter route={route} role={role} language={language} /> : route === "/app/my-work" ? <MyWork data={data} role={role} language={language} /> : route === "/app/forms" ? <FormsLibrary language={language} /> : route === "/app/inspections" || route.startsWith("/app/inspections/") || route === "/app/reviews" || route.startsWith("/app/reviews/") ? <Inspections route={route} language={language} workspaceId={workspaceId} role={role} /> : route === "/app/actions" || route.startsWith("/app/actions/") ? <Actions route={route} language={language} workspaceId={workspaceId} role={role} /> : route === "/app/modules" ? <ModuleDirectory language={language} /> : selectedModule ? <ModuleLanding module={selectedModule} /> : <ComingSoon language={language} route={route} title={rtl ? current.ar : current.label} />}
+          {dashboard ? <OverviewDashboard data={data} language={language} search={search} role={role} workspaceId={workspaceId} /> : route === "/app/people" || route.startsWith("/app/people/") ? <PeopleDirectory route={route} workspaceId={workspaceId} role={role} language={language} sessionMembers={sessionMembers} sessionMembersLoaded={sessionMembersLoaded} onAddMember={addSessionMember} /> : route.startsWith("/app/admin") ? <AdminCenter route={route} role={role} language={language} /> : route === "/app/my-work" ? <MyWork data={data} role={role} language={language} /> : route === "/app/forms" ? <FormsLibrary language={language} /> : route === "/app/inspections" || route.startsWith("/app/inspections/") || route === "/app/reviews" || route.startsWith("/app/reviews/") ? <Inspections route={route} language={language} workspaceId={workspaceId} role={role} /> : route === "/app/actions" || route.startsWith("/app/actions/") ? <Actions route={route} language={language} workspaceId={workspaceId} role={role} /> : route === "/app/modules" ? <ModuleDirectory language={language} /> : selectedModule ? <ModuleLanding module={selectedModule} language={language} /> : <ComingSoon language={language} route={route} title={rtl ? current.ar : current.label} />}
         </main>
       </div>
     </div>
@@ -275,21 +272,26 @@ function ModuleDirectory({ language }: { language: Language }) {
   const [query, setQuery] = useState("")
   const rtl = language === "ar"
   const categoryLabels = copy[language].categories
-  const visibleModules = modules.filter((module) => (category === "All modules" || moduleCategory(module.group) === category) && `${module.name} ${rtl ? moduleArabic[module.name] : ""} ${module.group} ${module.purpose}`.toLowerCase().includes(query.toLowerCase()))
+  const visibleModules = modules.filter((module) => (category === "All modules" || moduleCategory(module.group) === category) && `${module.name} ${rtl ? moduleArabic[module.name] : ""} ${module.group} ${module.purpose} ${rtl ? modulePurposeAr[module.href] ?? "" : ""}`.toLowerCase().includes(query.toLowerCase()))
   return <section className="module-directory">
-    <div className="module-page-heading"><p className="eyebrow">SENTRIQ / MODULE DIRECTORY</p><h1>{rtl ? "وحدات SENTRIQ" : "SENTRIQ Modules"}</h1><p>{rtl ? "استكشف القدرات التشغيلية المترابطة عبر مؤسستك." : "Explore the connected operational capabilities across your organization. Discover how each module supports a shared operational workflow."}</p></div>
+    <div className="module-page-heading"><p className="eyebrow">{moduleText[language].directoryEyebrow}</p><h1>{rtl ? "وحدات SENTRIQ" : "SENTRIQ Modules"}</h1><p>{rtl ? "استكشف القدرات التشغيلية المترابطة عبر مؤسستك." : "Explore the connected operational capabilities across your organization. Discover how each module supports a shared operational workflow."}</p></div>
     <div className="directory-toolbar"><div className="directory-filters" role="tablist" aria-label={rtl ? "تصفية الوحدات" : "Filter modules"}>{directoryCategories.map((item, index) => <button type="button" role="tab" aria-selected={category === item} className={category === item ? "is-active" : ""} key={item} onClick={() => setCategory(item)}>{categoryLabels[index]}</button>)}</div><label className="directory-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={rtl ? "البحث في الوحدات" : "Search the directory"} aria-label={rtl ? "البحث في الوحدات" : "Search the directory"} /></label></div>
-    {directoryCategories.slice(1).map((group, index) => { const groupModules = visibleModules.filter((module) => moduleCategory(module.group) === group); if (!groupModules.length) return null; return <div className="directory-group" key={group}><div className="directory-group-heading"><h2>{category === "All modules" ? (rtl ? ["أساس المؤسسة", "عمليات QHSE", "المخاطر والامتثال", "الملاحظات والإجراءات", "المستندات والموارد", "الذكاء والحوكمة"][index] : group) : (rtl ? categoryLabels[index + 1] : group)}</h2><span>{groupModules.length.toString().padStart(2, "0")} MODULES</span></div><div className="directory-grid">{groupModules.map((module) => <Link className="directory-card" href={module.href} key={module.href}><div className="directory-card-top"><span className="directory-card-icon"><ModuleIcon module={module.name} /></span><span className={`implementation-state state-${module.state.toLowerCase().replaceAll(" ", "-")}`}>{rtl ? moduleStateArabic[module.state] : module.state}</span></div><h3>{rtl ? moduleArabic[module.name] : module.name}</h3><p>{module.purpose}</p><span className="directory-card-flow">{module.workflow}</span><span className="directory-related">{rtl ? "مرتبط بـ" : "Connects with"} · {module.links.slice(0, 3).join(" · ")}</span><span className="directory-open">{rtl ? "فتح الوحدة" : "Open module"}<ArrowRight size={14} /></span></Link>)}</div></div> })}
+    {directoryCategories.slice(1).map((group, index) => { const groupModules = visibleModules.filter((module) => moduleCategory(module.group) === group); if (!groupModules.length) return null; return <div className="directory-group" key={group}><div className="directory-group-heading"><h2>{category === "All modules" ? (rtl ? ["أساس المؤسسة", "عمليات QHSE", "المخاطر والامتثال", "الملاحظات والإجراءات", "المستندات والموارد", "الذكاء والحوكمة"][index] : group) : (rtl ? categoryLabels[index + 1] : group)}</h2><span>{groupModules.length.toString().padStart(2, "0")} {moduleText[language].modules}</span></div><div className="directory-grid">{groupModules.map((module) => <Link className="directory-card" href={module.href} key={module.href}><div className="directory-card-top"><span className="directory-card-icon"><ModuleIcon module={module.name} /></span><span className={`implementation-state state-${module.state.toLowerCase().replaceAll(" ", "-")}`}>{rtl ? moduleStateArabic[module.state] : module.state}</span></div><h3>{rtl ? moduleArabic[module.name] : module.name}</h3><p>{rtl ? modulePurposeAr[module.href] ?? module.purpose : module.purpose}</p><span className="directory-card-flow">{rtl ? moduleWorkflowAr[module.href] ?? module.workflow : module.workflow}</span><span className="directory-related">{rtl ? "مرتبط بـ" : "Connects with"} · {module.links.slice(0, 3).map((label) => rtl ? moduleLinkAr[label] ?? label : label).join(" · ")}</span><span className="directory-open">{rtl ? "فتح الوحدة" : "Open module"}<ArrowRight size={14} /></span></Link>)}</div></div> })}
     {!visibleModules.length && <p className="directory-empty">{rtl ? "لا توجد وحدات مطابقة للبحث." : "No modules match your search."}</p>}
   </section>
 }
 
-function ModuleLanding({ module }: { module: (typeof modules)[number] }) {
+function ModuleLanding({ module, language }: { module: (typeof modules)[number]; language: Language }) {
+  const rtl = language === "ar", m = moduleText[language]
   const connected = modules.filter((candidate) => module.links.includes(candidate.name) || module.links.some((label) => candidate.name.startsWith(label)))
+  const name = (label: string) => rtl ? moduleArabic[label] ?? moduleLinkAr[label] ?? label : label
+  const group = rtl ? moduleGroupArabic[module.group] ?? module.group : module.group
+  const state = rtl ? moduleStateArabic[module.state] ?? module.state : module.state
+  const workflow = rtl ? moduleWorkflowAr[module.href] ?? module.workflow : module.workflow
   return <section className="module-landing">
-    <div className="module-page-heading"><p className="eyebrow">{module.group.toUpperCase()} / SENTRIQ MODULE</p><div className="module-title-row"><h1>{module.name}</h1><span className={`implementation-state state-${module.state.toLowerCase().replaceAll(" ", "-")}`}>{module.state} experience</span></div><p>{module.purpose}</p></div>
-    <div className="module-overview-grid"><article className="module-info-panel"><span className="module-info-label">WORKFLOW POSITION</span><h2>How this module connects</h2><div className="module-workflow">{module.workflow.split(" → ").map((step, index, steps) => <div className="module-workflow-step" key={`${step}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><strong>{step}</strong>{index < steps.length - 1 && <ArrowRight size={14}/>}</div>)}</div><p>This is the intended business relationship for the prototype. Records are preview concepts and are not persisted to a production service.</p></article><aside className="module-info-panel module-status-panel"><span className="module-info-label">IMPLEMENTATION STATUS</span><h2>{module.state} functionality</h2><p>{module.state === "Preview" ? "This module has a frontend preview experience. Sample information is illustrative and actions do not create backend records." : "This module is positioned in the ERP navigation and architecture. Its production workflow is planned and not yet available."}</p><Link className="module-back-link" href="/app/modules">Browse all modules <ArrowRight size={14}/></Link></aside></div>
-    <div className="module-connected"><div className="directory-group-heading"><h2>Connected modules</h2><Link href="/app/modules">View directory <ArrowRight size={14}/></Link></div><div className="connected-module-list">{connected.map((item) => <Link href={item.href} key={item.href}><span>{item.group}</span><strong>{item.name}</strong><ArrowRight size={14}/></Link>)}</div></div>
+    <div className="module-page-heading"><p className="eyebrow">{rtl ? `${group} / SENTRIQ` : `${module.group.toUpperCase()} / SENTRIQ MODULE`}</p><div className="module-title-row"><h1>{name(module.name)}</h1><span className={`implementation-state state-${module.state.toLowerCase().replaceAll(" ", "-")}`}>{state} {m.experience}</span></div><p>{rtl ? modulePurposeAr[module.href] ?? module.purpose : module.purpose}</p></div>
+    <div className="module-overview-grid"><article className="module-info-panel"><span className="module-info-label">{m.workflowLabel}</span><h2>{m.howConnects}</h2><div className="module-workflow">{workflow.split(rtl ? " ← " : " → ").map((step, index, steps) => <div className="module-workflow-step" key={`${step}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><strong>{step}</strong>{index < steps.length - 1 && <ArrowRight size={14}/>}</div>)}</div><p>{m.conceptNote}</p></article><aside className="module-info-panel module-status-panel"><span className="module-info-label">{m.statusLabel}</span><h2>{state} {m.functionality}</h2><p>{module.state === "Preview" ? m.previewNote : m.plannedNote}</p><Link className="module-back-link" href="/app/modules">{m.browse} <ArrowRight size={14} className={rtl ? "flip-rtl" : undefined} /></Link></aside></div>
+    <div className="module-connected"><div className="directory-group-heading"><h2>{m.connected}</h2><Link href="/app/modules">{m.viewDirectory} <ArrowRight size={14} className={rtl ? "flip-rtl" : undefined} /></Link></div><div className="connected-module-list">{connected.map((item) => <Link href={item.href} key={item.href}><span>{rtl ? moduleGroupArabic[item.group] ?? item.group : item.group}</span><strong>{name(item.name)}</strong><ArrowRight size={14} className={rtl ? "flip-rtl" : undefined} /></Link>)}</div></div>
   </section>
 }
 

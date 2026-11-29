@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
 import { AppShell } from "@/components/sentriq/app-shell"
+import { staticAppRoutes } from "@/lib/sentriq/static-routes"
+import { members } from "@/lib/sentriq/admin-data"
+import mock from "@/data/mock-data.json"
 
 const routeTitles: Record<string, string> = {
   dashboard: "Overview",
@@ -32,7 +35,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 export function generateStaticParams() {
-  return Object.keys(routeTitles).map((route) => ({ slug: route.split("/") }))
+  // Every page the app links to must exist in the static export, or the link is a 404.
+  return staticAppRoutes(Object.keys(routeTitles), { inspections: (mock.inspections as { id: string }[]).map((i) => i.id), actions: (mock.actions as { id: string }[]).map((a) => a.id), members: members.map((m) => m.id) }).map((route) => ({ slug: route.split("/") }))
 }
 
 export default async function WorkspacePage({ params }: { params: Promise<{ slug: string[] }> }) {
