@@ -7,6 +7,7 @@ import { createBackendClient, type ApiResult } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
 import { serverErrorText } from "@/lib/inspections/server-error-text"
 import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
+import { readCheck, problemLine } from "@/lib/forms/check-result"
 import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
 import { PortalEmpty, PortalError, PortalLoading } from "./states"
 
@@ -109,11 +110,19 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`ux-badge ${tone}`}>{label}</span>
 }
 
+function checkMessage(data: unknown, lang: "en" | "ar", t: (k: never) => string): Msg {
+  const c = readCheck(data)
+  if (c.kind === "valid") return { tone: "ok", text: t("forms.check.ok" as never) }
+  if (c.kind === "unclear") return { tone: "warn", text: t("forms.check.unclear" as never) }
+  const shown = c.problems.slice(0, 5).map((p) => problemLine(p, lang))
+  const more = c.problems.length > 5 ? ` +${c.problems.length - 5}` : ""
+  return { tone: "error", text: `${t("forms.check.problems" as never)} ${shown.join("; ")}${more}` }
+}
 type FailFn = (r: Extract<ApiResult<unknown>, { ok: false }>) => string
 type Client = ReturnType<typeof createBackendClient>
 
 function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: Client; tenantId: string; failText: FailFn; onCreated: (id: string) => void; onCancel: () => void }) {
-  const t = useT()
+  const t = useT(); const lang = usePortalLang()
   const [titleEn, setEn] = useState(""); const [titleAr, setAr] = useState(""); const [category, setCategory] = useState("Custom")
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<Msg>(null)
   const input = { titleEn, titleAr, category }
@@ -126,7 +135,7 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
     const b = buildFormBody(input)
     const r = await client.validateForm({ tenantId, title: b.title, languages: b.languages, definition: b.definition })
     setBusy(false)
-    setMsg(r.ok ? { tone: "ok", text: t("forms.check.ok") } : { tone: "error", text: failText(r) })
+    setMsg(r.ok ? checkMessage(r.data, lang, t as never) : { tone: "error", text: failText(r) })
   }
   async function create() {
     if (problem) { setMsg({ tone: "error", text: localProblem! }); return }
@@ -214,7 +223,7 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
     if (en.trim()) title.en = en.trim(); if (ar.trim()) title.ar = ar.trim()
     const r = await client.validateForm({ tenantId, title, languages: Object.keys(title), definition: f.definition })
     setBusy(false)
-    setMsg(r.ok ? { tone: "ok", text: t("forms.check.ok") } : { tone: "error", text: failText(r) })
+    setMsg(r.ok ? checkMessage(r.data, lang, t as never) : { tone: "error", text: failText(r) })
   }
   async function approve() {
     setBusy(true); setMsg(null); setConfirmApprove(false)
