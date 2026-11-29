@@ -7,6 +7,7 @@ import './sentriq-workspace.css'
 import { LANGUAGE_SCRIPT } from '@/lib/sentriq/language-key'
 
 export const metadata: Metadata = {
+  robots: "noindex, nofollow, noai, noimageai",
   title: {
     default: "SENTRIQ — Operational Intelligence for QHSE",
     template: "%s · SENTRIQ",

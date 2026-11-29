@@ -74,3 +74,13 @@ test("/login keeps one button and it goes straight into the demo workspace", () 
   assert.match(src, /className="public-enter login-demo-button" href="\/app\/dashboard"/)
   assert.doesNotMatch(src, /login-modules|\/portal\/login|\/app\/modules/)
 })
+
+test("crawler rules: robots.txt blocks all and names the AI bots; pages carry noindex meta; header is set", () => {
+  const robots = readFileSync("public/robots.txt", "utf8")
+  for (const b of ["GPTBot", "ChatGPT-User", "OAI-SearchBot", "ClaudeBot", "Claude-Web", "anthropic-ai", "CCBot", "Google-Extended", "PerplexityBot", "Bytespider", "Amazonbot", "Applebot-Extended", "cohere-ai", "Meta-ExternalAgent"]) {
+    assert.match(robots, new RegExp(`User-agent: ${b}\\nDisallow: /\\n`))
+  }
+  assert.match(robots, /User-agent: \*\nDisallow: \/\n/)
+  assert.match(readFileSync("app/layout.tsx", "utf8"), /robots: "noindex, nofollow, noai, noimageai"/)
+  assert.match(readFileSync("vercel.json", "utf8"), /X-Robots-Tag[\s\S]*noindex, nofollow, noai, noimageai/)
+})
