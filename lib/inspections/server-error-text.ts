@@ -8,6 +8,8 @@ export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
   busy_retry: { en: "The system is busy. Try again in a moment.", ar: "النظام مشغول. حاول مرة أخرى بعد قليل." },
   cannot_reassign_own_inspection: { en: "You cannot reassign your own inspection.", ar: "لا يمكنك إعادة إسناد تفتيشك الخاص." },
   cannot_reassign_own_schedule: { en: "You cannot reassign your own schedule.", ar: "لا يمكنك إعادة إسناد جدولك الخاص." },
+  timeout: { en: "This is taking too long. Check your connection and try again.", ar: "الطلب يستغرق وقتًا طويلًا. تحقق من اتصالك وحاول مرة أخرى." },
+  offline: { en: "No connection. Check your internet and try again.", ar: "لا يوجد اتصال. تحقق من الإنترنت وحاول مرة أخرى." },
   database_timeout: { en: "This is taking too long. Your change may or may not have been saved. Reload to check before you try again.", ar: "الطلب يستغرق وقتًا طويلًا. قد يكون تغييرك قد حُفظ وقد لا يكون. أعد التحميل للتأكد قبل المحاولة مرة أخرى." },
   invalid_tenant_id: { en: "We could not tell which company this is for. Go back and choose the company again.", ar: "تعذر تحديد الشركة المقصودة. ارجع واختر الشركة مرة أخرى." },
   database_error: { en: "Something went wrong on our side. Try again, and contact support if it continues.", ar: "حدث خطأ من جانبنا. حاول مرة أخرى، وتواصل مع الدعم إذا استمر الخطأ." },

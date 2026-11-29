@@ -18,3 +18,11 @@ test("demo entry makes no network call", async () => {
   const { readFileSync } = await import("node:fs")
   for (const f of ["../../components/sentriq/demo-entry.tsx", "./demo-entry.ts"]) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), "utf8"), /fetch\(|XMLHttpRequest|sendBeacon|WebSocket/)
 })
+
+test("F99.42: every /app page carries the sample-data banner (QA finding), in EN and AR, with a link to the real forms", async () => {
+  const { readFileSync } = await import("node:fs")
+  const { APP_SAMPLE_BANNER } = await import("./demo-entry.ts")
+  assert.match(readFileSync(new URL("../../app/app/layout.tsx", import.meta.url), "utf8"), /<DemoBanner variant="app"/)
+  assert.match(readFileSync(new URL("../../components/sentriq/demo-banner.tsx", import.meta.url), "utf8"), /\/portal\/forms/)
+  assert.match(APP_SAMPLE_BANNER.en, /Sample data only/); assert.match(APP_SAMPLE_BANNER.ar, /[\u0600-\u06FF]/)
+})
