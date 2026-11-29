@@ -97,3 +97,18 @@ test("sync result rejected + validation_failed with blocking:true maps to a bloc
   assert.equal(rejectedToOpResult({ status: "rejected" })!.code, "UNKNOWN")
   for (const status of ["applied", "duplicate", "ok", ""]) assert.equal(rejectedToOpResult({ status, reason: "validation_failed", blocking: true }), undefined)
 })
+
+test("F99.41: 504 database_timeout resends the same batch (same id allowed), 5 s steps capped at 60 s; 502 and 503 unchanged", async () => {
+  const { syncWaitPlan, mayResendSameId, splitSyncBatches, SYNC_BODY_LIMIT_BYTES } = await import("./sync-contract.ts")
+  assert.equal(mayResendSameId(504), true)
+  assert.deepEqual(syncWaitPlan(504, null, 1), { action: "wait", delayMs: 5000 })
+  assert.equal(syncWaitPlan(504, null, 3).delayMs, 15000); assert.equal(syncWaitPlan(504, null, 99).delayMs, 60000)
+  assert.equal(syncWaitPlan(502, null, 1).action, "wait"); assert.equal(syncWaitPlan(503, null, 1).delayMs, 1000)
+  assert.equal(SYNC_BODY_LIMIT_BYTES, 900000)
+  const op = (i: number) => ({ clientOpId: String(i), pad: "x".repeat(300_000) })
+  const batches = splitSyncBatches([op(1), op(2), op(3), op(4)])
+  assert.deepEqual(batches.map((b) => b.map((o) => o.clientOpId)), [["1", "2"], ["3", "4"]]) // order kept, none cut
+  for (const b of batches) assert.ok(JSON.stringify({ ops: b }).length < SYNC_BODY_LIMIT_BYTES)
+  assert.deepEqual(splitSyncBatches([{ a: "y".repeat(950_000) }]).map((b) => b.length), [1]) // too big alone: sent alone
+  assert.deepEqual(splitSyncBatches([]), [])
+})

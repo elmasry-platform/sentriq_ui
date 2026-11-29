@@ -21,7 +21,7 @@ export const UNKNOWN_CODE_MAX_ATTEMPTS = 3
 /** Do not retry: P0409 (revision conflict) and 23514 (check violation). */
 export const NO_RETRY_CODES = ["payload_too_large", "revision_conflict", "inspection_revision_conflict", "STALE_REVISION", "23514", "validation_failed"]
 /** Retry once or twice, then keep the entry queued: 55P03 (form_locked_try_again) and HTTP 503 busy_retry (Retry-After 1). */
-export const RETRY_CODES = ["form_locked_try_again", "busy_retry", "database_error"]
+export const RETRY_CODES = ["form_locked_try_again", "busy_retry", "database_error", "database_timeout"]
 export const MAX_AUTO_RETRIES = 2
 export const DEFAULT_RETRY_AFTER_SECONDS = 1
 export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(normalizeServerCode(code))
@@ -31,7 +31,8 @@ export function codeFromHttp(status: number, body: { code?: string; reason?: str
   if (status === 503) return "busy_retry"
   if (status === 413) return "payload_too_large"
   if (status === 429) return normalizeServerCode(body?.code ?? body?.reason) === "UNKNOWN" ? "rate_limited" : normalizeServerCode(body?.code ?? body?.reason)
-  if (status === 408 || status === 504) return "busy_retry" // timeout: wait and try again, never blocked
+  if (status === 504) return "database_timeout" // Backend 3 s DB timeout: outcome UNKNOWN. Reads and sync may be sent again unchanged; other writes: re-read first. Never a plain failure.
+  if (status === 408) return "busy_retry" // timeout: wait and try again, never blocked
   if (status === 502 || status >= 500) return "database_error" // any other 5xx: wait and try again, never blocked
   return normalizeServerCode(body?.code ?? body?.reason)
 }
@@ -64,7 +65,7 @@ export const SERVER_HAS_REOPEN = false
 export const SERVER_HAS_RESUBMIT = false
 
 /** 429 (incl. sync_log_cap_reached), 503 busy_retry and 502 database_error WAIT: they never count toward the stuck-after-N rule. */
-export const WAIT_CODES = ["sync_log_cap_reached", "rate_limited", "busy_retry", "form_locked_try_again", "database_error"]
+export const WAIT_CODES = ["sync_log_cap_reached", "rate_limited", "busy_retry", "form_locked_try_again", "database_error", "database_timeout"]
 export const isWaitCode = (code: string | undefined) => WAIT_CODES.includes(normalizeServerCode(code))
 /** An unknown named code stops after UNKNOWN_CODE_MAX_ATTEMPTS tries; a wait code never does. */
 export const countsAsStuck = (code: string, attemptsIncludingThis: number): boolean => code !== "UNKNOWN" && !isWaitCode(code) && attemptsIncludingThis >= UNKNOWN_CODE_MAX_ATTEMPTS

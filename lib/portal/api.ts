@@ -37,7 +37,9 @@ async function timedFetch(url: string, init: RequestInit): Promise<Response> {
 async function parse(res: Response) {
   const body = await res.json().catch(() => null)
   if (!res.ok) {
-    const message = body && typeof body.message === "string" ? body.message : `request_failed_${res.status}`
+    // Backend answers with a lowercase `code` (for example invalid_tenant_id). Key on it first; PostgREST codes (42501, P0001) are not used.
+    const code = body && typeof body.code === "string" && /^[a-z][a-z0-9_]+$/.test(body.code) ? body.code : null
+    const message = code ?? (body && typeof body.message === "string" ? body.message : `request_failed_${res.status}`)
     throw new ApiError(res.status, message)
   }
   return body

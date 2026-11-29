@@ -1,5 +1,6 @@
 // Server error code -> UI text (EN, AR). Built from Backend's "error-texts-en-ar" DRAFT (e3ec5a68). AR is a MACHINE DRAFT for a native reader.
 // UI only: no screen calls the server yet. Show this text for the `code`, never the raw server text. HTTP 401 has no code: use "http_401".
+// database_timeout and invalid_tenant_id: from Backend's contract change of 3:43 PM (relayed by Main, local, not deployed); texts written by me, machine AR.
 // unsupported_type and video_not_allowed come from the route doc's Backend-only list (no text in the error draft): texts written by me, machine AR.
 // One text for file_too_large / evidence_photo_too_large / evidence_file_too_large (Backend's instruction). The "100 MB per inspection" part of the draft is left out on purpose: its scope is not decided yet.
 export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
@@ -7,6 +8,8 @@ export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
   busy_retry: { en: "The system is busy. Try again in a moment.", ar: "النظام مشغول. حاول مرة أخرى بعد قليل." },
   cannot_reassign_own_inspection: { en: "You cannot reassign your own inspection.", ar: "لا يمكنك إعادة إسناد تفتيشك الخاص." },
   cannot_reassign_own_schedule: { en: "You cannot reassign your own schedule.", ar: "لا يمكنك إعادة إسناد جدولك الخاص." },
+  database_timeout: { en: "This is taking too long. Your change may or may not have been saved. Reload to check before you try again.", ar: "الطلب يستغرق وقتًا طويلًا. قد يكون تغييرك قد حُفظ وقد لا يكون. أعد التحميل للتأكد قبل المحاولة مرة أخرى." },
+  invalid_tenant_id: { en: "We could not tell which company this is for. Go back and choose the company again.", ar: "تعذر تحديد الشركة المقصودة. ارجع واختر الشركة مرة أخرى." },
   database_error: { en: "Something went wrong on our side. Try again, and contact support if it continues.", ar: "حدث خطأ من جانبنا. حاول مرة أخرى، وتواصل مع الدعم إذا استمر الخطأ." },
   definition_too_large: { en: "The form is too large. Remove some questions.", ar: "النموذج كبير جدًا. احذف بعض الأسئلة." },
   duplicate_client_op_id: { en: "Two changes in this upload have the same id. Send each change once.", ar: "يوجد تغييران في هذا الرفع لهما المعرّف نفسه. أرسل كل تغيير مرة واحدة." },

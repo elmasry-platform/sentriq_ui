@@ -121,6 +121,7 @@ export function friendlyErrorLang(lang: PortalLang, error: unknown): string {
     operator_decision_requires_operator: "err.operatorOrigin",
     protected_origin_requires_operator: "err.operatorOrigin",
     superadmin_capability_limit_not_authorized: "err.capabilityLimit",
+    invalid_tenant_id: "err.tenant",
     request_timeout: "err.timeout",
     request_offline: "err.offline",
     request_failed_401: "err.session",

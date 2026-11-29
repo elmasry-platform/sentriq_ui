@@ -132,3 +132,28 @@ test("Retry-After: one rule, header 60 is 60000 ms in the client and in the help
   const m2 = mk([{ status: 429, headers: { "retry-after": "99" } }]); const r2 = await m2.client.listForms()
   assert.ok(!r2.ok && r2.retryAfterMs === 60000)
 })
+
+// ---- F99.41: 504 database_timeout (outcome unknown), invalid_tenant_id
+const t504 = { status: 504, body: { code: "database_timeout", outcomeUnknown: true } } as const
+test("504 database_timeout: a write is outcomeUnknown, retrySafe false, sent once, never a plain failure", async () => {
+  const m = mk([t504, { status: 200 }]); const r = await m.client.review("i1", {} as never)
+  assert.ok(!r.ok && r.kind === "timeout" && r.code === "database_timeout" && r.status === 504 && r.outcomeUnknown === true && r.retrySafe === false)
+  assert.equal(m.calls.length, 1); assert.deepEqual(m.sleeps, [])
+})
+test("504 database_timeout: a read is retrySafe; sync with clientOpIds is retrySafe and is not resent by the client", async () => {
+  const a = mk([t504]); const ra = await a.client.listForms(); assert.ok(!ra.ok && ra.retrySafe === true && ra.code === "database_timeout")
+  const b = mk([t504, { status: 200, body: {} }]); const rb = await b.client.sync({ ops: [{ clientOpId: "11111111-1111-4111-8111-111111111111" }] } as never)
+  assert.ok(!rb.ok && rb.retrySafe === true && rb.outcomeUnknown === true); assert.equal(b.calls.length, 1)
+})
+test("502 database_error and 503 busy_retry are unchanged", async () => {
+  const a = mk([{ status: 502, body: { code: "database_error" } }]); const ra = await a.client.listForms(); assert.ok(!ra.ok && ra.kind === "server" && ra.code === "database_error" && ra.outcomeUnknown === undefined)
+  const b = mk([{ status: 503, headers: { "retry-after": "1" } }, { status: 200, body: [] }]); const rb = await b.client.listForms(); assert.ok(rb.ok); assert.deepEqual(b.sleeps, [1000])
+})
+test("timeout and offline on a write are outcomeUnknown; on a read they are not", async () => {
+  const a = hang({ timeoutMs: 20 }); const w = await a.client.discardEvidence("e", {} as never); assert.ok(!w.ok && w.outcomeUnknown === true)
+  const b = hang({ timeoutMs: 20 }); const r = await b.client.listForms(); assert.ok(!r.ok && r.outcomeUnknown === false)
+})
+test("400 invalid_tenant_id is a rejected stop with that code", async () => {
+  const m = mk([{ status: 400, body: { code: "invalid_tenant_id" } }]); const r = await m.client.listForms()
+  assert.ok(!r.ok && r.kind === "rejected" && r.code === "invalid_tenant_id" && m.calls.length === 1)
+})
