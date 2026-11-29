@@ -65,7 +65,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
 
   if (openId) {
     return (
-      <FormDetail key={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
+      <FormDetail key={openId} openId={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
         onBack={() => { open(null); refresh() }} onChanged={refresh} initialMsg={openMsg} onOpen={(nid, first) => open(nid, first)} />
     )
   }
@@ -153,7 +153,7 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
   )
 }
 
-function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, onOpen, initialMsg }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string, first: Msg) => void; initialMsg: Msg }) {
+function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onChanged, onOpen, initialMsg }: { row: FormRow | undefined; openId: string; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string, first: Msg) => void; initialMsg: Msg }) {
   const t = useT()
   const [fresh, setFresh] = useState<FormRow | undefined>(row)
   const [loading, setLoading] = useState(!row)
@@ -166,18 +166,24 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, 
   const [cmpFrom, setCmpFrom] = useState(""); const [cmpTo, setCmpTo] = useState("")
   const [cmpOut, setCmpOut] = useState<string | null>(null)
   const [versions, setVersions] = useState<null | { rows: Record<string, unknown>[] }>(null)
-  const id = row?.id ?? ""
+  const [missing, setMissing] = useState(false)
+  const hadRow = useRef(!!row)
+  const id = openId
 
   const read = useCallback(async (formId: string) => {
     const r = await client.getForm(formId)
     if (r.ok) { const f = r.data as FormRow; setFresh(f); setEn(f.title?.en ?? ""); setAr(f.title?.ar ?? ""); setCategory(f.category ?? ""); return f }
-    setMsg({ tone: "error", text: failText(r) }); return undefined
+    if (!hadRow.current && (r.status === 404 || r.status === 403)) setMissing(true)
+    else setMsg({ tone: "error", text: failText(r) })
+    return undefined
   }, [client, failText])
   useEffect(() => { if (id) { setLoading(true); read(id).finally(() => setLoading(false)) } else setLoading(false) }, [id, read])
 
-  if (!row) return <div className="platform-stack"><PortalEmpty titleKey="forms.notFound.title" hintKey="forms.notFound.hint" /><button type="button" className="button-outline" onClick={onBack}>{t("forms.back")}</button></div>
+  if (missing && !fresh) return <div className="platform-stack"><PortalEmpty titleKey="forms.notFound.title" hintKey="forms.notFound.hint" /><button type="button" className="button-outline" onClick={onBack}>{t("forms.back")}</button></div>
   if (loading && !fresh) return <PortalLoading label={t("forms.loading")} />
-  const f = fresh ?? row
+  const f0 = fresh ?? row
+  if (!f0) return <div className="platform-stack"><Note msg={msg} /><button type="button" className="button-outline" onClick={onBack}>{t("forms.back" as never)}</button></div>
+  const f: FormRow = f0
   const can = allowedActions(f)
   const pending = (k: "submit" | "return" | "retire") => { setAsk(k); setText(""); setMsg(null); setConfirmApprove(false) }
   const sum = definitionSummary(f.definition)
