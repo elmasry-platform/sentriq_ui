@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { allowedActions, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown } from "./backend-forms.ts"
+import { readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown } from "./backend-forms.ts"
 import { createBackendClient, type ClientFetch } from "../server/client.ts"
 import { SERVER_ERROR_TEXT } from "../inspections/server-error-text.ts"
 
@@ -15,12 +15,33 @@ test("definitionSummary reads any shape defensively", () => {
   assert.deepEqual(definitionSummary({ sections: [1, 2], questions: [1, 2, 3] }), { sections: 2, questions: 3 })
   for (const bad of [null, undefined, 5, "x", [], {}, { sections: "no" }]) assert.deepEqual(definitionSummary(bad), { sections: 0, questions: 0 })
 })
-test("allowedActions: edit and check on draft only, approve only when waiting; submit/return/status are not offered at all", () => {
-  assert.deepEqual(allowedActions({ status: "draft" }), { edit: true, validate: true, approve: false })
-  assert.deepEqual(allowedActions({ status: "in_approval" }), { edit: false, validate: false, approve: true })
-  for (const s of ["published", "retired", "archived", "weird"]) assert.deepEqual(allowedActions({ status: s }), { edit: false, validate: false, approve: false })
-  assert.deepEqual(Object.keys(allowedActions({ status: "draft" })), ["edit", "validate", "approve"])
+test("allowedActions: each status offers only the matching buttons; clone and versions always", () => {
+  const none = { edit: false, validate: false, submit: false, approve: false, returnBack: false, retire: false, unretire: false, clone: true, versions: true }
+  assert.deepEqual(allowedActions({ status: "draft" }), { ...none, edit: true, validate: true, submit: true })
+  assert.deepEqual(allowedActions({ status: "in_approval" }), { ...none, approve: true, returnBack: true })
+  assert.deepEqual(allowedActions({ status: "published" }), { ...none, retire: true })
+  assert.deepEqual(allowedActions({ status: "retired" }), { ...none, unretire: true })
+  for (const s of ["archived", "weird"]) assert.deepEqual(allowedActions({ status: s }), none)
   assert.ok(statusKnown("in_approval") && !statusKnown("weird"))
+})
+test("reason text and applied checks", () => {
+  assert.ok(textRequired("  ") && !textRequired(" x ") && cleanText(" x ") === "x")
+  assert.ok(appliedAfter.submit({ status: "in_approval" }) && !appliedAfter.submit({ status: "draft" }) && !appliedAfter.submit({}))
+  assert.ok(appliedAfter.return({ status: "draft" }) && !appliedAfter.return({ status: "in_approval" }))
+  assert.ok(appliedAfter.retire({ status: "retired" }) && !appliedAfter.retire({ status: "published" }))
+  assert.ok(appliedAfter.unretire({ status: "published" }) && !appliedAfter.unretire({ status: "retired" }))
+})
+test("client sends the new calls with exact paths and bodies; 204 and 201 {id} are ok", async () => {
+  const calls: { m: string; u: string; b: unknown }[] = []
+  const f: ClientFetch = async (u, init) => { calls.push({ m: String(init?.method), u: String(u), b: init?.body ? JSON.parse(String(init.body)) : undefined }); return String(u).endsWith("/clone") ? new Response(JSON.stringify({ id: "n1" }), { status: 201, headers: { "content-type": "application/json" } }) : new Response(null, { status: 204 }) }
+  const c = createBackendClient({ baseUrl: "https://b.test", getToken: () => "t", fetchImpl: f })
+  assert.equal((await c.submitForm("a", { expectedRevision: 2, changeNote: "n" })).ok, true)
+  assert.equal((await c.returnForm("a", { expectedRevision: 3, reason: "r" })).ok, true)
+  assert.equal((await c.setFormStatus("a", { expectedRevision: 4, status: "retired", reason: "old" })).ok, true)
+  assert.equal((await c.setFormStatus("a", { expectedRevision: 5, status: "published" })).ok, true)
+  const cl = await c.cloneForm("a", {}); assert.ok(cl.ok && cl.data?.id === "n1")
+  assert.deepEqual(calls.map((x) => x.m + " " + x.u.replace("https://b.test", "")), ["POST /v1/forms/a/submit", "POST /v1/forms/a/return", "POST /v1/forms/a/status", "POST /v1/forms/a/status", "POST /v1/forms/a/clone"])
+  assert.deepEqual(calls[0].b, { expectedRevision: 2, changeNote: "n" }); assert.deepEqual(calls[3].b, { expectedRevision: 5, status: "published" })
 })
 test("checkNewForm and buildFormBody", () => {
   assert.equal(checkNewForm({ titleEn: " ", titleAr: "", category: "x" }), "title_required")
@@ -63,4 +84,22 @@ test("empty 2xx: 204, 200 with empty text, and 200 with whitespace are all ok wi
     const r = await once(st, body).submitForm("f", { expectedRevision: 1, changeNote: "x" })
     assert.ok(r.ok, `${st}`); if (r.ok) assert.equal(r.data, undefined)
   }
+})
+
+test("compare: identical flag read, anything else is unreadable; version numbers newest first; compare uses from and to", async () => {
+  assert.equal(readCompare({ identical: true }), "same"); assert.equal(readCompare({ identical: false }), "different")
+  for (const x of [null, undefined, {}, "x", { identical: "yes" }, []]) assert.equal(readCompare(x), "unreadable")
+  assert.deepEqual(versionNumbers([{ version: 1 }, { version: 3 }, { version: "2" }, {}]), [3, 1])
+  let url = ""
+  const c = createBackendClient({ baseUrl: "https://b.test", getToken: () => "t", fetchImpl: async (u) => { url = String(u); return new Response(JSON.stringify({ identical: true }), { status: 200, headers: { "content-type": "application/json" } }) } })
+  const r = await c.compareForm("a", { from: "1", to: "2" }); assert.ok(r.ok)
+  assert.equal(url, "https://b.test/v1/forms/a/compare?from=1&to=2")
+})
+
+test("language switch must not re-read the open form: failText takes the language from a ref and has no deps (REVIEW 573 item 4); the browser run kept typed input after EN to AR", async () => {
+  const { readFileSync } = await import("node:fs")
+  const src = readFileSync(new URL("../../components/portal/forms-real.tsx", import.meta.url), "utf8")
+  assert.match(src, /langRef\.current\), \[\]\)/)
+  assert.doesNotMatch(src, /failText = useCallback\([^\n]*\[lang\]/)
+  assert.match(src, /export const LIST_LIMIT = 50/)
 })

@@ -6,10 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createBackendClient, type ApiResult } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
 import { serverErrorText } from "@/lib/inspections/server-error-text"
-import { allowedActions, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
+import { readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
 import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
 import { PortalEmpty, PortalError, PortalLoading } from "./states"
 
+/** Backend proofs used 50. No paging yet: a list that reaches the limit says so. */
+export const LIST_LIMIT = 50
 type Msg = { tone: "ok" | "warn" | "error"; text: string } | null
 function Note({ msg }: { msg: Msg }) {
   if (!msg) return null
@@ -24,7 +26,10 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   const tokenRef = useRef(accessToken)
   tokenRef.current = accessToken
   const client = useMemo(() => createBackendClient({ baseUrl: BACKEND_URL, getToken: () => tokenRef.current }), [])
-  const failText = useCallback((r: Extract<ApiResult<unknown>, { ok: false }>) => serverErrorText(r.kind === "auth" ? "http_401" : r.code, lang), [lang])
+  // Language is read from a ref: switching EN/AR must not change this function, or the open form would re-read and lose unsaved input.
+  const langRef = useRef(lang)
+  langRef.current = lang
+  const failText = useCallback((r: Extract<ApiResult<unknown>, { ok: false }>) => serverErrorText(r.kind === "auth" ? "http_401" : r.code, langRef.current), [])
 
   const [rows, setRows] = useState<FormRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +47,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   useEffect(() => {
     let active = true
     setError(null)
-    client.listForms({ tenantId, limit: "200" }).then((r) => {
+    client.listForms({ tenantId, limit: String(LIST_LIMIT) }).then((r) => {
       if (!active) return
       if (r.ok) setRows((Array.isArray(r.data) ? r.data : []) as FormRow[])
       else setError(failText(r))
@@ -60,7 +65,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   if (openId) {
     return (
       <FormDetail key={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
-        onBack={() => { open(null); refresh() }} onChanged={refresh} />
+        onBack={() => { open(null); refresh() }} onChanged={refresh} onOpen={(nid) => open(nid)} />
     )
   }
 
@@ -73,6 +78,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
         </div>
         <Note msg={msg} />
         {adding ? <NewForm client={client} tenantId={tenantId} failText={failText} onCreated={(id) => { setAdding(false); refresh(); open(id) }} onCancel={() => setAdding(false)} /> : null}
+        {rows.length >= LIST_LIMIT ? <p className="platform-muted">{t("forms.limitNote", { n: LIST_LIMIT })}</p> : null}
         {rows.length === 0 ? <PortalEmpty titleKey="forms.empty.title" hintKey="forms.empty.hint" /> : (
           <table className="data-table">
             <thead><tr><th>{t("forms.col.title")}</th><th>{t("forms.col.category")}</th><th>{t("forms.col.status")}</th><th>{t("forms.col.revision")}</th><th>{t("forms.col.updated")}</th><th /></tr></thead>
@@ -146,7 +152,7 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
   )
 }
 
-function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void }) {
+function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, onOpen }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string) => void }) {
   const t = useT()
   const [fresh, setFresh] = useState<FormRow | undefined>(row)
   const [loading, setLoading] = useState(!row)
@@ -154,6 +160,11 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }
   const [busy, setBusy] = useState(false)
   const [en, setEn] = useState(row?.title?.en ?? ""); const [ar, setAr] = useState(row?.title?.ar ?? ""); const [category, setCategory] = useState(row?.category ?? "")
   const [confirmApprove, setConfirmApprove] = useState(false)
+  const [ask, setAsk] = useState<null | "submit" | "return" | "retire">(null)
+  const [text, setText] = useState("")
+  const [cmpFrom, setCmpFrom] = useState(""); const [cmpTo, setCmpTo] = useState("")
+  const [cmpOut, setCmpOut] = useState<string | null>(null)
+  const [versions, setVersions] = useState<null | { rows: Record<string, unknown>[] }>(null)
   const id = row?.id ?? ""
 
   const read = useCallback(async (formId: string) => {
@@ -167,6 +178,7 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }
   if (loading && !fresh) return <PortalLoading label={t("forms.loading")} />
   const f = fresh ?? row
   const can = allowedActions(f)
+  const pending = (k: "submit" | "return" | "retire") => { setAsk(k); setText(""); setMsg(null); setConfirmApprove(false) }
   const sum = definitionSummary(f.definition)
 
   // A write that may or may not have been applied: re-read and compare. Never show "failed" before that.
@@ -206,6 +218,52 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }
     setMsg({ tone: "error", text: failText(r) })
   }
 
+  // submit, return, retire, un-retire: 204 with an empty body. The screen re-reads the form; it never needs a body.
+  async function statusWrite(kind: "submit" | "return" | "retire" | "unretire") {
+    const note = cleanText(text)
+    if ((kind === "submit" || kind === "return" || kind === "retire") && textRequired(text)) { setMsg({ tone: "error", text: t(kind === "submit" ? "forms.err.noteRequired" : "forms.err.reasonRequired") }); return }
+    setBusy(true); setMsg(null)
+    const r = kind === "submit" ? await client.submitForm(f.id, { expectedRevision: f.revision, changeNote: note })
+      : kind === "return" ? await client.returnForm(f.id, { expectedRevision: f.revision, reason: note })
+      : kind === "retire" ? await client.setFormStatus(f.id, { expectedRevision: f.revision, status: "retired", reason: note })
+      : await client.setFormStatus(f.id, { expectedRevision: f.revision, status: "published" })
+    setBusy(false)
+    if (r.ok) { setAsk(null); setText(""); await read(f.id); onChanged(); setMsg({ tone: "ok", text: t(`forms.done.${kind}` as never) }); return }
+    if (isOutcomeUnknown(r)) { await afterUnknown(appliedAfter[kind]); return }
+    setMsg({ tone: "error", text: failText(r) })
+  }
+  async function clone() {
+    setBusy(true); setMsg(null)
+    const r = await client.cloneForm(f.id, {})
+    setBusy(false)
+    if (r.ok && r.data?.id) { onChanged(); onOpen(r.data.id); return }
+    if (r.ok) { onChanged(); setMsg({ tone: "warn", text: t("forms.create.noId") }); return }
+    // Unknown outcome on a clone: a copy may exist. Do not resend; point to the list.
+    if (isOutcomeUnknown(r)) { onChanged(); setMsg({ tone: "warn", text: t("forms.clone.unsure") }); return }
+    setMsg({ tone: "error", text: failText(r) })
+  }
+  async function compare() {
+    setBusy(true); setMsg(null); setCmpOut(null)
+    const r = await client.compareForm(f.id, { from: cmpFrom, to: cmpTo })
+    setBusy(false)
+    if (!r.ok) { setMsg({ tone: "error", text: failText(r) }); return }
+    const v = readCompare(r.data)
+    setCmpOut(t(v === "same" ? "forms.compare.same" : v === "different" ? "forms.compare.different" : "forms.compare.unreadable"))
+  }
+  async function showVersions() {
+    if (versions) { setVersions(null); return }
+    setBusy(true); setMsg(null)
+    const r = await client.listFormVersions(f.id)
+    setBusy(false)
+    if (r.ok) {
+      const rows = (Array.isArray(r.data) ? r.data : []) as Record<string, unknown>[]
+      const nums = versionNumbers(rows)
+      setCmpOut(null); setCmpTo(String(nums[0] ?? "")); setCmpFrom(String(nums[1] ?? nums[0] ?? ""))
+      setVersions({ rows })
+    }
+    else setMsg({ tone: "error", text: failText(r) })
+  }
+
   return (
     <div className="panel platform-panel">
       <div className="panel-header">
@@ -222,9 +280,45 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }
         <div className="platform-actions">
           {can.edit ? <button type="button" className="button-primary" disabled={busy} onClick={save}>{busy ? t("forms.working") : t("forms.save")}</button> : null}
           {can.validate ? <button type="button" className="button-outline" disabled={busy} onClick={check}>{t("forms.check")}</button> : null}
-          {can.approve && !confirmApprove ? <button type="button" className="button-primary" disabled={busy} onClick={() => setConfirmApprove(true)}>{t("forms.approve")}</button> : null}
+          {can.submit && !ask ? <button type="button" className="button-primary" disabled={busy} onClick={() => pending("submit")}>{t("forms.submit")}</button> : null}
+          {can.returnBack && !ask && !confirmApprove ? <button type="button" className="button-outline" disabled={busy} onClick={() => pending("return")}>{t("forms.return")}</button> : null}
+          {can.retire && !ask ? <button type="button" className="button-outline" disabled={busy} onClick={() => pending("retire")}>{t("forms.retire")}</button> : null}
+          {can.unretire ? <button type="button" className="button-primary" disabled={busy} onClick={() => statusWrite("unretire")}>{t("forms.unretire")}</button> : null}
+          {can.approve && !confirmApprove && !ask ? <button type="button" className="button-primary" disabled={busy} onClick={() => setConfirmApprove(true)}>{t("forms.approve")}</button> : null}
           {can.approve && confirmApprove ? <><button type="button" className="button-primary" disabled={busy} onClick={approve}>{t("forms.approve.confirm")}</button><button type="button" className="button-outline" onClick={() => setConfirmApprove(false)}>{t("companies.cancel")}</button></> : null}
         </div>
+        {ask ? (
+          <div className="invite-form">
+            <label>{t(ask === "submit" ? "forms.note.label" : "forms.reason.label")}<textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} disabled={busy} /></label>
+            <div className="platform-actions">
+              <button type="button" className="button-primary" disabled={busy} onClick={() => statusWrite(ask)}>{busy ? t("forms.working") : t(`forms.${ask}.confirm` as never)}</button>
+              <button type="button" className="button-outline" disabled={busy} onClick={() => { setAsk(null); setText("") }}>{t("companies.cancel")}</button>
+            </div>
+          </div>
+        ) : null}
+        <div className="platform-actions">
+          {can.clone ? <button type="button" className="button-outline" disabled={busy} onClick={clone}>{t("forms.clone")}</button> : null}
+          {can.versions ? <button type="button" className="button-outline" disabled={busy} onClick={showVersions}>{versions ? t("forms.versions.hide") : t("forms.versions")}</button> : null}
+        </div>
+        {versions ? (versions.rows.length === 0 ? <p className="platform-muted">{t("forms.versions.none")}</p> : (
+          <table className="data-table">
+            <thead><tr><th>{t("forms.versions.version")}</th><th>{t("forms.versions.note")}</th><th>{t("forms.versions.published")}</th></tr></thead>
+            <tbody>{versions.rows.map((v, i) => (
+              <tr key={String(v.id ?? i)}>
+                <td data-label={t("forms.versions.version")}>{String(v.version ?? "—")}</td>
+                <td data-label={t("forms.versions.note")}><bdi>{typeof v.changeNote === "string" && v.changeNote ? v.changeNote : "—"}</bdi></td>
+                <td data-label={t("forms.versions.published")}>{typeof v.publishedAt === "string" ? new Date(v.publishedAt).toLocaleDateString(dateLocale(lang)) : "—"}</td>
+              </tr>))}</tbody>
+          </table>
+        )) : null}
+        {versions && versionNumbers(versions.rows).length > 0 ? (
+          <div className="platform-actions">
+            <label>{t("forms.compare.from")}<select value={cmpFrom} onChange={(e) => { setCmpFrom(e.target.value); setCmpOut(null) }}>{versionNumbers(versions.rows).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+            <label>{t("forms.compare.to")}<select value={cmpTo} onChange={(e) => { setCmpTo(e.target.value); setCmpOut(null) }}>{versionNumbers(versions.rows).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+            <button type="button" className="button-outline" disabled={busy || !cmpFrom || !cmpTo} onClick={compare}>{t("forms.compare")}</button>
+          </div>
+        ) : null}
+        {cmpOut ? <p className="platform-muted" role="status"><strong>{cmpOut}</strong></p> : null}
       </div>
     </div>
   )
