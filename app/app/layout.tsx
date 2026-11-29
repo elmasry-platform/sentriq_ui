@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { DemoBanner } from "@/components/sentriq/demo-banner"
 
 export const metadata: Metadata = {
   title: {
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 }
 
 export default function WorkspaceLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <div data-sentriq-area="workspace">{children}</div>
+  return <div data-sentriq-area="workspace"><DemoBanner variant="app" />{children}</div>
 }

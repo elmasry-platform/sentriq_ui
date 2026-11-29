@@ -2,6 +2,8 @@ import { resetDemoPrefix } from "../storage-ns.ts"
 import type { DemoRole } from "./dashboard-service"
 
 /** Banner on the /demo entry page (EN/AR). The AR text is a draft for native review. */
+/** Banner on every /app page (QA finding: /app is sample data and open to anyone). Plain words, both languages. Machine AR draft. */
+export const APP_SAMPLE_BANNER = { en: "Sample data only. Nothing here is saved to a server. Your real forms are after sign-in.", ar: "بيانات تجريبية فقط. لا يُحفظ شيء هنا على الخادم. نماذجك الحقيقية بعد تسجيل الدخول." } as const
 export const DEMO_BANNER = { en: "Demo Mode - Sample Data", ar: "وضع العرض التجريبي - بيانات تجريبية" } as const
 
 /** Roles offered on /demo, Forms & Inspections only. Where each one lands. */

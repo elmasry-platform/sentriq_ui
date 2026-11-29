@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   MailPlus, Building2, ChevronLeft, ChevronRight, LogOut, Menu, ShieldCheck, UsersRound, X, KeyRound,
-  PackageCheck, Languages, type LucideIcon,
+  PackageCheck, Languages, ClipboardList, type LucideIcon,
 } from "lucide-react"
 import { usePortalSession } from "@/lib/portal/session"
 import { select } from "@/lib/portal/api"
@@ -16,7 +16,7 @@ import { resolveIdentity, type PortalIdentity, type PortalRole } from "@/lib/por
 import { LoadingState, ErrorState, PermissionDenied } from "@/components/sentriq/states"
 import { MfaGate } from "@/components/portal/mfa-gate"
 import { mfaRequired } from "@/lib/portal/mfa"
-import { PortalLangProvider, t, useStoredPortalLang, type CopyKey, type PortalLang } from "@/lib/portal/i18n"
+import { PortalLangProvider, t, useStoredPortalLang, type CopyKey, type PortalLang, friendlyErrorLang } from "@/lib/portal/i18n"
 
 export const ROLE_KEY: Record<PortalRole, CopyKey> = {
   owner: "role.owner",
@@ -45,9 +45,10 @@ const platformNav: Record<PortalRole, NavItem[]> = {
     { labelKey: "nav.access", href: "/portal/superadmin/access", icon: KeyRound },
     { labelKey: "nav.invitations", href: "/portal/superadmin/invitations", icon: MailPlus },
     { labelKey: "nav.entitlements", href: "/portal/superadmin/entitlements", icon: PackageCheck },
+    { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList },
   ],
-  admin: [{ labelKey: "nav.team", href: "/portal/admin", icon: UsersRound }],
-  employee: [{ labelKey: "nav.myAccess", href: "/portal/employee", icon: KeyRound }],
+  admin: [{ labelKey: "nav.team", href: "/portal/admin", icon: UsersRound }, { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList }],
+  employee: [{ labelKey: "nav.myAccess", href: "/portal/employee", icon: KeyRound }, { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList }],
 }
 
 function initials(email: string) {
@@ -62,7 +63,7 @@ function initials(email: string) {
  * authenticated for real and shaped by the caller's actual role.
  */
 export function PlatformShell(props: {
-  expect: PortalRole
+  expect: PortalRole | PortalRole[]
   route: string
   titleKey: CopyKey
   subtitleKey?: CopyKey
@@ -85,7 +86,7 @@ function PlatformShellInner({
   lang,
   onLangChange,
 }: {
-  expect: PortalRole
+  expect: PortalRole | PortalRole[]
   route: string
   titleKey: CopyKey
   subtitleKey?: CopyKey
@@ -181,14 +182,14 @@ function PlatformShellInner({
   }
   if (resolving || !identity) {
     return error
-      ? <div className="platform-boot"><ErrorState title={error} onRetry={reload} retryLabel={tt("shell.retry")} /></div>
+      ? <div className="platform-boot"><ErrorState title={friendlyErrorLang(lang, error)} onRetry={reload} retryLabel={tt("shell.retry")} /></div>
       : <div className="platform-boot"><LoadingState label={tt("shell.boot.identity")} /></div>
   }
   // Operator two-step verification. Off unless NEXT_PUBLIC_OPERATOR_MFA is "on".
   if (mfaRequired(identity.role, process.env.NEXT_PUBLIC_OPERATOR_MFA) && !mfaPassed) {
     return <MfaGate lang={lang} onPassed={() => setMfaPassed(true)} onSignOut={handleSignOut} />
   }
-  if (identity.role !== expect) {
+  if (!([] as PortalRole[]).concat(expect).includes(identity.role)) {
     return (
       <div className="platform-boot">
         <PermissionDenied

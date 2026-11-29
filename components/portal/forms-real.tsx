@@ -1,0 +1,231 @@
+"use client"
+
+// Real Backend Forms screen (portal). Talks to the staging Backend through lib/server/client. Reads, create, save, check (validate), approve.
+// Submit, return and status are NOT here yet (Backend void-RPC fix pending). Mock-tested logic in lib/forms/backend-forms.ts.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createBackendClient, type ApiResult } from "@/lib/server/client"
+import { BACKEND_URL } from "@/lib/portal/supabase"
+import { serverErrorText } from "@/lib/inspections/server-error-text"
+import { allowedActions, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
+import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
+import { PortalEmpty, PortalError, PortalLoading } from "./states"
+
+type Msg = { tone: "ok" | "warn" | "error"; text: string } | null
+function Note({ msg }: { msg: Msg }) {
+  if (!msg) return null
+  return msg.tone === "error"
+    ? <p className="inspection-alert" role="alert">{msg.text}</p>
+    : <p className="platform-muted" role="status"><strong>{msg.text}</strong></p>
+}
+
+export function FormsReal({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
+  const t = useT()
+  const lang = usePortalLang()
+  const tokenRef = useRef(accessToken)
+  tokenRef.current = accessToken
+  const client = useMemo(() => createBackendClient({ baseUrl: BACKEND_URL, getToken: () => tokenRef.current }), [])
+  const failText = useCallback((r: Extract<ApiResult<unknown>, { ok: false }>) => serverErrorText(r.kind === "auth" ? "http_401" : r.code, lang), [lang])
+
+  const [rows, setRows] = useState<FormRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [msg, setMsg] = useState<Msg>(null)
+
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("id"); if (id) setOpenId(id) }, [])
+  const open = (id: string | null) => {
+    setOpenId(id); setMsg(null)
+    window.history.replaceState(null, "", id ? `/portal/forms?id=${encodeURIComponent(id)}` : "/portal/forms")
+  }
+
+  useEffect(() => {
+    let active = true
+    setError(null)
+    client.listForms({ tenantId, limit: "200" }).then((r) => {
+      if (!active) return
+      if (r.ok) setRows((Array.isArray(r.data) ? r.data : []) as FormRow[])
+      else setError(failText(r))
+    })
+    return () => { active = false }
+  }, [client, tenantId, tick, failText])
+  const reload = () => { setRows(null); setTick((v) => v + 1) }
+  // Refresh in the background: keeps the list (and an open form with its message) on screen.
+  const refresh = () => setTick((v) => v + 1)
+
+  if (error) return <PortalError message={error} onRetry={reload} />
+  if (!rows) return <PortalLoading label={t("forms.loading")} />
+  const current = openId ? rows.find((r) => r.id === openId) : undefined
+
+  if (openId) {
+    return (
+      <FormDetail key={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
+        onBack={() => { open(null); refresh() }} onChanged={refresh} />
+    )
+  }
+
+  return (
+    <div className="platform-stack">
+      <div className="panel platform-panel">
+        <div className="panel-header">
+          <h2>{t("forms.title")}</h2>
+          <button type="button" className="button-primary" onClick={() => { setAdding((v) => !v); setMsg(null) }}>{t("forms.new")}</button>
+        </div>
+        <Note msg={msg} />
+        {adding ? <NewForm client={client} tenantId={tenantId} failText={failText} onCreated={(id) => { setAdding(false); refresh(); open(id) }} onCancel={() => setAdding(false)} /> : null}
+        {rows.length === 0 ? <PortalEmpty titleKey="forms.empty.title" hintKey="forms.empty.hint" /> : (
+          <table className="data-table">
+            <thead><tr><th>{t("forms.col.title")}</th><th>{t("forms.col.category")}</th><th>{t("forms.col.status")}</th><th>{t("forms.col.revision")}</th><th>{t("forms.col.updated")}</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td data-label={t("forms.col.title")}><strong className="platform-cell-strong"><bdi>{pickTitle(r, lang)}</bdi></strong></td>
+                  <td data-label={t("forms.col.category")}><bdi>{r.category}</bdi></td>
+                  <td data-label={t("forms.col.status")}><StatusBadge status={r.status} /></td>
+                  <td data-label={t("forms.col.revision")}>{r.revision}</td>
+                  <td data-label={t("forms.col.updated")}>{r.updatedAt ? new Date(r.updatedAt).toLocaleDateString(dateLocale(lang)) : "—"}</td>
+                  <td className="platform-actions-cell"><button type="button" className="button-outline" onClick={() => open(r.id)}>{t("forms.open")}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const t = useT()
+  const tone = status === "published" ? "ux-badge-approved" : status === "in_approval" ? "ux-badge-in-review" : status === "draft" ? "ux-badge-draft" : "ux-badge-returned"
+  const label = statusKnown(status) ? t(`forms.status.${status}` as never) : status
+  return <span className={`ux-badge ${tone}`}>{label}</span>
+}
+
+type FailFn = (r: Extract<ApiResult<unknown>, { ok: false }>) => string
+type Client = ReturnType<typeof createBackendClient>
+
+function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: Client; tenantId: string; failText: FailFn; onCreated: (id: string) => void; onCancel: () => void }) {
+  const t = useT()
+  const [titleEn, setEn] = useState(""); const [titleAr, setAr] = useState(""); const [category, setCategory] = useState("Custom")
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<Msg>(null)
+  const input = { titleEn, titleAr, category }
+  const problem = checkNewForm(input)
+  const localProblem = problem ? t(problem === "title_required" ? "forms.err.titleRequired" : "forms.err.categoryLong") : null
+
+  async function check() {
+    if (problem) { setMsg({ tone: "error", text: localProblem! }); return }
+    setBusy(true); setMsg(null)
+    const b = buildFormBody(input)
+    const r = await client.validateForm({ tenantId, title: b.title, languages: b.languages, definition: b.definition })
+    setBusy(false)
+    setMsg(r.ok ? { tone: "ok", text: t("forms.check.ok") } : { tone: "error", text: failText(r) })
+  }
+  async function create() {
+    if (problem) { setMsg({ tone: "error", text: localProblem! }); return }
+    setBusy(true); setMsg(null)
+    const r = await client.createForm({ tenantId, ...buildFormBody(input) })
+    setBusy(false)
+    if (r.ok && r.data?.id) { onCreated(r.data.id); return }
+    if (r.ok) { setMsg({ tone: "warn", text: t("forms.create.noId") }); return }
+    // Unknown outcome on a create: the form may exist. Say so; the list is re-read on close. Never a plain failure.
+    setMsg({ tone: isOutcomeUnknown(r) ? "warn" : "error", text: failText(r) })
+  }
+  return (
+    <div className="invite-form" style={{ marginBottom: 16 }}>
+      <label>{t("forms.field.titleEn")}<input value={titleEn} onChange={(e) => setEn(e.target.value)} maxLength={200} dir="ltr" /></label>
+      <label>{t("forms.field.titleAr")}<input value={titleAr} onChange={(e) => setAr(e.target.value)} maxLength={200} dir="rtl" /></label>
+      <label>{t("forms.field.category")}<input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={100} /></label>
+      <Note msg={msg} />
+      <div className="platform-actions">
+        <button type="button" className="button-outline" disabled={busy} onClick={check}>{t("forms.check")}</button>
+        <button type="button" className="button-primary" disabled={busy} onClick={create}>{busy ? t("forms.working") : t("forms.create")}</button>
+        <button type="button" className="button-outline" disabled={busy} onClick={onCancel}>{t("companies.cancel")}</button>
+      </div>
+    </div>
+  )
+}
+
+function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void }) {
+  const t = useT()
+  const [fresh, setFresh] = useState<FormRow | undefined>(row)
+  const [loading, setLoading] = useState(!row)
+  const [msg, setMsg] = useState<Msg>(null)
+  const [busy, setBusy] = useState(false)
+  const [en, setEn] = useState(row?.title?.en ?? ""); const [ar, setAr] = useState(row?.title?.ar ?? ""); const [category, setCategory] = useState(row?.category ?? "")
+  const [confirmApprove, setConfirmApprove] = useState(false)
+  const id = row?.id ?? ""
+
+  const read = useCallback(async (formId: string) => {
+    const r = await client.getForm(formId)
+    if (r.ok) { const f = r.data as FormRow; setFresh(f); setEn(f.title?.en ?? ""); setAr(f.title?.ar ?? ""); setCategory(f.category ?? ""); return f }
+    setMsg({ tone: "error", text: failText(r) }); return undefined
+  }, [client, failText])
+  useEffect(() => { if (id) { setLoading(true); read(id).finally(() => setLoading(false)) } else setLoading(false) }, [id, read])
+
+  if (!row) return <div className="platform-stack"><PortalEmpty titleKey="forms.notFound.title" hintKey="forms.notFound.hint" /><button type="button" className="button-outline" onClick={onBack}>{t("forms.back")}</button></div>
+  if (loading && !fresh) return <PortalLoading label={t("forms.loading")} />
+  const f = fresh ?? row
+  const can = allowedActions(f)
+  const sum = definitionSummary(f.definition)
+
+  // A write that may or may not have been applied: re-read and compare. Never show "failed" before that.
+  async function afterUnknown(applied: (r: { revision?: number; status?: string }) => boolean) {
+    setMsg({ tone: "warn", text: t("forms.unknown.checking") })
+    const v = await verifyAfterUnknown((x) => client.getForm(x) as Promise<ApiResult<{ revision?: number } | undefined>>, f.id, f.revision, applied)
+    if (v === "applied") { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.unknown.applied") }) }
+    else if (v === "not_applied") setMsg({ tone: "error", text: t("forms.unknown.notApplied") })
+    else setMsg({ tone: "warn", text: t("forms.unknown.unsure") })
+  }
+
+  async function save() {
+    setBusy(true); setMsg(null)
+    const title: Record<string, string> = {}
+    if (en.trim()) title.en = en.trim(); if (ar.trim()) title.ar = ar.trim()
+    if (!Object.keys(title).length) { setBusy(false); setMsg({ tone: "error", text: t("forms.err.titleRequired") }); return }
+    const r = await client.saveForm(f.id, { title, category: category.trim() || "Custom", definition: f.definition, languages: Object.keys(title), expectedRevision: f.revision })
+    setBusy(false)
+    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.saved") }); return }
+    if (isOutcomeUnknown(r)) { await afterUnknown((x) => typeof x.revision === "number" && x.revision > f.revision); return }
+    setMsg({ tone: "error", text: failText(r) })
+  }
+  async function check() {
+    setBusy(true); setMsg(null)
+    const title: Record<string, string> = {}
+    if (en.trim()) title.en = en.trim(); if (ar.trim()) title.ar = ar.trim()
+    const r = await client.validateForm({ tenantId, title, languages: Object.keys(title), definition: f.definition })
+    setBusy(false)
+    setMsg(r.ok ? { tone: "ok", text: t("forms.check.ok") } : { tone: "error", text: failText(r) })
+  }
+  async function approve() {
+    setBusy(true); setMsg(null); setConfirmApprove(false)
+    const r = await client.approveForm(f.id, { expectedRevision: f.revision })
+    setBusy(false)
+    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.approved", { version: r.data?.version ?? "" }) }); return }
+    if (isOutcomeUnknown(r)) { await afterUnknown((x) => x.status !== undefined && x.status !== "in_approval"); return }
+    setMsg({ tone: "error", text: failText(r) })
+  }
+
+  return (
+    <div className="panel platform-panel">
+      <div className="panel-header">
+        <div><h2><bdi>{pickTitle(f, lang)}</bdi></h2><div className="platform-muted"><StatusBadge status={f.status} /> · {t("forms.col.revision")} {f.revision} · {t("forms.summary", { sections: sum.sections, questions: sum.questions })}</div></div>
+        <button type="button" className="button-outline" onClick={onBack}>{t("forms.back")}</button>
+      </div>
+      <Note msg={msg} />
+      {f.returnReason ? <p className="platform-muted">{t("forms.returnReason")}: <bdi>{f.returnReason}</bdi></p> : null}
+      <div className="invite-form">
+        <label>{t("forms.field.titleEn")}<input value={en} onChange={(e) => setEn(e.target.value)} maxLength={200} dir="ltr" disabled={!can.edit || busy} /></label>
+        <label>{t("forms.field.titleAr")}<input value={ar} onChange={(e) => setAr(e.target.value)} maxLength={200} dir="rtl" disabled={!can.edit || busy} /></label>
+        <label>{t("forms.field.category")}<input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={100} disabled={!can.edit || busy} /></label>
+        {!can.edit ? <p className="platform-muted">{t("forms.readonly")}</p> : null}
+        <div className="platform-actions">
+          {can.edit ? <button type="button" className="button-primary" disabled={busy} onClick={save}>{busy ? t("forms.working") : t("forms.save")}</button> : null}
+          {can.validate ? <button type="button" className="button-outline" disabled={busy} onClick={check}>{t("forms.check")}</button> : null}
+          {can.approve && !confirmApprove ? <button type="button" className="button-primary" disabled={busy} onClick={() => setConfirmApprove(true)}>{t("forms.approve")}</button> : null}
+          {can.approve && confirmApprove ? <><button type="button" className="button-primary" disabled={busy} onClick={approve}>{t("forms.approve.confirm")}</button><button type="button" className="button-outline" onClick={() => setConfirmApprove(false)}>{t("companies.cancel")}</button></> : null}
+        </div>
+      </div>
+    </div>
+  )
+}
