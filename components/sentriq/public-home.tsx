@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { applyLanguage, pickLanguage, saveLanguage } from "@/lib/sentriq/language-key"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Check, ClipboardCheck, FolderOpen, ShieldCheck } from "lucide-react"
 import { OverviewDashboard } from "./overview-dashboard"
@@ -80,8 +81,8 @@ const groupIcons = [ClipboardCheck, ShieldCheck, FolderOpen, ChartNoAxesCombined
 
 export function PublicHome() {
   const [language, setLanguageState] = useState<Language>("en")
-  useEffect(() => { try { if (window.localStorage.getItem("sentriq-portal-lang") === "ar") setLanguageState("ar") } catch {} }, [])
-  const setLanguage = (next: Language) => { setLanguageState(next); try { window.localStorage.setItem("sentriq-portal-lang", next) } catch {} }
+  useEffect(() => { setLanguageState(pickLanguage(window.localStorage)) }, [])
+  const setLanguage = (next: Language) => { setLanguageState(next); saveLanguage(window.localStorage, next); applyLanguage(document.documentElement, next) }
   const t = content[language]
   const rtl = language === "ar"
   const data = useMemo(() => mockSentriqDashboardService.getDashboard("ws_northstar"), [])
@@ -161,7 +162,7 @@ export function PublicHome() {
     <footer className="public-footer">
       <Link className="public-brand" href="/"><span className="public-mark">S</span><span>SENTRIQ<span className="brand-period">.</span></span></Link>
       <span>{t.footer}</span>
-      <div><Link href="#modules">Modules</Link><Link href="/login">Sign in</Link><button className="footer-language" onClick={() => setLanguage(rtl ? "en" : "ar")}>{rtl ? "English" : "العربية"}</button></div>
+      <div><Link href="#modules">{t.nav[2]}</Link><Link href="/login">{t.signIn}</Link><button className="footer-language" onClick={() => setLanguage(rtl ? "en" : "ar")}>{rtl ? "English" : "العربية"}</button></div>
       <small>{t.copyright}</small>
     </footer>
   </main>

@@ -4,6 +4,7 @@ import './sentriq.css'
 import './sentriq-polish.css'
 import './home.css'
 import './sentriq-workspace.css'
+import { LANGUAGE_SCRIPT } from '@/lib/sentriq/language-key'
 
 export const metadata: Metadata = {
   title: {
@@ -31,6 +32,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PORTAL_LANG_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LANGUAGE_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>
