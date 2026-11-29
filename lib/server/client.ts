@@ -6,6 +6,11 @@ import { codeFromHttp, retryAfterMs } from "../inspections/server-contract.ts"
 // 503 busy_retry is retried ONCE after Retry-After; 409 is never retried; unknown code is a stop. No file bytes go through the Backend.
 // Evidence intent/confirm/download are NOT here: their request shapes are not typed yet (DB 068, spec only).
 
+/** Evidence shapes from Backend's response-shape doc (TEST catalog + local migration text). NOT verified on a real database: 068 is not on TEST. */
+export type EvidenceIntentRequest = { tenantId: string; clientEvidenceId: string; linkedType: "inspection" | "finding" | "action" | "follow_up"; linkedId: string; fileName: string; mimeType: string; bytes: number; originalSha256?: string; supersedes?: string }
+export type EvidenceScanState = "not_scanned" | "clean" | "rejected"
+export type EvidenceDownload = { url: string; expiresInSeconds: number; evidenceId: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; supersededBy: string | null }
+
 export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
 export type ApiFailure = { ok: false; kind: "auth" | "offline" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number }
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure
@@ -70,6 +75,10 @@ export function createBackendClient(options: BackendClientOptions) {
     getFormVersion: (id: string, version: number) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/versions/${version}`),
     compareForm: (id: string, params: Record<string, string | undefined>) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/compare${q(params)}`),
     reviewQueue: (params: Record<string, string | undefined> = {}) => request<unknown[]>("GET", `/v1/inspections/review-queue${q(params)}`),
+    evidenceIntent: (body: EvidenceIntentRequest) => request<Record<string, unknown>>("POST", "/v1/evidence/intents", body),
+    evidenceStatus: (id: string) => request<{ scanState: EvidenceScanState }>("GET", `/v1/evidence/${encodeURIComponent(id)}`),
+    confirmEvidence: (id: string, body: { tenantId: string; sha256: string }) => request<Record<string, unknown>>("POST", `/v1/evidence/${encodeURIComponent(id)}/confirm`, body),
+    evidenceDownload: (id: string, tenantId: string) => request<EvidenceDownload>("GET", `/v1/evidence/${encodeURIComponent(id)}/download${q({ tenantId })}`),
     discardEvidence: (id: string, body: EvidenceDiscardRequest) => request<undefined>("POST", `/v1/evidence/${encodeURIComponent(id)}/discard`, body),
   }
 }
