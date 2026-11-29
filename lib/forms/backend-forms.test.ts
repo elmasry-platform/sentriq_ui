@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown } from "./backend-forms.ts"
+import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown } from "./backend-forms.ts"
 import { createBackendClient, type ClientFetch } from "../server/client.ts"
 import { SERVER_ERROR_TEXT } from "../inspections/server-error-text.ts"
 
@@ -102,4 +102,9 @@ test("language switch must not re-read the open form: failText takes the languag
   assert.match(src, /langRef\.current\), \[\]\)/)
   assert.doesNotMatch(src, /failText = useCallback\([^\n]*\[lang\]/)
   assert.match(src, /export const LIST_LIMIT = 50/)
+})
+
+test("retire reason: 5 or more characters after trimming", () => {
+  assert.equal(MIN_RETIRE_REASON, 5)
+  assert.ok(reasonTooShort("  abcd ") && reasonTooShort("") && !reasonTooShort(" abcde "))
 })

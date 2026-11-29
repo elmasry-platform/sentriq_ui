@@ -43,6 +43,9 @@ export function allowedActions(row: Pick<FormRow, "status">): FormActions {
 /** Submit needs a change note, return and retire need a reason. The server also checks (422 form_return_reason_required). Whitespace-only is empty. */
 export const cleanText = (v: string): string => v.trim()
 export const textRequired = (v: string): boolean => cleanText(v) === ""
+/** Retire needs a reason of 5 or more characters (Backend, 422 form_reason_required). Checked here so the person is told before the call. */
+export const MIN_RETIRE_REASON = 5
+export const reasonTooShort = (v: string): boolean => cleanText(v).length < MIN_RETIRE_REASON
 /** What the form must look like after a write, for the re-read after an unknown outcome. */
 export const appliedAfter = {
   submit: (x: { status?: string }) => x.status !== undefined && x.status !== "draft",
