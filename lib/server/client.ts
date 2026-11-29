@@ -6,21 +6,29 @@ import { codeFromHttp, retryAfterMs } from "../inspections/server-contract.ts"
 // 503 busy_retry is retried ONCE after Retry-After; 409 is never retried; unknown code is a stop. No file bytes go through the Backend.
 // Evidence intent/confirm/download are NOT here: their request shapes are not typed yet (DB 068, spec only).
 
-/** Evidence shapes from Backend's response-shape doc (TEST catalog + local migration text). NOT verified on a real database: 068 is not on TEST. */
+/** Evidence shapes from Backend's response-shape doc (TEST catalog + local migration text). NOT verified on a real database: 068 was not on TEST at the last check (3:20 PM Cairo, Main). Re-check. */
 export type EvidenceIntentRequest = { tenantId: string; clientEvidenceId: string; linkedType: "inspection" | "finding" | "action" | "follow_up"; linkedId: string; fileName: string; mimeType: string; bytes: number; originalSha256?: string; supersedes?: string }
 export type EvidenceScanState = "not_scanned" | "clean" | "rejected"
 export type EvidenceDownload = { url: string; expiresInSeconds: number; evidenceId: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; supersededBy: string | null }
 
-export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
-export type ApiFailure = { ok: false; kind: "auth" | "offline" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number }
+export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
+export type ApiFailure = { ok: false; kind: "auth" | "offline" | "timeout" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number; /** true only when sending the same request again cannot double-apply: reads, and sync (every op carries a stable clientOpId). Review, confirm, discard and other writes are false: after a timeout re-read first. */ retrySafe?: boolean }
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure
 
-export type BackendClientOptions = { baseUrl: string; getToken: () => Promise<string | null> | string | null; fetchImpl?: ClientFetch; sleep?: (ms: number) => Promise<void> }
+export type BackendClientOptions = { baseUrl: string; getToken: () => Promise<string | null> | string | null; fetchImpl?: ClientFetch; sleep?: (ms: number) => Promise<void>; timeoutMs?: number }
 
 export function createBackendClient(options: BackendClientOptions) {
   const base = options.baseUrl.replace(/\/+$/, "")
   const doFetch: ClientFetch = options.fetchImpl ?? ((url, init) => fetch(url, init))
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+
+  const timeoutMs = options.timeoutMs ?? 20000
+  // Reads and sync may be sent again after a timeout. Everything else is a write: never sent again automatically after a timeout.
+  const safeToRepeat = (method: string, path: string, body: unknown) => {
+    if (method === "GET") return true
+    if (path === "/v1/inspections/sync") { const ops = (body as { ops?: { clientOpId?: string }[] } | undefined)?.ops; return Array.isArray(ops) && ops.length > 0 && ops.every((o) => typeof o?.clientOpId === "string" && o.clientOpId !== "") }
+    return false
+  }
 
   async function once<T>(method: string, path: string, body: unknown, auth: boolean): Promise<ApiResult<T>> {
     const headers: Record<string, string> = { accept: "application/json" }
@@ -30,10 +38,20 @@ export function createBackendClient(options: BackendClientOptions) {
       headers.authorization = `Bearer ${token}`
     }
     if (body !== undefined) headers["content-type"] = "application/json"
-    let res
-    try { res = await doFetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }) }
-    catch { return { ok: false, kind: "offline", status: 0, code: "offline", retryAfterMs: 0 } }
-    const raw = await res.text().catch(() => "")
+    const ctl = new AbortController(); let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs)
+    const lost = (): ApiFailure => timedOut
+      ? { ok: false, kind: "timeout", status: 0, code: "timeout", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body) }
+      : { ok: false, kind: "offline", status: 0, code: "offline", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body) }
+    // The timer covers the headers AND the body read: a server that answers and then stalls is also a timeout.
+    const aborted = new Promise<never>((_, rej) => ctl.signal.addEventListener("abort", () => rej(new Error("aborted"))))
+    aborted.catch(() => undefined)
+    let res, raw: string
+    try {
+      res = await Promise.race([doFetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal }), aborted])
+      raw = await Promise.race([res.text().catch(() => ""), aborted])
+    } catch { clearTimeout(timer); return lost() }
+    clearTimeout(timer)
     let json: unknown
     try { json = raw ? JSON.parse(raw) : undefined } catch { json = undefined }
     if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: json as T }
@@ -46,7 +64,7 @@ export function createBackendClient(options: BackendClientOptions) {
     return { ok: false, kind: "rejected", status: res.status, code, retryAfterMs: 0 }
   }
 
-  /** 503 busy_retry is tried once more after Retry-After. Nothing else is retried here (409 never). */
+  /** 503 busy_retry is tried once more after Retry-After (the server answered and did not apply it). A timeout or offline is NEVER retried here: see retrySafe. 409 never. */
   async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<ApiResult<T>> {
     const first = await once<T>(method, path, body, auth)
     if (!first.ok && first.kind === "retry_later" && first.status === 503) { await sleep(first.retryAfterMs); return once<T>(method, path, body, auth) }

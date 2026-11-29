@@ -26,7 +26,7 @@ export const MAX_AUTO_RETRIES = 2
 export const DEFAULT_RETRY_AFTER_SECONDS = 1
 export const isRetryable = (code: string | undefined) => RETRY_CODES.includes(normalizeServerCode(code))
 
-/** An HTTP answer to a code. 503 with busy_retry is "try again"; the wait is Retry-After seconds (default 1, at most 60: sync_log_cap_reached sends 60). */
+/** An HTTP answer to a code. 503 with busy_retry is "try again"; the wait is Retry-After seconds (default 1, at most 60 s: ONE rule, header 60 gives 60000 ms; sync_log_cap_reached sends 60). */
 export function codeFromHttp(status: number, body: { code?: string; reason?: string } | undefined): string {
   if (status === 503) return "busy_retry"
   if (status === 413) return "payload_too_large"

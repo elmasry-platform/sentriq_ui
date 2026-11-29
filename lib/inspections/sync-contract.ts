@@ -67,7 +67,7 @@ export const mayResendSameId = (httpStatus: number | undefined) => httpStatus ==
 export type WaitPlan = { action: "wait" | "park" | "refresh_token" | "sign_out" | "stop_keep_queue" | "reread"; delayMs?: number }
 const MIN = 60_000
 /** What to do with a whole-call answer. attempt counts from 1.
- *  429 (incl. sync_log_cap_reached): wait at least Retry-After (60 s default; more than 10 s is allowed), then back off in minutes while it repeats.
+ *  429 (incl. sync_log_cap_reached): wait at least Retry-After (60 s default; the wait is capped at 60 s, same rule as retryAfterMs), then back off in minutes while it repeats.
  *  503 busy_retry: Retry-After (1 s default), then back off. 502 database_error: minutes, park after 3 tries. 401: refresh once, then sign out. 403: stop, keep the queue. 409: re-read. */
 export function syncWaitPlan(status: number, retryAfterHeader: string | null | undefined, attempt: number, refreshedAlready = false): WaitPlan {
   const header = Number(retryAfterHeader), headerMs = Number.isFinite(header) && header > 0 ? header * 1000 : undefined
