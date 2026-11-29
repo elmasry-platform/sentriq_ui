@@ -38,3 +38,11 @@ test("F99.41: database_timeout says the change may be saved and to reload; inval
   assert.match(SERVER_ERROR_TEXT.database_timeout.en, /may or may not have been saved/); assert.match(SERVER_ERROR_TEXT.database_timeout.en, /Reload/)
   assert.notEqual(SERVER_ERROR_TEXT.database_timeout.en, SERVER_ERROR_TEXT.database_error.en)
 })
+test("server evidence 422 codes all have EN and AR text (no fallback to the generic database text)", () => {
+  for (const code of ["unsupported_type", "evidence_type_not_allowed", "video_not_allowed", "file_too_large", "evidence_mime_mismatch", "submission_too_large", "evidence_inspection_full", "evidence_inspection_bytes_exceeded"]) {
+    assert.ok(SERVER_ERROR_TEXT[code], code)
+    assert.notEqual(serverErrorText(code, "en"), SERVER_ERROR_TEXT.database_error.en, code)
+    assert.match(serverErrorText(code, "ar"), /[\u0600-\u06FF]/, code)
+  }
+  for (const t of Object.values(SERVER_ERROR_TEXT)) assert.doesNotMatch(t.en + t.ar, /heic|heif/i)
+})

@@ -43,6 +43,7 @@ export const SERVER_ERROR_TEXT: Record<string, { en: string; ar: string }> = {
   evidence_supersede_invalid: { en: "This file cannot be replaced.", ar: "لا يمكن استبدال هذا الملف." },
   evidence_target_missing: { en: "The file or the inspection it belongs to was not found.", ar: "لم يتم العثور على الملف أو التفتيش التابع له." },
   evidence_type_blocked: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
+  submission_too_large: { en: "This inspection has reached its limit of files or total size.", ar: "وصل هذا التفتيش إلى الحد الأقصى لعدد الملفات أو حجمها الإجمالي." },
   unsupported_type: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
   video_not_allowed: { en: "Video files are not allowed.", ar: "ملفات الفيديو غير مسموحة." },
   evidence_type_not_allowed: { en: "This file type is not allowed.", ar: "نوع هذا الملف غير مسموح." },
