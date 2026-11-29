@@ -6,9 +6,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createBackendClient, type ApiResult } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
 import { failMessage } from "@/lib/forms/fail-text"
-import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
+import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, readCompareDetail, isOwnWork, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
 import { readCheck, problemLine } from "@/lib/forms/check-result"
 import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
+import { getCapabilities } from "@/lib/portal/api"
 import { PortalEmpty, PortalError, PortalLoading } from "./states"
 
 /** Backend proofs used 50. No paging yet: a list that reaches the limit says so. */
@@ -43,6 +44,8 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   const [adding, setAdding] = useState(false)
   const [msg, setMsg] = useState<Msg>(null)
   const [openMsg, setOpenMsg] = useState<Msg>(null)
+  const [userId, setUserId] = useState<string | null>(null)
+  useEffect(() => { let live = true; getCapabilities(tokenRef.current, tenantId).then((c) => { if (live) setUserId(c.user?.id ?? null) }).catch(() => {}); return () => { live = false } }, [tenantId])
 
   useEffect(() => { const id = new URLSearchParams(window.location.search).get("id"); if (id) setOpenId(id) }, [])
   const open = (id: string | null, first: Msg = null) => {
@@ -70,7 +73,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
 
   if (openId) {
     return (
-      <FormDetail key={openId} openId={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
+      <FormDetail key={openId} userId={userId} openId={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
         onBack={() => { open(null); refresh() }} onChanged={refresh} initialMsg={openMsg} onOpen={(nid, first) => open(nid, first)} />
     )
   }
@@ -170,7 +173,7 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
   )
 }
 
-function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onChanged, onOpen, initialMsg }: { row: FormRow | undefined; openId: string; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string, first: Msg) => void; initialMsg: Msg }) {
+function FormDetail({ userId, row, openId, client, tenantId, lang, failText, onBack, onChanged, onOpen, initialMsg }: { userId: string | null; row: FormRow | undefined; openId: string; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string, first: Msg) => void; initialMsg: Msg }) {
   const t = useT()
   const [fresh, setFresh] = useState<FormRow | undefined>(row)
   const [loading, setLoading] = useState(!row)
@@ -182,6 +185,7 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
   const [text, setText] = useState("")
   const [cmpFrom, setCmpFrom] = useState(""); const [cmpTo, setCmpTo] = useState("")
   const [cmpOut, setCmpOut] = useState<string | null>(null)
+  const [cmpDetail, setCmpDetail] = useState<ReturnType<typeof readCompareDetail>>(null)
   const [versions, setVersions] = useState<null | { rows: Record<string, unknown>[] }>(null)
   const [missing, setMissing] = useState(false)
   const hadRow = useRef(!!row)
@@ -268,11 +272,12 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
     setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
   async function compare() {
-    setBusy(true); setMsg(null); setCmpOut(null)
+    setBusy(true); setMsg(null); setCmpOut(null); setCmpDetail(null)
     const r = await client.compareForm(f.id, { from: cmpFrom, to: cmpTo })
     setBusy(false)
     if (!r.ok) { setMsg({ tone: "error", text: failText(r), make: failLater(r) }); return }
     const v = readCompare(r.data)
+    setCmpDetail(v === "different" ? readCompareDetail(r.data) : null)
     setCmpOut(t(v === "same" ? "forms.compare.same" : v === "different" ? "forms.compare.different" : "forms.compare.unreadable"))
   }
   async function showVersions() {
@@ -309,8 +314,8 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
           {can.returnBack && !ask && !confirmApprove ? <button type="button" className="button-outline" disabled={busy} onClick={() => pending("return")}>{t("forms.return")}</button> : null}
           {can.retire && !ask ? <button type="button" className="button-outline" disabled={busy} onClick={() => pending("retire")}>{t("forms.retire")}</button> : null}
           {can.unretire ? <button type="button" className="button-primary" disabled={busy} onClick={() => statusWrite("unretire")}>{t("forms.unretire")}</button> : null}
-          {can.approve && !confirmApprove && !ask ? <button type="button" className="button-primary" disabled={busy} onClick={() => setConfirmApprove(true)}>{t("forms.approve")}</button> : null}
-          {can.approve && confirmApprove ? <><button type="button" className="button-primary" disabled={busy} onClick={approve}>{t("forms.approve.confirm")}</button><button type="button" className="button-outline" onClick={() => setConfirmApprove(false)}>{t("companies.cancel")}</button></> : null}
+          {can.approve && !isOwnWork(f, userId) && !confirmApprove && !ask ? <button type="button" className="button-primary" disabled={busy} onClick={() => setConfirmApprove(true)}>{t("forms.approve")}</button> : null}
+          {can.approve && !isOwnWork(f, userId) && confirmApprove ? <><button type="button" className="button-primary" disabled={busy} onClick={approve}>{t("forms.approve.confirm")}</button><button type="button" className="button-outline" onClick={() => setConfirmApprove(false)}>{t("companies.cancel")}</button></> : null}
         </div>
         {ask ? (
           <div className="invite-form">
@@ -344,6 +349,7 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
           </div>
         ) : null}
         {cmpOut ? <p className="platform-muted" role="status"><strong>{cmpOut}</strong></p> : null}
+        {cmpDetail ? <ul className="platform-muted" dir="auto">{([["added", "forms.compare.added"], ["removed", "forms.compare.removed"], ["changed", "forms.compare.changed"]] as const).filter(([k]) => cmpDetail[k].length).map(([k, key]) => <li key={k}>{t(key as never)} <span dir="ltr">{cmpDetail[k].join(", ")}</span></li>)}</ul> : null}
       </div>
     </div>
   )

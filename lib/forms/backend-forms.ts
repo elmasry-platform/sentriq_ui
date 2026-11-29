@@ -94,3 +94,21 @@ export function readCompare(data: unknown): CompareVerdict {
 export function versionNumbers(rows: Record<string, unknown>[]): number[] {
   return rows.map((r) => r.version).filter((v): v is number => Number.isInteger(v)).sort((a, b) => b - a)
 }
+
+/** The person who sent this form for approval or last edited it cannot approve it (server rule). Ids are auth user ids (Backend). Unknown own id: false, the server still refuses. */
+export function isOwnWork(row: Pick<FormRow, "submittedBy" | "lastEditedBy">, userId: string | null | undefined): boolean {
+  return !!userId && (row.submittedBy === userId || row.lastEditedBy === userId)
+}
+/** Question ids that were added, removed or changed between two versions, read defensively from the compare answer. Body shape beyond `identical` is not typed by Backend: strings, or objects with id / questionId / question_id / key. Anything else is skipped. */
+export type CompareDetail = { added: string[]; removed: string[]; changed: string[] }
+export function readCompareDetail(data: unknown): CompareDetail | null {
+  if (!data || typeof data !== "object") return null
+  const o = data as Record<string, unknown>
+  const ids = (v: unknown): string[] => !Array.isArray(v) ? [] : v.flatMap((x) => {
+    if (typeof x === "string" && x) return [x]
+    if (x && typeof x === "object") { const r = x as Record<string, unknown>; const id = r.id ?? r.questionId ?? r.question_id ?? r.key; return typeof id === "string" && id ? [id] : [] }
+    return []
+  })
+  const d = { added: ids(o.added), removed: ids(o.removed), changed: ids(o.changed) }
+  return d.added.length + d.removed.length + d.changed.length ? d : null
+}
