@@ -1,4 +1,4 @@
-import { BACKEND_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabase"
+import { BACKEND_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabase.ts"
 
 export type MembershipLevel = "company_superadmin" | "company_admin" | "employee"
 
@@ -17,7 +17,21 @@ export interface CapabilitiesProfile {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); this.name = "ApiError" }
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status; this.name = "ApiError" }
+}
+
+/** Every portal call has a 20 s limit. A hung server becomes ApiError "request_timeout" (a screen error with Retry), never an endless loader. */
+export const PORTAL_TIMEOUT_MS = 20000
+let timeoutMs = PORTAL_TIMEOUT_MS
+/** Tests only. */
+export function setPortalTimeoutForTest(ms: number) { timeoutMs = ms }
+async function timedFetch(url: string, init: RequestInit): Promise<Response> {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), timeoutMs)
+  try { return await fetch(url, { ...init, signal: ctl.signal }) }
+  catch (e) { throw new ApiError(0, ctl.signal.aborted ? "request_timeout" : "request_offline") }
+  finally { clearTimeout(timer) }
 }
 
 async function parse(res: Response) {
@@ -31,7 +45,7 @@ async function parse(res: Response) {
 
 /** Capabilities profile from the trusted backend (verifies the token server-side). */
 export async function getCapabilities(accessToken: string, tenantId: string): Promise<CapabilitiesProfile> {
-  const res = await fetch(`${BACKEND_URL}/v1/me/capabilities?tenantId=${tenantId}`, {
+  const res = await timedFetch(`${BACKEND_URL}/v1/me/capabilities?tenantId=${tenantId}`, {
     headers: { authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   })
@@ -39,7 +53,7 @@ export async function getCapabilities(accessToken: string, tenantId: string): Pr
 }
 
 export async function authorize(accessToken: string, tenantId: string, permissionKey: string, action: string): Promise<boolean> {
-  const res = await fetch(`${BACKEND_URL}/v1/authorize`, {
+  const res = await timedFetch(`${BACKEND_URL}/v1/authorize`, {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
     body: JSON.stringify({ tenantId, permissionKey, action }),
@@ -51,7 +65,7 @@ export async function authorize(accessToken: string, tenantId: string, permissio
 
 /** Direct audited PostgREST RPC with the caller's own token (RLS enforced in the DB). */
 export async function rpc<T>(fn: string, args: Record<string, unknown>, accessToken: string): Promise<T> {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+  const res = await timedFetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -68,7 +82,7 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, accessTo
 
 export async function select<T>(resource: string, query: Record<string, string>, accessToken: string): Promise<T> {
   const params = new URLSearchParams(query)
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${resource}?${params}`, {
+  const res = await timedFetch(`${SUPABASE_URL}/rest/v1/${resource}?${params}`, {
     headers: { apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${accessToken}`, "Accept-Profile": "api" },
     cache: "no-store",
   })

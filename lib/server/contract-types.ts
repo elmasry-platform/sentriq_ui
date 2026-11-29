@@ -35,7 +35,7 @@ export interface FormStatusRequest { expectedRevision: number; status: 'retired'
 export interface CloneFormRequest { title?: Record<string, string> }               // POST /v1/forms/:id/clone -> { id }
 export interface ValidateFormRequest { tenantId: Uuid; title: Record<string, string>; languages?: string[]; definition: Record<string, unknown> } // POST /v1/forms/validate
 
-// ---- Inspection sync (POST /v1/inspections/sync). DB 061/067 NOT on TEST yet.
+// ---- Inspection sync (POST /v1/inspections/sync). DB 061/067: not on TEST at the last check (3:20 PM Cairo, Main). Re-check before relying on it.
 // Limits: 1 to 100 ops; findings op: at most 100 findings and 100 removals; body 1 MB; ops text over 900 KB gives 413 payload_too_large.
 interface SyncOpBase { clientOpId: Uuid /* stable across retries, one per op */; inspectionId: Uuid; deviceNowAtSend?: IsoDateTimeWithZone; tenantId?: Uuid /* if set it must equal the batch tenantId */ }
 export interface SyncStartOp extends SyncOpBase { op: 'start'; templateId: Uuid; siteId: Uuid; title?: string /* max 300 */ } // no expectedRevision
@@ -64,13 +64,13 @@ export interface SyncResultRejected {
 export type SyncResult = SyncResultApplied | SyncResultRejected;
 export interface SyncResponse { results: SyncResult[] } // HTTP 200, one result per op, request order
 
-// ---- Reviews (POST /v1/inspections/:id/review and /resubmit). DB 062 NOT on TEST yet.
+// ---- Reviews (POST /v1/inspections/:id/review and /resubmit). DB 062: not on TEST at the last check (3:20 PM Cairo, Main). Re-check before relying on it.
 export interface ReviewDecisionRequest { expectedRevision: number; decision: 'approve' | 'return'; reason?: string /* min 5 chars; required for return */; flaggedQuestionIds?: string[] /* max 300, only with return */ }
 export interface ResubmitRequest { expectedRevision: number; reply?: string /* max 2000; an optional note (DB 076 draft); nothing changed = 422 resubmit_no_real_change */ }
 // Errors: 409 inspection_revision_conflict, 409 inspection_not_returned, 409 inspection_not_reviewable, 404 inspection_not_found, 403 self_review_not_allowed.
 // Responses: the DB's JSON (unverified until 062 is on TEST).
 
-// ---- Reassign (POST /v1/inspections/:id/reassign). DB 062 NOT on TEST yet. Allowed from draft or returned only; caller must be a company manager.
+// ---- Reassign (POST /v1/inspections/:id/reassign). DB 062: not on TEST at the last check (3:20 PM Cairo, Main). Re-check before relying on it. Allowed from draft or returned only; caller must be a company manager.
 export interface ReassignRequest { expectedRevision: number; membershipId: Uuid /* a MEMBERSHIP id, not a user id */ }
 export interface ReassignResponse { inspectionId: Uuid; inspectorMembershipId: Uuid; revision: number /* the new revision */ }
 // Errors: 404 inspection_not_found, 409 inspection_revision_conflict, 409 inspection_approved_immutable, 409 inspection_not_reassignable, 409 inspector_unchanged,

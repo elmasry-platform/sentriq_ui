@@ -88,3 +88,47 @@ test("21st file and type refusals surface as rejected codes with UI text", async
     assert.notEqual(serverErrorText(code, "en"), serverErrorText("database_error", "en"), code)
   }
 })
+
+// ---- F99.40: timeout, retry safety, one Retry-After rule
+function hang(opts: { timeoutMs: number }) {
+  const calls: string[] = []
+  const fetchImpl: ClientFetch = (url, init) => { calls.push(`${init.method} ${url}`); return new Promise((_, rej) => init.signal?.addEventListener("abort", () => rej(new Error("abort")))) }
+  return { client: createBackendClient({ baseUrl: "https://be.test", getToken: () => "tok", fetchImpl, timeoutMs: opts.timeoutMs }), calls }
+}
+test("timeout: a hanging read returns kind timeout, retrySafe true, and is not retried", async () => {
+  const m = hang({ timeoutMs: 20 }); const r = await m.client.listForms()
+  assert.ok(!r.ok && r.kind === "timeout" && r.code === "timeout" && r.retrySafe === true); assert.equal(m.calls.length, 1)
+})
+test("timeout: sync with clientOpId on every op is retrySafe; an op without one is not", async () => {
+  const a = hang({ timeoutMs: 20 }); const ra = await a.client.sync({ ops: [{ clientOpId: "11111111-1111-4111-8111-111111111111" }] } as never)
+  assert.ok(!ra.ok && ra.kind === "timeout" && ra.retrySafe === true)
+  const b = hang({ timeoutMs: 20 }); const rb = await b.client.sync({ ops: [{}] } as never)
+  assert.ok(!rb.ok && rb.kind === "timeout" && rb.retrySafe === false)
+})
+test("timeout: review, confirm and discard are retrySafe false and sent exactly once", async () => {
+  const m = hang({ timeoutMs: 20 })
+  const r1 = await m.client.review("i1", {} as never), r2 = await m.client.confirmEvidence("e1", { tenantId: "t", sha256: "x" }), r3 = await m.client.discardEvidence("e1", {} as never)
+  for (const r of [r1, r2, r3]) assert.ok(!r.ok && r.kind === "timeout" && r.retrySafe === false)
+  assert.equal(m.calls.length, 3)
+})
+test("offline (network error) on a write is also retrySafe false and not retried", async () => {
+  const m = mk(["throw", { status: 200 }]); const r = await m.client.discardEvidence("e1", {} as never)
+  assert.ok(!r.ok && r.kind === "offline" && r.retrySafe === false); assert.equal(m.calls.length, 1)
+})
+test("a stalled body read after the headers is a timeout too", async () => {
+  const fetchImpl: ClientFetch = async (_u, init) => ({ status: 200, headers: { get: () => null }, text: () => new Promise<string>((_, rej) => init.signal?.addEventListener("abort", () => rej(new Error("abort")))) })
+  const c = createBackendClient({ baseUrl: "https://be.test", getToken: () => "tok", fetchImpl, timeoutMs: 20 })
+  const r = await c.getForm("f1"); assert.ok(!r.ok && r.kind === "timeout")
+})
+test("default timeout is 20 s (passed to the abort timer)", async () => {
+  const real = globalThis.setTimeout; const seen: number[] = []
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => { if (ms === 20000) seen.push(ms); return real(fn, ms) }) as typeof setTimeout
+  try { const m = mk([{ status: 200, body: [] }]); await m.client.listForms() } finally { globalThis.setTimeout = real }
+  assert.deepEqual(seen, [20000])
+})
+test("Retry-After: one rule, header 60 is 60000 ms in the client and in the helper, 99 is capped to 60000", async () => {
+  const m = mk([{ status: 429, body: { code: "sync_log_cap_reached" }, headers: { "retry-after": "60" } }]); const r = await m.client.listForms()
+  assert.ok(!r.ok && r.retryAfterMs === 60000)
+  const m2 = mk([{ status: 429, headers: { "retry-after": "99" } }]); const r2 = await m2.client.listForms()
+  assert.ok(!r2.ok && r2.retryAfterMs === 60000)
+})
