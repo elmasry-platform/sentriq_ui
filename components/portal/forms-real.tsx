@@ -13,12 +13,16 @@ import { PortalEmpty, PortalError, PortalLoading } from "./states"
 
 /** Backend proofs used 50. No paging yet: a list that reaches the limit says so. */
 export const LIST_LIMIT = 50
-type Msg = { tone: "ok" | "warn" | "error"; text: string } | null
+/** `make` rebuilds the text in the current language, so a message already on screen follows an EN/AR switch. dir="auto" puts the full stop on the correct side of mixed text. */
+type Msg = { tone: "ok" | "warn" | "error"; text: string; make?: (lang: "en" | "ar", t: (k: never) => string) => string } | null
+const failLater = (r: Extract<ApiResult<unknown>, { ok: false }>) => (lang: "en" | "ar") => serverErrorText(r.kind === "auth" ? "http_401" : r.code, lang)
 function Note({ msg }: { msg: Msg }) {
+  const t = useT(); const lang = usePortalLang()
   if (!msg) return null
+  const text = msg.make ? msg.make(lang, t as never) : msg.text
   return msg.tone === "error"
-    ? <p className="inspection-alert" role="alert">{msg.text}</p>
-    : <p className="platform-muted" role="status"><strong>{msg.text}</strong></p>
+    ? <p className="inspection-alert" role="alert" dir="auto">{text}</p>
+    : <p className="platform-muted" role="status" dir="auto"><strong>{text}</strong></p>
 }
 
 export function FormsReal({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
@@ -110,10 +114,14 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`ux-badge ${tone}`}>{label}</span>
 }
 
-function checkMessage(data: unknown, lang: "en" | "ar", t: (k: never) => string): Msg {
+function checkMessage(data: unknown): Msg {
+  const first = checkText(data, "en", ((k: string) => k) as never)
+  return first && { ...first, make: (lang, t) => checkText(data, lang, t)!.text }
+}
+function checkText(data: unknown, lang: "en" | "ar", t: (k: never) => string): Msg {
   const c = readCheck(data)
-  if (c.kind === "valid") return { tone: "ok", text: t("forms.check.ok" as never) }
-  if (c.kind === "unclear") return { tone: "warn", text: t("forms.check.unclear" as never) }
+  if (c.kind === "valid") return { tone: "ok", text: t("forms.check.ok" as never), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.check.ok") }
+  if (c.kind === "unclear") return { tone: "warn", text: t("forms.check.unclear" as never), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.check.unclear") }
   const shown = c.problems.slice(0, 5).map((p) => problemLine(p, lang))
   const more = c.problems.length > 5 ? ` +${c.problems.length - 5}` : ""
   return { tone: "error", text: `${t("forms.check.problems" as never)} ${shown.join("; ")}${more}` }
@@ -130,22 +138,22 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
   const localProblem = problem ? t(problem === "title_required" ? "forms.err.titleRequired" : "forms.err.categoryLong") : null
 
   async function check() {
-    if (problem) { setMsg({ tone: "error", text: localProblem! }); return }
+    if (problem) { setMsg({ tone: "error", text: localProblem!, make: (_l, tt) => (tt as never as (k: string) => string)(problem === "title_required" ? "forms.err.titleRequired" : "forms.err.categoryLong") }); return }
     setBusy(true); setMsg(null)
     const b = buildFormBody(input)
     const r = await client.validateForm({ tenantId, title: b.title, languages: b.languages, definition: b.definition })
     setBusy(false)
-    setMsg(r.ok ? checkMessage(r.data, lang, t as never) : { tone: "error", text: failText(r) })
+    setMsg(r.ok ? checkMessage(r.data) : { tone: "error", text: failText(r), make: failLater(r) })
   }
   async function create() {
-    if (problem) { setMsg({ tone: "error", text: localProblem! }); return }
+    if (problem) { setMsg({ tone: "error", text: localProblem!, make: (_l, tt) => (tt as never as (k: string) => string)(problem === "title_required" ? "forms.err.titleRequired" : "forms.err.categoryLong") }); return }
     setBusy(true); setMsg(null)
     const r = await client.createForm({ tenantId, ...buildFormBody(input) })
     setBusy(false)
     if (r.ok && r.data?.id) { onCreated(r.data.id); return }
-    if (r.ok) { setMsg({ tone: "warn", text: t("forms.create.noId") }); return }
+    if (r.ok) { setMsg({ tone: "warn", text: t("forms.create.noId"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.create.noId") }); return }
     // Unknown outcome on a create: the form may exist. Say so; the list is re-read on close. Never a plain failure.
-    setMsg({ tone: isOutcomeUnknown(r) ? "warn" : "error", text: failText(r) })
+    setMsg({ tone: isOutcomeUnknown(r) ? "warn" : "error", text: failText(r), make: failLater(r) })
   }
   return (
     <div className="invite-form" style={{ marginBottom: 16 }}>
@@ -183,7 +191,7 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
     const r = await client.getForm(formId)
     if (r.ok) { const f = r.data as FormRow; setFresh(f); setEn(f.title?.en ?? ""); setAr(f.title?.ar ?? ""); setCategory(f.category ?? ""); return f }
     if (!hadRow.current && (r.status === 404 || r.status === 403)) setMissing(true)
-    else setMsg({ tone: "error", text: failText(r) })
+    else setMsg({ tone: "error", text: failText(r), make: failLater(r) })
     return undefined
   }, [client, failText])
   useEffect(() => { if (id) { setLoading(true); read(id).finally(() => setLoading(false)) } else setLoading(false) }, [id, read])
@@ -199,23 +207,23 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
 
   // A write that may or may not have been applied: re-read and compare. Never show "failed" before that.
   async function afterUnknown(applied: (r: { revision?: number; status?: string }) => boolean) {
-    setMsg({ tone: "warn", text: t("forms.unknown.checking") })
+    setMsg({ tone: "warn", text: t("forms.unknown.checking"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.unknown.checking") })
     const v = await verifyAfterUnknown((x) => client.getForm(x) as Promise<ApiResult<{ revision?: number } | undefined>>, f.id, f.revision, applied)
-    if (v === "applied") { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.unknown.applied") }) }
-    else if (v === "not_applied") setMsg({ tone: "error", text: t("forms.unknown.notApplied") })
-    else setMsg({ tone: "warn", text: t("forms.unknown.unsure") })
+    if (v === "applied") { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.unknown.applied"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.unknown.applied") }) }
+    else if (v === "not_applied") setMsg({ tone: "error", text: t("forms.unknown.notApplied"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.unknown.notApplied") })
+    else setMsg({ tone: "warn", text: t("forms.unknown.unsure"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.unknown.unsure") })
   }
 
   async function save() {
     setBusy(true); setMsg(null)
     const title: Record<string, string> = {}
     if (en.trim()) title.en = en.trim(); if (ar.trim()) title.ar = ar.trim()
-    if (!Object.keys(title).length) { setBusy(false); setMsg({ tone: "error", text: t("forms.err.titleRequired") }); return }
+    if (!Object.keys(title).length) { setBusy(false); setMsg({ tone: "error", text: t("forms.err.titleRequired"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.err.titleRequired") }); return }
     const r = await client.saveForm(f.id, { title, category: category.trim() || "Custom", definition: f.definition, languages: Object.keys(title), expectedRevision: f.revision })
     setBusy(false)
-    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.saved") }); return }
+    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.saved"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.saved") }); return }
     if (isOutcomeUnknown(r)) { await afterUnknown((x) => typeof x.revision === "number" && x.revision > f.revision); return }
-    setMsg({ tone: "error", text: failText(r) })
+    setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
   async function check() {
     setBusy(true); setMsg(null)
@@ -223,47 +231,47 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
     if (en.trim()) title.en = en.trim(); if (ar.trim()) title.ar = ar.trim()
     const r = await client.validateForm({ tenantId, title, languages: Object.keys(title), definition: f.definition })
     setBusy(false)
-    setMsg(r.ok ? checkMessage(r.data, lang, t as never) : { tone: "error", text: failText(r) })
+    setMsg(r.ok ? checkMessage(r.data) : { tone: "error", text: failText(r), make: failLater(r) })
   }
   async function approve() {
     setBusy(true); setMsg(null); setConfirmApprove(false)
     const r = await client.approveForm(f.id, { expectedRevision: f.revision })
     setBusy(false)
-    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.approved", { version: r.data?.version ?? "" }) }); return }
+    if (r.ok) { await read(f.id); onChanged(); setMsg({ tone: "ok", text: t("forms.approved", { version: r.data?.version ?? "" }), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.approved", { version: r.data?.version ?? "" }) }); return }
     if (isOutcomeUnknown(r)) { await afterUnknown((x) => x.status !== undefined && x.status !== "in_approval"); return }
-    setMsg({ tone: "error", text: failText(r) })
+    setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
 
   // submit, return, retire, un-retire: 204 with an empty body. The screen re-reads the form; it never needs a body.
   async function statusWrite(kind: "submit" | "return" | "retire" | "unretire") {
     const note = cleanText(text)
-    if (kind === "retire" && !textRequired(text) && reasonTooShort(text)) { setMsg({ tone: "error", text: t("forms.err.reasonShort", { n: MIN_RETIRE_REASON }) }); return }
-    if ((kind === "submit" || kind === "return" || kind === "retire") && textRequired(text)) { setMsg({ tone: "error", text: t(kind === "submit" ? "forms.err.noteRequired" : "forms.err.reasonRequired") }); return }
+    if (kind === "retire" && !textRequired(text) && reasonTooShort(text)) { setMsg({ tone: "error", text: t("forms.err.reasonShort", { n: MIN_RETIRE_REASON }), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.err.reasonShort", { n: MIN_RETIRE_REASON }) }); return }
+    if ((kind === "submit" || kind === "return" || kind === "retire") && textRequired(text)) { setMsg({ tone: "error", text: t(kind === "submit" ? "forms.err.noteRequired" : "forms.err.reasonRequired"), make: (_l, tt) => (tt as never as (k: string) => string)(kind === "submit" ? "forms.err.noteRequired" : "forms.err.reasonRequired") }); return }
     setBusy(true); setMsg(null)
     const r = kind === "submit" ? await client.submitForm(f.id, { expectedRevision: f.revision, changeNote: note })
       : kind === "return" ? await client.returnForm(f.id, { expectedRevision: f.revision, reason: note })
       : kind === "retire" ? await client.setFormStatus(f.id, { expectedRevision: f.revision, status: "retired", reason: note })
       : await client.setFormStatus(f.id, { expectedRevision: f.revision, status: "published" })
     setBusy(false)
-    if (r.ok) { setAsk(null); setText(""); await read(f.id); onChanged(); setMsg({ tone: "ok", text: t(`forms.done.${kind}` as never) }); return }
+    if (r.ok) { setAsk(null); setText(""); await read(f.id); onChanged(); setMsg({ tone: "ok", text: t(`forms.done.${kind}` as never), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)(`forms.done.${kind}`) }); return }
     if (isOutcomeUnknown(r)) { await afterUnknown(appliedAfter[kind]); return }
-    setMsg({ tone: "error", text: failText(r) })
+    setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
   async function clone() {
     setBusy(true); setMsg(null)
     const r = await client.cloneForm(f.id, {})
     setBusy(false)
-    if (r.ok && r.data?.id) { onChanged(); onOpen(r.data.id, { tone: "ok", text: t("forms.cloned") }); return }
-    if (r.ok) { onChanged(); setMsg({ tone: "warn", text: t("forms.create.noId") }); return }
+    if (r.ok && r.data?.id) { onChanged(); onOpen(r.data.id, { tone: "ok", text: t("forms.cloned"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.cloned") }); return }
+    if (r.ok) { onChanged(); setMsg({ tone: "warn", text: t("forms.create.noId"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.create.noId") }); return }
     // Unknown outcome on a clone: a copy may exist. Do not resend; point to the list.
-    if (isOutcomeUnknown(r)) { onChanged(); setMsg({ tone: "warn", text: t("forms.clone.unsure") }); return }
-    setMsg({ tone: "error", text: failText(r) })
+    if (isOutcomeUnknown(r)) { onChanged(); setMsg({ tone: "warn", text: t("forms.clone.unsure"), make: (_l, tt) => (tt as never as (k: string, v?: object) => string)("forms.clone.unsure") }); return }
+    setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
   async function compare() {
     setBusy(true); setMsg(null); setCmpOut(null)
     const r = await client.compareForm(f.id, { from: cmpFrom, to: cmpTo })
     setBusy(false)
-    if (!r.ok) { setMsg({ tone: "error", text: failText(r) }); return }
+    if (!r.ok) { setMsg({ tone: "error", text: failText(r), make: failLater(r) }); return }
     const v = readCompare(r.data)
     setCmpOut(t(v === "same" ? "forms.compare.same" : v === "different" ? "forms.compare.different" : "forms.compare.unreadable"))
   }
@@ -278,7 +286,7 @@ function FormDetail({ row, openId, client, tenantId, lang, failText, onBack, onC
       setCmpOut(null); setCmpTo(String(nums[0] ?? "")); setCmpFrom(String(nums[1] ?? nums[0] ?? ""))
       setVersions({ rows })
     }
-    else setMsg({ tone: "error", text: failText(r) })
+    else setMsg({ tone: "error", text: failText(r), make: failLater(r) })
   }
 
   return (

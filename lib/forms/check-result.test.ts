@@ -27,3 +27,10 @@ test("both Backend shapes: bare array (today) and { valid, errors } (next)", () 
   assert.equal(readCheck({ valid: false, errors: [] }).kind, "unclear")
   assert.equal(readCheck({ valid: true, errors: [{ code: "x" }] }).kind, "problems")
 })
+test("known codes read in Arabic, and the same problem reads in English when the language is switched back", () => {
+  const p = { code: "form_validation_failed" }
+  assert.match(problemLine(p, "ar"), /[\u0600-\u06FF]/)
+  assert.equal(problemLine(p, "en"), "The form has errors. Fix the marked questions.")
+  assert.match(problemLine({ code: "no_answerable_question" }, "ar"), /[\u0600-\u06FF]/)
+  assert.match(problemLine({ code: "form_approve_not_permitted" }, "ar"), /[\u0600-\u06FF]/)
+})
