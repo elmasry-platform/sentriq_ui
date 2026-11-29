@@ -28,10 +28,27 @@ export function definitionSummary(definition: unknown): { sections: number; ques
 export const KNOWN_STATUS = ["draft", "in_approval", "published", "retired", "archived"] as const
 export const statusKnown = (s: string): boolean => (KNOWN_STATUS as readonly string[]).includes(s)
 
-/** Which buttons to offer. The server is the judge (403, form_status_transition_not_allowed...); this only avoids offering the obviously wrong one.
- *  submit, return and status stay OFF until Backend's void-RPC fix is confirmed (Main, 5:03 PM). */
-export function allowedActions(row: Pick<FormRow, "status">): { edit: boolean; validate: boolean; approve: boolean } {
-  return { edit: row.status === "draft", validate: row.status === "draft", approve: row.status === "in_approval" }
+/** Which buttons to offer. The server is the judge (403, 409 form_status_transition_not_allowed, form_approver_must_differ_from_author...); this only avoids offering the obviously wrong one.
+ *  Backend void-RPC fix is live on staging (Main, 5:17 PM): submit, return and status answer 204 with an empty body. */
+export type FormActions = { edit: boolean; validate: boolean; submit: boolean; approve: boolean; returnBack: boolean; retire: boolean; unretire: boolean; clone: boolean; versions: boolean }
+export function allowedActions(row: Pick<FormRow, "status">): FormActions {
+  const s = row.status
+  return {
+    edit: s === "draft", validate: s === "draft", submit: s === "draft",
+    approve: s === "in_approval", returnBack: s === "in_approval",
+    retire: s === "published", unretire: s === "retired",
+    clone: true, versions: true,
+  }
+}
+/** Submit needs a change note, return and retire need a reason. The server also checks (422 form_return_reason_required). Whitespace-only is empty. */
+export const cleanText = (v: string): string => v.trim()
+export const textRequired = (v: string): boolean => cleanText(v) === ""
+/** What the form must look like after a write, for the re-read after an unknown outcome. */
+export const appliedAfter = {
+  submit: (x: { status?: string }) => x.status !== undefined && x.status !== "draft",
+  return: (x: { status?: string }) => x.status !== undefined && x.status !== "in_approval",
+  retire: (x: { status?: string }) => x.status === "retired",
+  unretire: (x: { status?: string }) => x.status === "published",
 }
 
 export type NewFormInput = { titleEn: string; titleAr: string; category: string }
@@ -63,3 +80,14 @@ export async function verifyAfterUnknown(read: Reader, id: string, revisionBefor
   return typeof row.revision === "number" && row.revision === revisionBefore ? "not_applied" : "unknown"
 }
 export const isOutcomeUnknown = (r: ApiResult<unknown>): r is ApiFailure => !r.ok && (r.outcomeUnknown === true || r.code === "database_timeout")
+
+/** Compare answer. Real body shape is NOT known (Backend captured only the request; no body for two different versions). Tolerant: a boolean `identical` is read; anything else is "unreadable" and the screen says so. */
+export type CompareVerdict = "same" | "different" | "unreadable"
+export function readCompare(data: unknown): CompareVerdict {
+  if (data && typeof data === "object" && typeof (data as { identical?: unknown }).identical === "boolean") return (data as { identical: boolean }).identical ? "same" : "different"
+  return "unreadable"
+}
+/** Version numbers for the compare pickers, newest first. Rows without an integer version are skipped. */
+export function versionNumbers(rows: Record<string, unknown>[]): number[] {
+  return rows.map((r) => r.version).filter((v): v is number => Number.isInteger(v)).sort((a, b) => b - a)
+}
