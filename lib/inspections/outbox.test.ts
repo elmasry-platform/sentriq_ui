@@ -343,7 +343,7 @@ test("validation_failed: the identical payload is refused locally (even after ba
   assert.equal(outbox.read().length, 0, "nothing was queued") 
   assert.equal(outbox.enqueue(input(record, "corrected")).state, "queued") // changed payload = a new attempt
   assert.equal(outbox.flush(repository, true)[0].outcome, "submitted")
-  assert.equal(codeFromHttp(503, undefined), "busy_retry"); assert.equal(codeFromHttp(504, undefined), "busy_retry"); assert.equal(codeFromHttp(408, undefined), "busy_retry")
+  assert.equal(codeFromHttp(503, undefined), "busy_retry"); assert.equal(codeFromHttp(504, undefined), "database_timeout"); assert.equal(codeFromHttp(408, undefined), "busy_retry")
   assert.equal(codeFromHttp(500, undefined), "database_error"); assert.equal(codeFromHttp(502, undefined), "database_error"); assert.equal(codeFromHttp(429, undefined), "rate_limited")
 })
 test("a transient failure (offline, 5xx, 429) never records a failed payload and never blocks", () => {

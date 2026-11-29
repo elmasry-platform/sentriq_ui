@@ -62,17 +62,19 @@ export function rebuildOp<T extends { clientOpId: string; expectedRevision?: num
   return { ...op, clientOpId: newId(), ...(latestRevision === undefined ? {} : { expectedRevision: latestRevision }) }
 }
 /** The same clientOpId is reused only to resend the SAME bytes after a transport failure, 429, 502 or 503. */
-export const mayResendSameId = (httpStatus: number | undefined) => httpStatus === undefined || httpStatus === 429 || httpStatus === 502 || httpStatus === 503
+export const mayResendSameId = (httpStatus: number | undefined) => httpStatus === undefined || httpStatus === 429 || httpStatus === 502 || httpStatus === 503 || httpStatus === 504
 
 export type WaitPlan = { action: "wait" | "park" | "refresh_token" | "sign_out" | "stop_keep_queue" | "reread"; delayMs?: number }
 const MIN = 60_000
 /** What to do with a whole-call answer. attempt counts from 1.
  *  429 (incl. sync_log_cap_reached): wait at least Retry-After (60 s default; the wait is capped at 60 s, same rule as retryAfterMs), then back off in minutes while it repeats.
- *  503 busy_retry: Retry-After (1 s default), then back off. 502 database_error: minutes, park after 3 tries. 401: refresh once, then sign out. 403: stop, keep the queue. 409: re-read. */
+ *  503 busy_retry: Retry-After (1 s default), then back off. 504 database_timeout: resend the same batch, 5 s steps. 502 database_error: minutes, park after 3 tries. 401: refresh once, then sign out. 403: stop, keep the queue. 409: re-read. */
 export function syncWaitPlan(status: number, retryAfterHeader: string | null | undefined, attempt: number, refreshedAlready = false): WaitPlan {
   const header = Number(retryAfterHeader), headerMs = Number.isFinite(header) && header > 0 ? header * 1000 : undefined
   if (status === 429) return { action: "wait", delayMs: Math.max(headerMs ?? MIN, MIN) + Math.max(0, attempt - 1) * MIN }
   if (status === 503) return { action: "wait", delayMs: (headerMs ?? 1000) * (attempt <= 1 ? 1 : 2 ** (attempt - 1)) }
+  // 504 database_timeout: the DB replays by clientOpId, so the SAME batch is resent unchanged. 5 s, 10 s, ... capped at 60 s. Keep batches small (body limit 900000 bytes, 413).
+  if (status === 504) return { action: "wait", delayMs: Math.min(attempt, 12) * 5000 }
   if (status === 502) return attempt >= 3 ? { action: "park" } : { action: "wait", delayMs: attempt * MIN }
   if (status === 401) return refreshedAlready ? { action: "sign_out" } : { action: "refresh_token" }
   if (status === 403) return { action: "stop_keep_queue" }
@@ -86,4 +88,19 @@ export type SyncResultItem = { status: string; reason?: string; blocking?: boole
 export function rejectedToOpResult(item: SyncResultItem): { ok: false; code: string; blocking?: boolean } | undefined {
   if (item.status !== "rejected") return undefined // only a rejected item can fail an op; an applied item with blocking:true is ignored
   return { ok: false, code: item.reason ?? "UNKNOWN", ...(item.blocking === true ? { blocking: true } : {}) }
+}
+
+/** Backend body limit for POST /v1/inspections/sync is 900,000 bytes (413 payload_too_large above it). Split ops into batches that stay under a margin.
+ *  Order is kept; one op is never cut. An op that alone is over the limit goes out alone (the server will answer 413 and the entry is blocked as too large). */
+export const SYNC_BODY_LIMIT_BYTES = 900_000
+export function splitSyncBatches<T>(ops: T[], limitBytes = SYNC_BODY_LIMIT_BYTES - 20_000): T[][] {
+  const size = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length + 1
+  const out: T[][] = []; let cur: T[] = [], bytes = 0
+  for (const op of ops) {
+    const n = size(op)
+    if (cur.length > 0 && bytes + n > limitBytes) { out.push(cur); cur = []; bytes = 0 }
+    cur.push(op); bytes += n
+  }
+  if (cur.length > 0) out.push(cur)
+  return out
 }

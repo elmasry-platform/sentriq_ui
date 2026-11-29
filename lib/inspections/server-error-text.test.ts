@@ -32,3 +32,9 @@ test("every lowercase code the UI normalizer maps is covered or intentionally lo
   for (const k of ["forbidden", "inspection_revision_conflict", "busy_retry"]) assert.ok(SERVER_ERROR_TEXT[normalizeServerCode(k) === k ? k : k.toLowerCase()] || local.has(k), k)
 })
 test("module has no network or storage calls", () => { assert.ok(!/fetch\(|localStorage/.test(readFileSync("lib/inspections/server-error-text.ts", "utf8"))) })
+
+test("F99.41: database_timeout says the change may be saved and to reload; invalid_tenant_id has text", () => {
+  for (const code of ["database_timeout", "invalid_tenant_id"]) { const t = SERVER_ERROR_TEXT[code]; assert.ok(t.en.length > 10, code); assert.match(t.ar, AR, code) }
+  assert.match(SERVER_ERROR_TEXT.database_timeout.en, /may or may not have been saved/); assert.match(SERVER_ERROR_TEXT.database_timeout.en, /Reload/)
+  assert.notEqual(SERVER_ERROR_TEXT.database_timeout.en, SERVER_ERROR_TEXT.database_error.en)
+})

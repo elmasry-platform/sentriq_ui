@@ -10,6 +10,7 @@ const ERROR_COPY: Record<string, string> = {
   tenant_not_found: "That company no longer exists. Refresh and try again.",
   invalid_tenant_status_transition: "That status change isn't allowed from the company's current state.",
   identity_resolution_failed: "We couldn't resolve your access. Try again.",
+  invalid_tenant_id: "We could not tell which company this is for. Go back and choose the company again.",
   request_timeout: "This is taking too long. Check your connection and try again.",
   request_offline: "No connection. Check your internet and try again.",
   request_failed_401: "Your session has expired. Sign in again.",

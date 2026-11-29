@@ -4,7 +4,7 @@ import { syncWaitPlan } from "./sync-contract.ts"
 // Timed resend for entries that got a wait code. Mock runner only: no real adapter exists. Each entry (key = inspection id) has its own timer and count,
 // so a 429 on one inspection never delays another. An entry that gets a wait code stays queued: it is never blocked and never counted as stuck.
 export const MAX_WAIT_ATTEMPTS = 8
-const STATUS_BY_CODE: Record<string, number> = { rate_limited: 429, sync_log_cap_reached: 429, busy_retry: 503, form_locked_try_again: 503, database_error: 502 }
+const STATUS_BY_CODE: Record<string, number> = { rate_limited: 429, sync_log_cap_reached: 429, busy_retry: 503, form_locked_try_again: 503, database_error: 502, database_timeout: 504 }
 /** Delay before the next try, or undefined when auto retry should stop (the entry stays queued and the person can press Retry now). */
 export function waitDelayMs(code: string | undefined, attempt: number, retryAfter?: string | null): number | undefined {
   if (!isWaitCode(code) || attempt > MAX_WAIT_ATTEMPTS) return undefined

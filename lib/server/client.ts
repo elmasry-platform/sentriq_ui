@@ -12,7 +12,7 @@ export type EvidenceScanState = "not_scanned" | "clean" | "rejected"
 export type EvidenceDownload = { url: string; expiresInSeconds: number; evidenceId: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; supersededBy: string | null }
 
 export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
-export type ApiFailure = { ok: false; kind: "auth" | "offline" | "timeout" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number; /** true only when sending the same request again cannot double-apply: reads, and sync (every op carries a stable clientOpId). Review, confirm, discard and other writes are false: after a timeout re-read first. */ retrySafe?: boolean }
+export type ApiFailure = { ok: false; kind: "auth" | "offline" | "timeout" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number; /** true only when sending the same request again cannot double-apply: reads, and sync (every op carries a stable clientOpId). Review, confirm, discard and other writes are false: after a timeout re-read first. */ retrySafe?: boolean; /** 504 database_timeout: the write may have been applied. Re-read the record and revision before resending (never show a plain failure). */ outcomeUnknown?: boolean }
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure
 
 export type BackendClientOptions = { baseUrl: string; getToken: () => Promise<string | null> | string | null; fetchImpl?: ClientFetch; sleep?: (ms: number) => Promise<void>; timeoutMs?: number }
@@ -41,8 +41,8 @@ export function createBackendClient(options: BackendClientOptions) {
     const ctl = new AbortController(); let timedOut = false
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs)
     const lost = (): ApiFailure => timedOut
-      ? { ok: false, kind: "timeout", status: 0, code: "timeout", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body) }
-      : { ok: false, kind: "offline", status: 0, code: "offline", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body) }
+      ? { ok: false, kind: "timeout", status: 0, code: "timeout", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body), outcomeUnknown: method !== "GET" }
+      : { ok: false, kind: "offline", status: 0, code: "offline", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body), outcomeUnknown: method !== "GET" }
     // The timer covers the headers AND the body read: a server that answers and then stalls is also a timeout.
     const aborted = new Promise<never>((_, rej) => ctl.signal.addEventListener("abort", () => rej(new Error("aborted"))))
     aborted.catch(() => undefined)
@@ -59,6 +59,7 @@ export function createBackendClient(options: BackendClientOptions) {
     const wait = retryAfterMs(res.headers.get("retry-after"))
     if (res.status === 401) return { ok: false, kind: "auth", status: 401, code: "http_401", retryAfterMs: 0 }
     const code = res.status === 429 && !err.code ? "rate_limited" : codeFromHttp(res.status, { code: err.code })
+    if (res.status === 504) return { ok: false, kind: "timeout", status: 504, code: "database_timeout", retryAfterMs: 0, retrySafe: safeToRepeat(method, path, body), outcomeUnknown: true }
     if (code === "busy_retry" || res.status === 429) return { ok: false, kind: "retry_later", status: res.status, code, retryAfterMs: wait }
     if (res.status >= 500) return { ok: false, kind: "server", status: res.status, code: res.status === 503 ? "busy_retry" : "database_error", retryAfterMs: wait }
     return { ok: false, kind: "rejected", status: res.status, code, retryAfterMs: 0 }
