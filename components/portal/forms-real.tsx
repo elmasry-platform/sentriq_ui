@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createBackendClient, type ApiResult } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
 import { serverErrorText } from "@/lib/inspections/server-error-text"
-import { readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
+import { MIN_RETIRE_REASON, reasonTooShort, readCompare, versionNumbers, allowedActions, appliedAfter, cleanText, textRequired, buildFormBody, checkNewForm, definitionSummary, isOutcomeUnknown, pickTitle, statusKnown, verifyAfterUnknown, type FormRow } from "@/lib/forms/backend-forms"
 import { dateLocale, usePortalLang, useT } from "@/lib/portal/i18n"
 import { PortalEmpty, PortalError, PortalLoading } from "./states"
 
@@ -37,10 +37,11 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [msg, setMsg] = useState<Msg>(null)
+  const [openMsg, setOpenMsg] = useState<Msg>(null)
 
   useEffect(() => { const id = new URLSearchParams(window.location.search).get("id"); if (id) setOpenId(id) }, [])
-  const open = (id: string | null) => {
-    setOpenId(id); setMsg(null)
+  const open = (id: string | null, first: Msg = null) => {
+    setOpenId(id); setMsg(null); setOpenMsg(first)
     window.history.replaceState(null, "", id ? `/portal/forms?id=${encodeURIComponent(id)}` : "/portal/forms")
   }
 
@@ -65,7 +66,7 @@ export function FormsReal({ accessToken, tenantId }: { accessToken: string; tena
   if (openId) {
     return (
       <FormDetail key={openId} row={current} client={client} tenantId={tenantId} lang={lang} failText={failText}
-        onBack={() => { open(null); refresh() }} onChanged={refresh} onOpen={(nid) => open(nid)} />
+        onBack={() => { open(null); refresh() }} onChanged={refresh} initialMsg={openMsg} onOpen={(nid, first) => open(nid, first)} />
     )
   }
 
@@ -152,11 +153,11 @@ function NewForm({ client, tenantId, failText, onCreated, onCancel }: { client: 
   )
 }
 
-function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, onOpen }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string) => void }) {
+function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, onOpen, initialMsg }: { row: FormRow | undefined; client: Client; tenantId: string; lang: "en" | "ar"; failText: FailFn; onBack: () => void; onChanged: () => void; onOpen: (id: string, first: Msg) => void; initialMsg: Msg }) {
   const t = useT()
   const [fresh, setFresh] = useState<FormRow | undefined>(row)
   const [loading, setLoading] = useState(!row)
-  const [msg, setMsg] = useState<Msg>(null)
+  const [msg, setMsg] = useState<Msg>(initialMsg)
   const [busy, setBusy] = useState(false)
   const [en, setEn] = useState(row?.title?.en ?? ""); const [ar, setAr] = useState(row?.title?.ar ?? ""); const [category, setCategory] = useState(row?.category ?? "")
   const [confirmApprove, setConfirmApprove] = useState(false)
@@ -221,6 +222,7 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, 
   // submit, return, retire, un-retire: 204 with an empty body. The screen re-reads the form; it never needs a body.
   async function statusWrite(kind: "submit" | "return" | "retire" | "unretire") {
     const note = cleanText(text)
+    if (kind === "retire" && !textRequired(text) && reasonTooShort(text)) { setMsg({ tone: "error", text: t("forms.err.reasonShort", { n: MIN_RETIRE_REASON }) }); return }
     if ((kind === "submit" || kind === "return" || kind === "retire") && textRequired(text)) { setMsg({ tone: "error", text: t(kind === "submit" ? "forms.err.noteRequired" : "forms.err.reasonRequired") }); return }
     setBusy(true); setMsg(null)
     const r = kind === "submit" ? await client.submitForm(f.id, { expectedRevision: f.revision, changeNote: note })
@@ -236,7 +238,7 @@ function FormDetail({ row, client, tenantId, lang, failText, onBack, onChanged, 
     setBusy(true); setMsg(null)
     const r = await client.cloneForm(f.id, {})
     setBusy(false)
-    if (r.ok && r.data?.id) { onChanged(); onOpen(r.data.id); return }
+    if (r.ok && r.data?.id) { onChanged(); onOpen(r.data.id, { tone: "ok", text: t("forms.cloned") }); return }
     if (r.ok) { onChanged(); setMsg({ tone: "warn", text: t("forms.create.noId") }); return }
     // Unknown outcome on a clone: a copy may exist. Do not resend; point to the list.
     if (isOutcomeUnknown(r)) { onChanged(); setMsg({ tone: "warn", text: t("forms.clone.unsure") }); return }
