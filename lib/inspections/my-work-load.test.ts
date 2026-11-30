@@ -87,3 +87,43 @@ test("unknown site: no placeholder word, the card hides the label; the page titl
   const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
   assert.match(real, /hideHeading/); assert.doesNotMatch(real, /myWorkWords\[langRef\.current\]\.site/)
 })
+// ---- Review tasks (review-queue assignedToMe) and list error text. Mock pages only: review-queue (DB 070) is not on TEST.
+const rq = (id: string, status = "submitted", extra: Record<string, unknown> = {}) => ({ id, workspaceId: "w", siteId: "s", templateId: "t", templateTitle: { en: "x" }, title: "Review " + id, status, currentStage: "supervisor", inspectorMembershipId: "m", revision: 1, submittedAt: "2026-11-20T10:00:00Z", waitingHours: 5, assignedToMe: true, ...extra })
+test("review tasks: walk review-queue until the header is missing; only assignedToMe, tenantId, limit, cursor are sent; own work is a separate call", async () => {
+  const { loadReviewTasks } = await import("./my-work-load.ts")
+  const m = mk((n) => n < 3 ? { status: 200, body: [rq(`a${n}`), rq(`b${n}`, "in_review")], headers: { "x-next-cursor": `c${n}` } } : n === 3 ? { status: 200, body: [], headers: { "x-next-cursor": "c3" } } : { status: 200, body: [rq("z"), rq("approved-one", "approved")] })
+  const r = await loadReviewTasks(m.client as never, "t1")
+  assert.equal(r.phase, "done"); assert.equal(r.pages, 4); assert.deepEqual(r.rows.map((x) => x.id), ["a1", "b1", "a2", "b2", "z"])
+  assert.ok(m.calls.every((u) => { const x = new URL(u); return x.pathname === "/v1/inspections/review-queue" && [...x.searchParams.keys()].every((k) => ["tenantId", "assignedToMe", "limit", "cursor"].includes(k)) && x.searchParams.get("assignedToMe") === "true" && !x.searchParams.has("mine") && !x.searchParams.has("offset") }))
+})
+test("review tasks: an error keeps the pages read and is not an empty list; a missing client method is an error too", async () => {
+  const { loadReviewTasks } = await import("./my-work-load.ts")
+  const m = mk((n) => n === 1 ? { status: 200, body: [rq("a")], headers: { "x-next-cursor": "c1" } } : { status: 502, body: { code: "database_error" } })
+  const r = await loadReviewTasks(m.client as never, "t1")
+  assert.equal(r.phase, "error"); assert.deepEqual(r.rows.map((x) => x.id), ["a"]); assert.ok(r.failure)
+  const none = await loadReviewTasks({ listAllInspections: m.client.listAllInspections } as never, "t1")
+  assert.equal(none.phase, "error")
+})
+test("own submissions in the review queue are left out of the review-stage section (the DB refuses own decisions); own work is untouched", async () => {
+  const { withoutOwn } = await import("./my-work-load.ts")
+  const t = (id: string) => ({ id, title: id, status: "submitted", currentStage: null, waitingHours: 1, submittedAt: null })
+  assert.deepEqual(withoutOwn([t("a"), t("mine1"), t("b")], ["mine1", "x"]).map((x) => x.id), ["a", "b"])
+  assert.equal(withoutOwn([t("a")], []).length, 1)
+})
+test("list error text: a read timeout does not say a change may have been saved; cursor errors have their own text; EN and AR keys match", async () => {
+  const { listErrorText, myWorkWords } = await import("../sentriq/my-work-i18n.ts")
+  const { waitingText } = await import("../../components/portal/review-tasks.tsx").catch(() => ({ waitingText: null }))
+  for (const lang of ["en", "ar"] as const) {
+    assert.doesNotMatch(listErrorText({ code: "database_timeout" }, lang, "G"), /may or may not|saved|ربما|حفظ/)
+    for (const c of ["invalid_cursor", "cursor_loop", "too_many_pages", "cursor_with_offset"]) assert.equal(listErrorText({ code: c }, lang, "G"), myWorkWords[lang].listCursor)
+    assert.equal(listErrorText({ code: "database_error" }, lang, "G"), "G")
+  }
+  assert.deepEqual(Object.keys(myWorkWords.en).sort(), Object.keys(myWorkWords.ar).sort())
+  for (const k of Object.keys(myWorkWords.en) as (keyof typeof myWorkWords.en)[]) assert.equal((myWorkWords.en[k].match(/\{\w+\}/g) ?? []).join(), (myWorkWords.ar[k].match(/\{\w+\}/g) ?? []).join(), k)
+  void waitingText
+})
+test("My Work page source: review section is separate, errors there never hide own work, no nav item", () => {
+  const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
+  assert.match(real, /loadReviewTasks\(client, tenantId/); assert.match(real, /withoutOwn\(tasks, rows\.map/)
+  assert.match(real, /rload\?\.phase === "error"/)
+})
