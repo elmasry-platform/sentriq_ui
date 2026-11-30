@@ -87,3 +87,13 @@ test("unknown site: no placeholder word, the card hides the label; the page titl
   const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
   assert.match(real, /hideHeading/); assert.doesNotMatch(real, /myWorkWords\[langRef\.current\]\.site/)
 })
+test("a title stored as JSON text shows the plain text (language, then English); plain titles are untouched", async () => {
+  const { plainTitle } = await import("./my-work.ts")
+  assert.equal(plainTitle('{"en": "QA proof 2 inspection I2"}', "en"), "QA proof 2 inspection I2")
+  assert.equal(plainTitle('{"en":"A","ar":"ب"}', "ar"), "ب")
+  assert.equal(plainTitle('{"ar":"ب"}', "en"), "ب")
+  assert.equal(plainTitle("Walk {north}", "en"), "Walk {north}"); assert.equal(plainTitle("{broken", "en"), "{broken"); assert.equal(plainTitle("{}", "en"), "{}")
+  const m = mk(() => ({ status: 200, body: [{ ...view("a", "submitted"), title: '{"en":"Plain EN"}' }] }))
+  const r = await loadMyWork(m.client, "t1", "", undefined, "en")
+  assert.equal(r.rows[0].templateTitle, "Plain EN")
+})

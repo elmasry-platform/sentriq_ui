@@ -11,8 +11,13 @@ export type InspectionViewRow = { id: string; workspaceId: string; siteId: strin
 export type MyWorkRow = InspectionViewRow & { templateTitle: string; siteName: string; returnedReason?: string | null; dueDate?: string | null }
 
 /** The only place that joins the view row with the lookups. */
-export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; /** Plain word when the site is unknown (never the raw id). Pass the translated word. */ siteFallback?: string; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
-  return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
+/** The server may send a title stored as a JSON text like {"en":"..."}. Show the text for the language, else English, else the first text. Plain titles pass through. */
+export function plainTitle(title: string, lang?: string): string {
+  if (typeof title !== "string" || !title.trimStart().startsWith("{")) return title
+  try { const o = JSON.parse(title) as Record<string, unknown>; const v = (lang && o[lang]) || o.en || Object.values(o).find((x) => typeof x === "string" && x); return typeof v === "string" && v ? v : title } catch { return title }
+}
+export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; /** Plain word when the site is unknown (never the raw id). Pass the translated word. */ siteFallback?: string; lang?: string; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
+  return { ...view, templateTitle: lookups.templates[view.templateId] ?? plainTitle(view.title, lookups.lang), siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
 }
 
 export type MyWorkGroupId = "returned" | "started" | "todo" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"

@@ -24,7 +24,7 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
   useEffect(() => {
     let live = true
     setLoad(null); setRows([])
-    loadMyWork(client, tenantId, "", (r) => { if (live) setRows(r) }).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
+    loadMyWork(client, tenantId, "", (r) => { if (live) setRows(r) }, langRef.current).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
     return () => { live = false }
   }, [client, tenantId, tick])
   const n = String(rows.length)
