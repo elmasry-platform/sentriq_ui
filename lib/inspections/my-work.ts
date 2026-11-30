@@ -42,9 +42,9 @@ export function myWorkGroup(row: Pick<MyWorkRow, "status" | "dueDate" | "revisio
   return days < 0 ? "overdue" : days === 0 ? "today" : days <= MY_WORK_SOON_DAYS ? "week" : "later"
 }
 
-/** The signed-in person's rows, grouped and sorted. Empty groups are left out. Approved and other statuses are not listed. */
-export function buildMyWork(rows: MyWorkRow[], inspectorId: string, now = new Date(), dueGroups = MY_WORK_DUE_GROUPS): { group: MyWorkGroupId; items: MyWorkItem[] }[] {
-  const mine = rows.filter((row) => row.inspectorId === inspectorId && (OPEN.includes(row.status) || WAITING.includes(row.status)))
+/** The rows the server returned for the signed-in person (the server filters; narrow users get inspectorId null, so it is NOT compared here), grouped and sorted. Rows without an id are skipped. Empty groups are left out. Approved and other statuses are not listed. */
+export function buildMyWork(rows: MyWorkRow[], now = new Date(), dueGroups = MY_WORK_DUE_GROUPS): { group: MyWorkGroupId; items: MyWorkItem[] }[] {
+  const mine = rows.filter((row) => typeof row.id === "string" && row.id !== "" && (OPEN.includes(row.status) || WAITING.includes(row.status)))
   const items: MyWorkItem[] = mine.map((source) => {
     const row = dueGroups ? source : { ...source, dueDate: null } // switch off: no due dates are shown (none exist on the server until 069)
     const group = myWorkGroup(row, now, dueGroups)

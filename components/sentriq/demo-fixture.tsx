@@ -290,6 +290,6 @@ function MyWorkDemo({ scenario, targetId, language, setLang }: { scenario: strin
   const hrefFor = (_id: string, kind: "run" | "view") => (kind === "run" ? runHref(targetId) : inspectionHref(targetId))
   return <main className="main-content" dir={language === "ar" ? "rtl" : "ltr"}>
     <div role="note" style={{ background: "#fff3cd", border: "1px solid #c9a227", padding: 8, margin: "8px 0", fontSize: 13 }}><strong>DEMO ONLY</strong> · My Work, mock rows (mock only; links open the one demo inspection) <button type="button" onClick={() => setLang("en")}>EN</button> <button type="button" onClick={() => setLang("ar")}>AR</button></div>
-    <MyWorkInspections rows={rows} inspectorId="u_inspector" language={language} hrefFor={hrefFor} dueGroups={scenario === "mywork_due"} expiring={scenario === "mywork_expiring" && rows.find((r) => r.status === "returned") ? { [rows.find((r) => r.status === "returned")!.id]: 2 } : undefined} />
+    <MyWorkInspections rows={rows} language={language} hrefFor={hrefFor} dueGroups={scenario === "mywork_due"} expiring={scenario === "mywork_expiring" && rows.find((r) => r.status === "returned") ? { [rows.find((r) => r.status === "returned")!.id]: 2 } : undefined} />
   </main>
 }

@@ -7,9 +7,9 @@ import { formatDate, formatNumber, type Language } from "@/lib/sentriq/format"
 import { inspectionHref, runHref } from "@/lib/sentriq/routes"
 import { expiringNotice } from "@/lib/inspections/messages"
 
-export function MyWorkInspections({ rows, inspectorId, language, now, hrefFor, dueGroups, expiring }: { rows: MyWorkRow[]; inspectorId: string; language: Language; now?: Date; hrefFor?: (id: string, kind: "run" | "view") => string; dueGroups?: boolean; /** inspection id -> whole days before an unsent submit is removed from this phone (outbox.expiring()). The caller reads it from the outbox. */ expiring?: Record<string, number> }) {
+export function MyWorkInspections({ rows, language, now, hrefFor, dueGroups, expiring }: { rows: MyWorkRow[]; language: Language; now?: Date; hrefFor?: (id: string, kind: "run" | "view") => string; dueGroups?: boolean; /** inspection id -> whole days before an unsent submit is removed from this phone (outbox.expiring()). The caller reads it from the outbox. */ expiring?: Record<string, number> }) {
   const t = myWorkWords[language]
-  const groups = buildMyWork(rows, inspectorId, now, dueGroups)
+  const groups = buildMyWork(rows, now, dueGroups)
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   return <section className="insp-todo" dir={language === "ar" ? "rtl" : "ltr"} aria-label={t.title}>
     <h2>{t.title} <span className="insp-todo-count">{formatNumber(total, language)}</span></h2>
