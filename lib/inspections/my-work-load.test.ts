@@ -65,3 +65,15 @@ test("filtered-out rows do not count as loaded in progress", async () => {
   const seen: number[] = []; await loadMyWork(m.client, "t1", "Site", (rows) => seen.push(rows.length))
   assert.deepEqual(seen, [1])
 })
+test("a 502 mid-walk (cursor kind flipped) keeps the loaded pages, is an error (never an empty list) and is not retried by the loop", async () => {
+  const m = mk((n) => n < 3 ? { status: 200, body: [view(`p${n}`)], headers: { "x-next-cursor": `c${n}` } } : { status: 502, body: { code: "cursor_kind_changed" } })
+  const r = await loadMyWork(m.client, "t1", "Site")
+  assert.equal(r.phase, "error"); assert.deepEqual(r.rows.map((x) => x.id), ["p1", "p2"]); assert.equal(r.pages, 2)
+  assert.ok(r.failure && r.failure.ok === false && r.failure.status === 502 && r.failure.kind === "server")
+  assert.equal(m.calls.length, 3)
+  // the screen: partial rows + "not the full list" + Try again (source check), and Try again starts from page 1 without a cursor
+  const src = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
+  assert.match(src, /load\?\.phase === "error"/); assert.match(src, /setLoad\(null\); setRows\(\[\]\)/)
+  const again = mk(() => ({ status: 200, body: [view("a")] })); await loadMyWork(again.client, "t1", "Site")
+  assert.ok(!new URL(again.calls[0]).searchParams.has("cursor"))
+})
