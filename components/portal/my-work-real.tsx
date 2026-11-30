@@ -46,7 +46,7 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
       {load.failure && <p>{listErrorText(load.failure, lang, failMessage(load.failure as never, lang))}</p>}
       <button type="button" className="button-outline" onClick={() => setTick((x) => x + 1)}>{t.retry}</button>
     </div>}
-    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={rows} language={lang} hideHeading />}
+    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={rows} language={lang} hideHeading disableActions />}
     {rload === null && <p className="platform-muted" role="status" dir="auto">{t.reviewLoading.replace("{n}", String(tasks.length))}</p>}
     {rload?.phase === "error" && <div className="inspection-alert" role="alert" dir="auto">
       <p>{tasks.length ? t.reviewFailed : t.reviewFailedNone}</p>

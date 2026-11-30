@@ -87,7 +87,7 @@ test("unknown site: no placeholder word, the card hides the label; the page titl
   const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
   assert.match(real, /hideHeading/); assert.doesNotMatch(real, /myWorkWords\[langRef\.current\]\.site/)
 })
-// ---- Review tasks (review-queue assignedToMe) and list error text. Mock pages only: review-queue (DB 070) is not on TEST.
+// ---- Review tasks (review-queue assignedToMe) and list error text. Mock pages only.
 const rq = (id: string, status = "submitted", extra: Record<string, unknown> = {}) => ({ id, workspaceId: "w", siteId: "s", templateId: "t", templateTitle: { en: "x" }, title: "Review " + id, status, currentStage: "supervisor", inspectorMembershipId: "m", revision: 1, submittedAt: "2026-11-20T10:00:00Z", waitingHours: 5, assignedToMe: true, ...extra })
 test("review tasks: walk review-queue until the header is missing; only assignedToMe, tenantId, limit, cursor are sent; own work is a separate call", async () => {
   const { loadReviewTasks } = await import("./my-work-load.ts")
@@ -126,4 +126,21 @@ test("My Work page source: review section is separate, errors there never hide o
   const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
   assert.match(real, /loadReviewTasks\(client, tenantId/); assert.match(real, /withoutOwn\(tasks, rows\.map/)
   assert.match(real, /rload\?\.phase === "error"/)
+})
+test("loading time of the whole walk is reported; the action buttons are disabled (not links to mock pages) on the real My Work and review section", async () => {
+  const m = mk((n) => ({ status: 200, body: [view(`p${n}`)], headers: (n < 3 ? { "x-next-cursor": `c${n}` } : {}) as Record<string, string> }))
+  const r = await loadMyWork(m.client, "t1", "")
+  assert.equal(r.pages, 3); assert.equal(typeof r.elapsedMs, "number"); assert.ok((r.elapsedMs ?? -1) >= 0)
+  const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
+  assert.match(real, /disableActions/)
+  const card = readFileSync(new URL("../../components/sentriq/my-work-inspections.tsx", import.meta.url), "utf8")
+  assert.match(card, /disableActions\s*\n?\s*\? <button type="button"[^>]*disabled aria-disabled="true"/)
+  const rev = readFileSync(new URL("../../components/portal/review-tasks.tsx", import.meta.url), "utf8")
+  assert.match(rev, /disabled aria-disabled="true"/); assert.doesNotMatch(rev, /<Link|reviewHref/)
+})
+test("review stage codes have EN and AR text; an unknown code is shown as it is", async () => {
+  const { stageText } = await import("../sentriq/my-work-i18n.ts")
+  assert.deepEqual(["reviewer_1", "reviewer_2", "final_reviewer"].map((c) => stageText(c, "ar")), ["المراجعة الأولى", "المراجعة الثانية", "المراجعة النهائية"])
+  assert.deepEqual(["reviewer_1", "reviewer_2", "final_reviewer"].map((c) => stageText(c, "en")), ["First review", "Second review", "Final review"])
+  assert.equal(stageText("other_stage", "ar"), "other_stage")
 })

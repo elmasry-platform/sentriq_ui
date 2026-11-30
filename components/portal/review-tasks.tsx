@@ -1,11 +1,9 @@
 "use client"
 
 // The "To review" section of My Work: inspections waiting at a stage this person may review (review-queue assignedToMe = review-key eligibility, NOT exact assignments; 098b not used). Separate from their own work.
-// UI only for the Open link (local review page; no real review screen yet).
-import Link from "@/components/sentriq/app-link"
-import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
+// The Review button is DISABLED with a title: there is no real review screen yet, and a link to a local mock page would pretend it works.
+import { myWorkWords, stageText } from "@/lib/sentriq/my-work-i18n"
 import { formatNumber, type Language } from "@/lib/sentriq/format"
-import { reviewHref } from "@/lib/sentriq/routes"
 import type { ReviewTask } from "@/lib/inspections/my-work-load"
 
 export const waitingText = (hours: number, language: Language): string => {
@@ -22,9 +20,10 @@ export function ReviewTasks({ tasks, language }: { tasks: ReviewTask[]; language
       <ul>{tasks.map((task) => <li key={task.id} className="insp-todo-card">
         <div className="insp-todo-main">
           <strong dir="auto">{task.title}</strong>
-          <small>{waitingText(task.waitingHours, language)}{task.currentStage ? ` · ${t.stageLabel}: ${task.currentStage}` : ""}</small>
+          <small>{waitingText(task.waitingHours, language)}{task.currentStage ? ` · ${t.stageLabel}: ${stageText(task.currentStage, language)}` : ""}</small>
+          <small className="platform-muted">{t.unavailable}</small>
         </div>
-        <Link className="button-outline" href={reviewHref(task.id)}>{t.review}</Link>
+        <button type="button" className="button-outline" disabled aria-disabled="true" title={t.unavailable}>{t.review}</button>
       </li>)}</ul>
     </div>
   </section>
