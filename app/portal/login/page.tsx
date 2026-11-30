@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { Languages, LoaderCircle } from "lucide-react"
 import { usePortalSession } from "@/lib/portal/session"
@@ -63,7 +62,6 @@ function LoginCard({ lang, onToggle }: { lang: "en" | "ar"; onToggle: () => void
             {busy ? tt("login.working") : tt("login.submit")}
           </button>
         </form>
-        <p className="platform-login-back"><Link href="/">{tt("login.back")}</Link></p>
       </div>
     </div>
   )

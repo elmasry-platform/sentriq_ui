@@ -29,3 +29,11 @@ test("Arabic strings contain Arabic text", () => {
     if (/^[\s\d{}\w.,:()/-]*$/.test(v) && /[a-z]{4,}/i.test(v)) assert.fail(`ar:${k} looks untranslated: ${v}`)
   }
 })
+
+test("the broken public domain is not shown: no copy text names sentriq.online and the login page has no back link to it", async () => {
+  const { readFileSync } = await import("node:fs")
+  assert.deepEqual(Object.entries(en).concat(Object.entries(ar)).filter(([, v]) => v.includes("sentriq.online")), [])
+  assert.ok(!("login.back" in en) && !("login.back" in ar))
+  const page = readFileSync(new URL("../../app/portal/login/page.tsx", import.meta.url), "utf8")
+  assert.doesNotMatch(page, /login\.back|sentriq\.online|platform-login-back/)
+})
