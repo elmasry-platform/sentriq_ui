@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { createBackendClient } from "@/lib/server/client"
 import { BACKEND_URL } from "@/lib/portal/supabase"
 import { loadMyWork, type MyWorkLoad } from "@/lib/inspections/my-work-load"
-import type { MyWorkRow } from "@/lib/inspections/my-work"
+import { resolveMyWorkTitles, type MyWorkRow } from "@/lib/inspections/my-work"
 import { myWorkWords } from "@/lib/sentriq/my-work-i18n"
 import { MyWorkInspections } from "@/components/sentriq/my-work-inspections"
 import { usePortalLang } from "@/lib/portal/i18n"
@@ -24,9 +24,10 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
   useEffect(() => {
     let live = true
     setLoad(null); setRows([])
-    loadMyWork(client, tenantId, "", (r) => { if (live) setRows(r) }, langRef.current).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
+    loadMyWork(client, tenantId, "", (r) => { if (live) setRows(r) }).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
     return () => { live = false }
   }, [client, tenantId, tick])
+  const shown = useMemo(() => resolveMyWorkTitles(rows, lang), [rows, lang])
   const n = String(rows.length)
   return <div dir={lang === "ar" ? "rtl" : "ltr"}>
     {load === null && <p className="platform-muted" role="status" dir="auto">{t.loading.replace("{n}", n)}</p>}
@@ -35,6 +36,6 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
       {load.failure && <p>{failMessage(load.failure as never, lang)}</p>}
       <button type="button" className="button-outline" onClick={() => setTick((x) => x + 1)}>{t.retry}</button>
     </div>}
-    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={rows} language={lang} hideHeading />}
+    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={shown} language={lang} hideHeading />}
   </div>
 }

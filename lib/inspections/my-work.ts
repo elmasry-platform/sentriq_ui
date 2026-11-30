@@ -11,13 +11,22 @@ export type InspectionViewRow = { id: string; workspaceId: string; siteId: strin
 export type MyWorkRow = InspectionViewRow & { templateTitle: string; siteName: string; returnedReason?: string | null; dueDate?: string | null }
 
 /** The only place that joins the view row with the lookups. */
-/** The server may send a title stored as a JSON text like {"en":"..."}. Show the text for the language, else English, else the first text. Plain titles pass through. */
+/** TEMPORARY defensive display fallback. Open question for Backend/DB: a title should be plain text. Until that is answered, a title that is a JSON object whose keys are ALL language codes and whose values are all text ({"en":"..","ar":".."}) shows the text for the language, else English, else the first text. Anything else (plain text, {"a":"b"}, broken JSON, arrays, empty object) is returned unchanged. */
 export function plainTitle(title: string, lang?: string): string {
   if (typeof title !== "string" || !title.trimStart().startsWith("{")) return title
-  try { const o = JSON.parse(title) as Record<string, unknown>; const v = (lang && o[lang]) || o.en || Object.values(o).find((x) => typeof x === "string" && x); return typeof v === "string" && v ? v : title } catch { return title }
+  try {
+    const o = JSON.parse(title) as unknown
+    if (!o || typeof o !== "object" || Array.isArray(o)) return title
+    const e = Object.entries(o as Record<string, unknown>)
+    if (!e.length || !e.every(([k, v]) => /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(k) && typeof v === "string" && v.trim() !== "")) return title
+    const m = Object.fromEntries(e) as Record<string, string>
+    return (lang && m[lang]) || m.en || e[0][1] as string
+  } catch { return title }
 }
-export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; /** Plain word when the site is unknown (never the raw id). Pass the translated word. */ siteFallback?: string; lang?: string; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
-  return { ...view, templateTitle: lookups.templates[view.templateId] ?? plainTitle(view.title, lookups.lang), siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
+/** Resolve titles at render time with the CURRENT language. State keeps the raw title, so switching EN/AR after load re-resolves. */
+export function resolveMyWorkTitles(rows: MyWorkRow[], lang?: string): MyWorkRow[] { return rows.map((r) => { const t = plainTitle(r.templateTitle, lang); return t === r.templateTitle ? r : { ...r, templateTitle: t } }) }
+export function toMyWorkRow(view: InspectionViewRow, lookups: { templates: Record<string, string>; sites: Record<string, string>; /** Plain word when the site is unknown (never the raw id). Pass the translated word. */ siteFallback?: string; reasons?: Record<string, string>; dueDates?: Record<string, string> }): MyWorkRow {
+  return { ...view, templateTitle: lookups.templates[view.templateId] ?? view.title, siteName: lookups.sites[view.siteId] ?? lookups.siteFallback ?? "Site", returnedReason: lookups.reasons?.[view.id] ?? null, dueDate: lookups.dueDates?.[view.id] ?? null }
 }
 
 export type MyWorkGroupId = "returned" | "started" | "todo" | "submitted" | "overdue" | "today" | "week" | "later" | "nodue"

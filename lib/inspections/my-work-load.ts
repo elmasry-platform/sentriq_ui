@@ -12,8 +12,8 @@ export const MY_WORK_PAGE_SIZE = "50"
 export type MyWorkLoad = { phase: "done" | "error"; rows: MyWorkRow[]; pages: number; failure?: ApiFailure }
 type Lister = { listAllInspections: (params: Record<string, string | string[] | undefined>, onPage?: (rows: InspectionListItem[], page: number) => void) => Promise<{ ok: true; rows: InspectionListItem[]; pages: number } | (ApiFailure & { rows: InspectionListItem[]; pages: number })> }
 /** Rows arrive in `onProgress` page by page (so the screen can show "n loaded"). The final result keeps every page read before an error: an error is never turned into "no inspections". */
-export async function loadMyWork(client: Lister, tenantId: string, siteFallback: string, onProgress?: (rows: MyWorkRow[], pages: number) => void, lang?: string): Promise<MyWorkLoad> {
-  const join = (rows: InspectionListItem[]) => rows.filter(keepMyWorkStatus).map((row) => toMyWorkRow(row as unknown as InspectionViewRow, { templates: {}, sites: {}, siteFallback, lang }))
+export async function loadMyWork(client: Lister, tenantId: string, siteFallback: string, onProgress?: (rows: MyWorkRow[], pages: number) => void): Promise<MyWorkLoad> {
+  const join = (rows: InspectionListItem[]) => rows.filter(keepMyWorkStatus).map((row) => toMyWorkRow(row as unknown as InspectionViewRow, { templates: {}, sites: {}, siteFallback }))
   const acc: InspectionListItem[] = []
   const r = await client.listAllInspections({ tenantId, mine: "true", limit: MY_WORK_PAGE_SIZE }, (rows, page) => { acc.push(...rows); onProgress?.(join(acc), page) })
   if (r.ok) return { phase: "done", rows: join(r.rows), pages: r.pages }
