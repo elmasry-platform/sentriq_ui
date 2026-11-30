@@ -5,7 +5,7 @@ import { arCategory } from "./ar-plural.ts"
 // Source: GET /v1/inspections?tenantId=&status=draft,returned&limit=50 (v_inspections, camelCase), from Backend. Not checked against the DB.
 
 /** One row of v_inspections (answers are on the detail route only). */
-export type InspectionViewRow = { id: string; workspaceId: string; siteId: string; templateId: string; templateVersion: number; title: string; inspectorId: string; inspectorMembershipId?: string; status: "draft" | "submitted" | "in_review" | "returned" | "approved" | string; currentStage?: string | null; revision: number; createdAt: string; submittedAt?: string | null; updatedAt: string }
+export type InspectionViewRow = { id: string; workspaceId: string; siteId: string; templateId: string; templateVersion: number; title: string; inspectorId: string | null; inspectorMembershipId?: string; status: "draft" | "submitted" | "in_review" | "returned" | "approved" | string; currentStage?: string | null; revision: number; createdAt: string; submittedAt?: string | null; updatedAt: string }
 /** The view row plus what the view does not have. templateTitle: from the forms list by templateId. siteName: from the sites by siteId.
  *  returnedReason: from the reviews call (or only when opened). dueDate: "YYYY-MM-DD" from a schedule occurrence, which does not exist yet (069 not applied). */
 export type MyWorkRow = InspectionViewRow & { templateTitle: string; siteName: string; returnedReason?: string | null; dueDate?: string | null }

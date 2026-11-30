@@ -157,3 +157,49 @@ test("400 invalid_tenant_id is a rejected stop with that code", async () => {
   const m = mk([{ status: 400, body: { code: "invalid_tenant_id" } }]); const r = await m.client.listForms()
   assert.ok(!r.ok && r.kind === "rejected" && r.code === "invalid_tenant_id" && m.calls.length === 1)
 })
+
+// ---- Keyset paging (mock pages only; Backend branch not deployed) ----
+test("listAllInspections follows X-Next-Cursor until the header is absent; same filters on every page; no offset", async () => {
+  const m = mk([
+    { status: 200, body: [{ id: "a" }, { id: "b" }], headers: { "x-next-cursor": "c1" } },
+    { status: 200, body: [{ id: "c" }], headers: { "x-next-cursor": "c2" } },
+    { status: 200, body: [{ id: "d" }] },
+  ])
+  const seen: number[] = []
+  const r = await m.client.listAllInspections({ tenantId: "t1", mine: "true", status: ["draft", "returned"], limit: "2", offset: "50" }, (_rows, page) => seen.push(page))
+  assert.ok(r.ok); assert.deepEqual(r.rows.map((x) => x.id), ["a", "b", "c", "d"]); assert.equal(r.pages, 3); assert.deepEqual(seen, [1, 2, 3])
+  assert.equal(m.calls[0].url, "https://be.test/v1/inspections?tenantId=t1&mine=true&status=draft&status=returned&limit=2")
+  assert.equal(m.calls[1].url, "https://be.test/v1/inspections?tenantId=t1&mine=true&status=draft&status=returned&limit=2&cursor=c1")
+  assert.equal(m.calls[2].url, "https://be.test/v1/inspections?tenantId=t1&mine=true&status=draft&status=returned&limit=2&cursor=c2")
+  assert.ok(m.calls.every((c) => !c.url.includes("offset")))
+})
+test("an EMPTY page that carries a cursor is valid: keep loading", async () => {
+  const m = mk([{ status: 200, body: [], headers: { "x-next-cursor": "c1" } }, { status: 200, body: [], headers: { "x-next-cursor": "c2" } }, { status: 200, body: [{ id: "z" }] }])
+  const r = await m.client.listAllInspections({ tenantId: "t1" })
+  assert.ok(r.ok); assert.deepEqual(r.rows.map((x) => x.id), ["z"]); assert.equal(r.pages, 3)
+})
+test("rows with id null or empty are skipped; a null inspectorId is kept", async () => {
+  const m = mk([{ status: 200, body: [{ id: null }, { id: "" }, { id: "k", inspectorId: null }, null] }])
+  const r = await m.client.listAllInspections({ tenantId: "t1" })
+  assert.ok(r.ok); assert.deepEqual(r.rows.map((x) => x.id), ["k"])
+})
+test("a failed page returns the failure and the rows read so far; a bad cursor is rejected, not retried", async () => {
+  const m = mk([{ status: 200, body: [{ id: "a" }], headers: { "x-next-cursor": "c1" } }, { status: 400, body: { code: "invalid_cursor" } }])
+  const r = await m.client.listAllInspections({ tenantId: "t1" })
+  assert.ok(!r.ok); assert.equal(r.code, "invalid_cursor"); assert.equal(r.kind, "rejected"); assert.deepEqual(r.rows.map((x) => x.id), ["a"]); assert.equal(m.calls.length, 2)
+})
+test("a repeated cursor stops with cursor_loop instead of looping forever", async () => {
+  const m = mk([{ status: 200, body: [{ id: "a" }], headers: { "x-next-cursor": "c1" } }, { status: 200, body: [{ id: "b" }], headers: { "x-next-cursor": "c1" } }])
+  const r = await m.client.listAllInspections({ tenantId: "t1" })
+  assert.ok(!r.ok); assert.equal(r.code, "cursor_loop"); assert.deepEqual(r.rows.map((x) => x.id), ["a", "b"])
+})
+test("review queue uses the same loop", async () => {
+  const m = mk([{ status: 200, body: [{ id: "q1" }], headers: { "x-next-cursor": "c1" } }, { status: 200, body: [{ id: "q2" }] }])
+  const r = await m.client.listAllReviewQueue({ tenantId: "t1", assignedToMe: "true" })
+  assert.ok(r.ok); assert.deepEqual(r.rows.map((x) => x.id), ["q1", "q2"]); assert.equal(m.calls[1].url, "https://be.test/v1/inspections/review-queue?tenantId=t1&assignedToMe=true&cursor=c1")
+})
+test("a 503 busy_retry on a later page is retried once and the loop continues", async () => {
+  const m = mk([{ status: 200, body: [{ id: "a" }], headers: { "x-next-cursor": "c1" } }, { status: 503, body: { code: "busy_retry" }, headers: { "retry-after": "1" } }, { status: 200, body: [{ id: "b" }] }])
+  const r = await m.client.listAllInspections({ tenantId: "t1" })
+  assert.ok(r.ok); assert.deepEqual(r.rows.map((x) => x.id), ["a", "b"]); assert.deepEqual(m.sleeps, [1000])
+})

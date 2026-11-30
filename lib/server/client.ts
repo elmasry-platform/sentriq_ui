@@ -13,7 +13,7 @@ export type EvidenceDownload = { url: string; expiresInSeconds: number; evidence
 
 export type ClientFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
 export type ApiFailure = { ok: false; kind: "auth" | "offline" | "timeout" | "retry_later" | "rejected" | "server"; status: number; code: string; retryAfterMs: number; /** true only when sending the same request again cannot double-apply: reads, and sync (every op carries a stable clientOpId). Review, confirm, discard and other writes are false: after a timeout re-read first. */ retrySafe?: boolean; /** 504 database_timeout: the write may have been applied. Re-read the record and revision before resending (never show a plain failure). */ outcomeUnknown?: boolean }
-export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure
+export type ApiResult<T> = { ok: true; status: number; data: T; /** Header X-Next-Cursor, null when absent (last page). Only lists send it. */ nextCursor?: string | null } | ApiFailure
 
 export type BackendClientOptions = { baseUrl: string; getToken: () => Promise<string | null> | string | null; fetchImpl?: ClientFetch; sleep?: (ms: number) => Promise<void>; timeoutMs?: number }
 
@@ -54,7 +54,7 @@ export function createBackendClient(options: BackendClientOptions) {
     clearTimeout(timer)
     let json: unknown
     try { json = raw ? JSON.parse(raw) : undefined } catch { json = undefined }
-    if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: json as T }
+    if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: json as T, nextCursor: res.headers.get("x-next-cursor") || null }
     const err = (json && typeof json === "object" ? json : {}) as Partial<ApiErrorBody>
     const wait = retryAfterMs(res.headers.get("retry-after"))
     if (res.status === 401) return { ok: false, kind: "auth", status: 401, code: "http_401", retryAfterMs: 0 }
@@ -71,12 +71,35 @@ export function createBackendClient(options: BackendClientOptions) {
     if (!first.ok && first.kind === "retry_later" && first.status === 503) { await sleep(first.retryAfterMs); return once<T>(method, path, body, auth) }
     return first
   }
-  const q = (params: Record<string, string | undefined>) => { const p = Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v as string)}`).join("&"); return p ? `?${p}` : "" }
+  type QueryValue = string | string[] | undefined
+  // A list value repeats the key (status=a&status=b). Empty strings and undefined are left out.
+  const q = (params: Record<string, QueryValue>) => { const p = Object.entries(params).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).filter((x) => x !== undefined && x !== "").map((x) => `${encodeURIComponent(k)}=${encodeURIComponent(x as string)}`)).join("&"); return p ? `?${p}` : "" }
+  const MAX_LIST_PAGES = 1000
+  /** All pages of a keyset list (Backend contract, feat/inspections-keyset-cursor d7f0fb34, NOT deployed, mock only): body is an array, the next page cursor is in X-Next-Cursor,
+   *  an EMPTY page with a cursor is valid and the loop keeps going, the loop ends only when the header is absent. The same filters go on every page; offset is never sent (cursor + offset = 400).
+   *  Rows with a null or empty id are skipped. A repeated cursor or MAX_LIST_PAGES pages stops with code "cursor_loop" / "too_many_pages". A failed page returns the failure plus the rows read so far. */
+  async function listAll<T extends { id?: string | null }>(path: string, params: Record<string, QueryValue> = {}, onPage?: (rows: T[], page: number) => void): Promise<{ ok: true; rows: T[]; pages: number } | (ApiFailure & { rows: T[]; pages: number })> {
+    const { offset: _offset, cursor: _cursor, ...filters } = params
+    const rows: T[] = []; const seen = new Set<string>(); let cursor: string | undefined; let pages = 0
+    for (;;) {
+      const r = await request<T[]>("GET", `${path}${q(cursor ? { ...filters, cursor } : filters)}`)
+      if (!r.ok) return { ...r, rows, pages }
+      pages += 1
+      const got = (Array.isArray(r.data) ? r.data : []).filter((row) => row && typeof row.id === "string" && row.id !== "")
+      rows.push(...got); onPage?.(got, pages)
+      if (!r.nextCursor) return { ok: true, rows, pages }
+      if (seen.has(r.nextCursor)) return { ok: false, kind: "server", status: 200, code: "cursor_loop", retryAfterMs: 0, rows, pages }
+      if (pages >= MAX_LIST_PAGES) return { ok: false, kind: "server", status: 200, code: "too_many_pages", retryAfterMs: 0, rows, pages }
+      seen.add(r.nextCursor); cursor = r.nextCursor
+    }
+  }
 
   return {
     request,
     health: () => request<unknown>("GET", "/health", undefined, false),
-    listInspections: (params: Record<string, string | undefined> = {}) => request<InspectionListItem[]>("GET", `/v1/inspections${q(params)}`),
+    listInspections: (params: Record<string, QueryValue> = {}) => request<InspectionListItem[]>("GET", `/v1/inspections${q(params)}`),
+    /** Every page of GET /v1/inspections (mine=true, status list, siteId, limit are plain params). See listAll. */
+    listAllInspections: (params: Record<string, QueryValue> = {}, onPage?: (rows: InspectionListItem[], page: number) => void) => listAll<InspectionListItem>("/v1/inspections", params, onPage),
     getInspection: (id: string) => request<InspectionDetail>("GET", `/v1/inspections/${encodeURIComponent(id)}`),
     sync: (body: SyncRequest) => request<SyncResponse>("POST", "/v1/inspections/sync", body),
     review: (id: string, body: ReviewDecisionRequest) => request<unknown>("POST", `/v1/inspections/${encodeURIComponent(id)}/review`, body),
@@ -93,7 +116,8 @@ export function createBackendClient(options: BackendClientOptions) {
     listFormVersions: (id: string) => request<unknown[]>("GET", `/v1/forms/${encodeURIComponent(id)}/versions`),
     getFormVersion: (id: string, version: number) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/versions/${version}`),
     compareForm: (id: string, params: Record<string, string | undefined>) => request<unknown>("GET", `/v1/forms/${encodeURIComponent(id)}/compare${q(params)}`),
-    reviewQueue: (params: Record<string, string | undefined> = {}) => request<unknown[]>("GET", `/v1/inspections/review-queue${q(params)}`),
+    reviewQueue: (params: Record<string, QueryValue> = {}) => request<unknown[]>("GET", `/v1/inspections/review-queue${q(params)}`),
+    listAllReviewQueue: (params: Record<string, QueryValue> = {}, onPage?: (rows: { id?: string | null }[], page: number) => void) => listAll<{ id?: string | null }>("/v1/inspections/review-queue", params, onPage),
     evidenceIntent: (body: EvidenceIntentRequest) => request<Record<string, unknown>>("POST", "/v1/evidence/intents", body),
     evidenceStatus: (id: string) => request<{ scanState: EvidenceScanState }>("GET", `/v1/evidence/${encodeURIComponent(id)}`),
     confirmEvidence: (id: string, body: { tenantId: string; sha256: string }) => request<Record<string, unknown>>("POST", `/v1/evidence/${encodeURIComponent(id)}/confirm`, body),
