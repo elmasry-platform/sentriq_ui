@@ -77,3 +77,13 @@ test("a 502 mid-walk (cursor kind flipped) keeps the loaded pages, is an error (
   const again = mk(() => ({ status: 200, body: [view("a")] })); await loadMyWork(again.client, "t1", "Site")
   assert.ok(!new URL(again.calls[0]).searchParams.has("cursor"))
 })
+test("unknown site: no placeholder word, the card hides the label; the page title is not repeated as a section title", async () => {
+  const m = mk(() => ({ status: 200, body: [view("a", "draft")] }))
+  const r = await loadMyWork(m.client, "t1", "")
+  assert.equal(r.rows[0].siteName, "")
+  const card = readFileSync(new URL("../../components/sentriq/my-work-inspections.tsx", import.meta.url), "utf8")
+  assert.match(card, /\{item\.siteName && <span>\{item\.siteName\}<\/span>\}/)
+  assert.match(card, /!hideHeading && <h2>/)
+  const real = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
+  assert.match(real, /hideHeading/); assert.doesNotMatch(real, /myWorkWords\[langRef\.current\]\.site/)
+})

@@ -24,7 +24,7 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
   useEffect(() => {
     let live = true
     setLoad(null); setRows([])
-    loadMyWork(client, tenantId, myWorkWords[langRef.current].site, (r) => { if (live) setRows(r) }).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
+    loadMyWork(client, tenantId, "", (r) => { if (live) setRows(r) }).then((res) => { if (live) { setRows(res.rows); setLoad(res) } })
     return () => { live = false }
   }, [client, tenantId, tick])
   const n = String(rows.length)
@@ -35,6 +35,6 @@ export function MyWorkReal({ accessToken, tenantId }: { accessToken: string; ten
       {load.failure && <p>{failMessage(load.failure as never, lang)}</p>}
       <button type="button" className="button-outline" onClick={() => setTick((x) => x + 1)}>{t.retry}</button>
     </div>}
-    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={rows} language={lang} />}
+    {(load !== null || rows.length > 0) && !(load?.phase === "error" && rows.length === 0) && <MyWorkInspections rows={rows} language={lang} hideHeading />}
   </div>
 }
