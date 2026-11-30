@@ -1,0 +1,53 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { createBackendClient, type ClientFetch } from "../server/client.ts"
+import { loadMyWork, MY_WORK_STATUSES } from "./my-work-load.ts"
+import { buildMyWork } from "./my-work.ts"
+
+// Mock pages only. The Backend keyset branch is not deployed.
+type Step = { status: number; body?: unknown; headers?: Record<string, string> }
+function mk(page: (n: number, url: string) => Step) {
+  const calls: string[] = []
+  const fetchImpl: ClientFetch = async (url) => { const s = page(calls.length + 1, url); calls.push(url); return { status: s.status, headers: { get: (n) => s.headers?.[n.toLowerCase()] ?? null }, text: async () => (s.body === undefined ? "" : JSON.stringify(s.body)) } }
+  return { client: createBackendClient({ baseUrl: "https://be.test", getToken: () => "tok", fetchImpl, sleep: async () => {} }), calls }
+}
+const view = (id: string | null, status = "draft", inspectorId: string | null = null) => ({ id, workspaceId: "w", siteId: "s", templateId: "t", templateVersion: 1, title: "Walk " + id, inspectorId, status, revision: 1, createdAt: "2026-11-01T10:00:00Z", updatedAt: "2026-11-20T10:00:00Z" })
+
+test("40 pages deep: no duplicates, each cursor used once, stops only when the header is absent", async () => {
+  const m = mk((n) => ({ status: 200, body: [view(`p${n}-a`), view(`p${n}-b`)], headers: (n < 40 ? { "x-next-cursor": `c${n}` } : {}) as Record<string, string> }))
+  const r = await loadMyWork(m.client, "t1", "Site")
+  assert.equal(r.phase, "done"); assert.equal(r.pages, 40); assert.equal(m.calls.length, 40)
+  assert.equal(r.rows.length, 80); assert.equal(new Set(r.rows.map((x) => x.id)).size, 80)
+  const cursors = m.calls.map((u) => new URL(u).searchParams.get("cursor")).filter(Boolean)
+  assert.equal(cursors.length, 39); assert.equal(new Set(cursors).size, 39)
+  assert.ok(m.calls.every((u) => { const p = new URL(u).searchParams; return p.get("tenantId") === "t1" && p.get("mine") === "true" && p.get("limit") === "50" && p.getAll("status").join() === MY_WORK_STATUSES.join() && !p.has("offset") }))
+})
+test("an empty page that carries a cursor continues; progress is cumulative", async () => {
+  const m = mk((n) => n === 1 ? { status: 200, body: [view("a")], headers: { "x-next-cursor": "c1" } } : n === 2 ? { status: 200, body: [], headers: { "x-next-cursor": "c2" } } : { status: 200, body: [view("b")] })
+  const seen: number[] = []
+  const r = await loadMyWork(m.client, "t1", "Site", (rows) => seen.push(rows.length))
+  assert.equal(r.phase, "done"); assert.deepEqual(r.rows.map((x) => x.id), ["a", "b"]); assert.deepEqual(seen, [1, 1, 2])
+})
+test("an error on page N keeps pages 1..N-1, reports the failure and is NOT an empty list", async () => {
+  const m = mk((n) => n < 7 ? { status: 200, body: [view(`p${n}`)], headers: { "x-next-cursor": `c${n}` } } : { status: 500, body: { code: "database_error" } })
+  const r = await loadMyWork(m.client, "t1", "Site")
+  assert.equal(r.phase, "error"); assert.equal(r.pages, 6); assert.deepEqual(r.rows.map((x) => x.id), ["p1", "p2", "p3", "p4", "p5", "p6"])
+  assert.ok(r.failure && r.failure.ok === false)
+  const first = mk(() => ({ status: 500, body: { code: "database_error" } }))
+  const none = await loadMyWork(first.client, "t1", "Site")
+  assert.equal(none.phase, "error"); assert.equal(none.rows.length, 0); assert.ok(none.failure)
+})
+test("a row with id null is never a record; a null inspectorId row is shown (server filter is trusted)", async () => {
+  const m = mk(() => ({ status: 200, body: [view(null), view("x", "draft", null), view("y", "returned", "someone-else")] }))
+  const r = await loadMyWork(m.client, "t1", "Site")
+  assert.deepEqual(r.rows.map((x) => x.id), ["x", "y"])
+  assert.deepEqual(buildMyWork(r.rows, new Date(2026, 10, 28), false).flatMap((g) => g.items.map((i) => i.id)).sort(), ["x", "y"])
+})
+test("the screen shows the loading line, a partial-list warning with retry, and hides the empty text on a full failure (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/my-work-real.tsx", import.meta.url), "utf8")
+  assert.match(src, /t\.loading\.replace/); assert.match(src, /t\.loadFailed\.replace/); assert.match(src, /t\.retry/); assert.match(src, /setTick/)
+  assert.match(src, /!\(load\?\.phase === "error" && rows\.length === 0\)/)
+  const words = readFileSync(new URL("../sentriq/my-work-i18n.ts", import.meta.url), "utf8")
+  assert.equal((words.match(/loadFailed:/g) ?? []).length, 2); assert.ok(!/inspectorId/.test(readFileSync(new URL("./my-work.ts", import.meta.url), "utf8").split("buildMyWork")[1].split("return order")[0]))
+})

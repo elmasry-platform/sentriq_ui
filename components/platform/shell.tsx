@@ -48,7 +48,7 @@ const platformNav: Record<PortalRole, NavItem[]> = {
     { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList },
   ],
   admin: [{ labelKey: "nav.team", href: "/portal/admin", icon: UsersRound }, { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList }],
-  employee: [{ labelKey: "nav.myAccess", href: "/portal/employee", icon: KeyRound }, { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList }],
+  employee: [{ labelKey: "nav.myAccess", href: "/portal/employee", icon: KeyRound }, { labelKey: "nav.myWork", href: "/portal/my-work", icon: ClipboardList }, { labelKey: "nav.forms", href: "/portal/forms", icon: ClipboardList }],
 }
 
 function initials(email: string) {
