@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { authorizeOutcome } from "./api.ts"
+import { assignedOnlyState, authorizeOutcome } from "./api.ts"
 import { COPY } from "./copy.ts"
 
 const realFetch = globalThis.fetch
@@ -26,14 +26,60 @@ test("a failed call is an error, never a denial: 401, 403, 500, 504, a body with
 })
 test("the matrix has no silent catch-to-false and shows a could-not-check state with retry (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
-  assert.ok(!/\.catch\(\(\) => false\)/.test(src)); assert.match(src, /authorizeOutcome/); assert.match(src, /caps\.couldNotCheck/); assert.match(src, /caps\.matrix\.someFailed/); assert.match(src, /role="alert"/); assert.match(src, /<span>\{t\("caps\.matrix\.someFailed", \{ count: failed \}\)\}<\/span>/); assert.ok(src.includes('<button type="button" className="button-outline" onClick={() => { setResults(null); setTick((v) => v + 1) }}>{t("generic.retry")}</button>'))
+  assert.ok(!/\.catch\(\(\) => false\)/.test(src)); assert.match(src, /authorizeOutcome/); assert.match(src, /caps\.couldNotCheck/); assert.match(src, /caps\.matrix\.someFailed/); assert.match(src, /role="alert"/); assert.match(src, /<span>\{t\("caps\.matrix\.someFailed", \{ count: failed \}\)\}<\/span>/); assert.ok(src.includes('<button type="button" className="button-outline" onClick={retry}>{t("generic.retry")}</button>'))
 })
-test("no assigned-only claim is derived in the matrix (source check)", () => {
+test("assigned-only copy and logic only come from the database signal, gated in one block (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
-  assert.ok(!/assigned/i.test(src))
+  // every "assigned" word in the matrix file is assignedOnly state, or a caps.assignedOnly.* key
+  const words = src.match(/\w*assigned\w*/gi) ?? []
+  for (const w of words) assert.ok(/assignedOnly|AssignedOnly|setAssigned|^assigned$|assignedUnknown/i.test(w) || w === "assigned", `unexpected word ${w}`)
+  assert.match(src, /const assignedOnly = assigned === "yes" && failed === 0 && anyDenied/)
+  assert.ok(!/mine=true|rowCount|\.length === 0 \? .*assigned/i.test(src))
+  assert.equal((src.match(/caps\.assignedOnly\.title/g) ?? []).length, 1)
+})
+test("denied rows are not a blanket 'Not allowed' when assigned-only is the real mechanism (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
+  assert.match(src, /assignedOnly \? t\("caps\.assignedOnly\.badge"\) : t\("caps\.denied"\)/)
+  assert.match(src, /caps\.matrix\.scopeNote/)
+})
+test("assignedOnlyState: only an exact true is yes; false is no; any failure or odd answer is unknown, never no", async () => {
+  const realFetch = globalThis.fetch
+  const answer = (status: number, body: unknown) => { globalThis.fetch = (async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })) as typeof fetch }
+  try {
+    answer(200, true); assert.equal(await assignedOnlyState("t", "tenant"), "yes")
+    answer(200, false); assert.equal(await assignedOnlyState("t", "tenant"), "no")
+    answer(200, "true"); assert.equal(await assignedOnlyState("t", "tenant"), "unknown")
+    answer(200, [true]); assert.equal(await assignedOnlyState("t", "tenant"), "unknown")
+    answer(404, { code: "not_found" }); assert.equal(await assignedOnlyState("t", "tenant"), "unknown")
+    answer(500, { message: "x" }); assert.equal(await assignedOnlyState("t", "tenant"), "unknown")
+    globalThis.fetch = (async () => { throw new Error("net") }) as typeof fetch; assert.equal(await assignedOnlyState("t", "tenant"), "unknown")
+  } finally { globalThis.fetch = realFetch }
+})
+test("assignedOnlyState sends one POST with the rpc shape and body p_tenant_id", async () => {
+  const realFetch = globalThis.fetch; const calls: { url: string; init: RequestInit }[] = []
+  globalThis.fetch = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response("true", { status: 200, headers: { "content-type": "application/json" } }) }) as typeof fetch
+  try {
+    await assignedOnlyState("tok", "tenant-1")
+    assert.equal(calls.length, 1); assert.match(calls[0].url, /\/rest\/v1\/rpc\/is_assigned_only_inspection_reader$/)
+    assert.equal(calls[0].init.method, "POST"); assert.equal(calls[0].init.body, JSON.stringify({ p_tenant_id: "tenant-1" }))
+    const h = calls[0].init.headers as Record<string, string>; assert.equal(h["Content-Profile"], "api"); assert.equal(h["Accept-Profile"], "api"); assert.equal(h.authorization, "Bearer tok")
+  } finally { globalThis.fetch = realFetch }
+})
+test("retry keeps the panel mounted and moves focus to its heading (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
+  assert.match(src, /summaryRef\.current\?\.focus\(\)/); assert.match(src, /<summary ref=\{summaryRef\} tabIndex=\{-1\}>/)
+  assert.match(src, /const retry = \(\) => \{ setReloading\(true\); setAssigned\(null\); summaryRef/)
+})
+test("the EN/AR switch is visible on phones in the portal shell only (css source check)", () => {
+  const css = readFileSync(new URL("../../app/sentriq-polish.css", import.meta.url), "utf8")
+  assert.match(css, /\.platform-topbar-actions > \.language-button \{ display: inline-flex; \}/)
+  assert.match(css, /@media \(max-width: 720px\) \{ \.platform-topbar-actions > \.language-button \{ min-width: 44px; min-height: 44px;/)
+  assert.ok(css.indexOf(".platform-topbar-actions > .language-button") > css.indexOf(".topbar-actions > .language-button, "), "must come after the hiding rule")
+  const shell = readFileSync(new URL("../../components/platform/shell.tsx", import.meta.url), "utf8")
+  assert.match(shell, /className="topbar-actions platform-topbar-actions"/); assert.match(shell, /onLangChange\(rtl \? "en" : "ar"\)/)
 })
 test("new My Access texts exist in EN and AR", () => {
-  for (const k of ["caps.couldNotCheck", "caps.matrix.someFailed"]) {
+  for (const k of ["caps.couldNotCheck", "caps.matrix.someFailed", "caps.matrix.scopeNote", "caps.assignedOnly.title", "caps.assignedOnly.body", "caps.assignedOnly.badge", "caps.assignedOnly.unknown"]) {
     assert.ok((COPY.en as Record<string, string>)[k]?.length > 0, `en ${k}`); assert.ok((COPY.ar as Record<string, string>)[k]?.length > 0, `ar ${k}`)
   }
 })

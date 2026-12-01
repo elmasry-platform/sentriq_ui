@@ -32,6 +32,9 @@
 }
 /* Portal (platform shell): the account menu holds Sign out, so it shows at every width. */
 .platform-topbar-actions > .avatar-menu { display: block; }
+/* Portal (platform shell): the EN/AR switch shows at every width, including phones. Other shells keep their own rule. */
+.platform-topbar-actions > .language-button { display: inline-flex; }
+@media (max-width: 720px) { .platform-topbar-actions > .language-button { min-width: 44px; min-height: 44px; justify-content: center; } }
 .platform-topbar-actions > .profile-divider { display: block; }
 
 /* ---------- shared bits ---------- */

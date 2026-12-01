@@ -101,6 +101,15 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, accessTo
   return parse(res)
 }
 
+/** Real assigned-only signal: the database function api.is_assigned_only_inspection_reader(tenant). "yes" only when the answer is exactly true. A failed call is "unknown", never "no". */
+export type AssignedOnlyState = "yes" | "no" | "unknown"
+export async function assignedOnlyState(accessToken: string, tenantId: string): Promise<AssignedOnlyState> {
+  try {
+    const v = await rpc<unknown>("is_assigned_only_inspection_reader", { p_tenant_id: tenantId }, accessToken)
+    return v === true ? "yes" : v === false ? "no" : "unknown"
+  } catch { return "unknown" }
+}
+
 export async function select<T>(resource: string, query: Record<string, string>, accessToken: string): Promise<T> {
   const params = new URLSearchParams(query)
   const res = await timedFetch(`${SUPABASE_URL}/rest/v1/${resource}?${params}`, {
