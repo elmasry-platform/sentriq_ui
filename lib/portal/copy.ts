@@ -415,7 +415,7 @@ export const COPY = {
     "caps.matrix.someFailed": "{count} check(s) could not be completed. This is not a denial. Try again.",
     "caps.matrix.scopeNote": "Company-wide HSE permissions.",
     "caps.assignedOnly.title": "Assigned work only",
-    "caps.assignedOnly.body": "You see inspections assigned to you. You do not have company-wide HSE access. This does not let you create, review or manage.",
+    "caps.assignedOnly.body": "Your access is limited to work assigned to you. This does not let you create, review or manage.",
     "caps.assignedOnly.badge": "Not company-wide",
     "caps.assignedOnly.unknown": "Could not check whether you have assigned-only access.",
     "caps.loading": "Loading your capabilities",
@@ -1086,7 +1086,7 @@ export const COPY = {
     // AR MACHINE DRAFT (caps.matrix.scopeNote, caps.assignedOnly.*): owner or native-reader review before final.
     "caps.matrix.scopeNote": "صلاحيات على مستوى الشركة.",
     "caps.assignedOnly.title": "العمل المسند إليك فقط",
-    "caps.assignedOnly.body": "ترى الفحوصات المسندة إليك. ليس لديك وصول على مستوى الشركة. هذا لا يتيح لك الإنشاء أو المراجعة أو الإدارة.",
+    "caps.assignedOnly.body": "وصولك مقتصر على العمل المسند إليك. هذا لا يتيح لك الإنشاء أو المراجعة أو الإدارة.",
     "caps.assignedOnly.badge": "ليس على مستوى الشركة",
     "caps.assignedOnly.unknown": "تعذر التحقق من وصولك إلى العمل المسند فقط.",
     "caps.loading": "جارٍ تحميل قدراتك",
