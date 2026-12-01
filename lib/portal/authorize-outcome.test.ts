@@ -26,7 +26,7 @@ test("a failed call is an error, never a denial: 401, 403, 500, 504, a body with
 })
 test("the matrix has no silent catch-to-false and shows a could-not-check state with retry (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
-  assert.ok(!/\.catch\(\(\) => false\)/.test(src)); assert.match(src, /authorizeOutcome/); assert.match(src, /caps\.couldNotCheck/); assert.match(src, /shell\.retry/)
+  assert.ok(!/\.catch\(\(\) => false\)/.test(src)); assert.match(src, /authorizeOutcome/); assert.match(src, /caps\.couldNotCheck/); assert.match(src, /caps\.matrix\.someFailed/); assert.match(src, /<PortalError message=\{t\("caps\.matrix\.someFailed"/)
 })
 test("no assigned-only claim is derived in the matrix (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
