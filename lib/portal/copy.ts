@@ -1076,7 +1076,8 @@ export const COPY = {
     "caps.allowed": "مسموح",
     "caps.denied": "غير مسموح",
     "caps.couldNotCheck": "تعذر الفحص",
-    "caps.matrix.someFailed": "تعذر إكمال {count} من الفحوصات. هذا ليس رفضًا. حاول مرة أخرى.",
+    // AR MACHINE DRAFT (My Access, caps.couldNotCheck and caps.matrix.someFailed): owner or native-reader review before final.
+    "caps.matrix.someFailed": "تعذر إكمال بعض الفحوصات ({count}). هذا ليس رفضًا. حاول مرة أخرى.",
     "caps.loading": "جارٍ تحميل قدراتك",
     "caps.checking": "جارٍ فحص الصلاحيات",
     "caps.loadFailed": "تعذر تحميل القدرات. حاول مرة أخرى.",
