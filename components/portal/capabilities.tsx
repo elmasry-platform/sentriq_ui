@@ -93,7 +93,12 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
   return (
     <details className="panel platform-panel platform-fold" open>
       <summary>{t("caps.matrix.title")}</summary>
-      {failed > 0 && <PortalError message={t("caps.matrix.someFailed", { count: failed })} onRetry={() => { setResults(null); setTick((v) => v + 1) }} />}
+      {failed > 0 && (
+        <div role="alert" className="caps-notice" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, margin: 12, padding: "9px 12px", border: "1px solid var(--danger)", borderRadius: 4, background: "#F6E4E1", color: "#8A2F29", fontSize: 13 }}>
+          <span>{t("caps.matrix.someFailed", { count: failed })}</span>
+          <button type="button" className="button-outline" onClick={() => { setResults(null); setTick((v) => v + 1) }}>{t("generic.retry")}</button>
+        </div>
+      )}
       <table className="data-table matrix-table">
         <tbody>
           {PROBE_PERMISSIONS.map((p) => {
