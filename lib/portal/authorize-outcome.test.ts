@@ -37,10 +37,26 @@ test("assigned-only copy and logic only come from the database signal, gated in 
   assert.ok(!/mine=true|rowCount|\.length === 0 \? .*assigned/i.test(src))
   assert.equal((src.match(/caps\.assignedOnly\.title/g) ?? []).length, 1)
 })
-test("denied rows are not a blanket 'Not allowed' when assigned-only is the real mechanism (source check)", () => {
+test("individual results keep their real meaning: denied stays Not allowed, assigned-only is a separate banner (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
-  assert.match(src, /assignedOnly \? t\("caps\.assignedOnly\.badge"\) : t\("caps\.denied"\)/)
+  assert.match(src, /<span className="ux-badge ux-badge-returned"><XCircle size=\{13\} \/> \{t\("caps\.denied"\)\}<\/span>/)
+  assert.ok(!/caps\.assignedOnly\.badge/.test(src))
   assert.match(src, /caps\.matrix\.scopeNote/)
+  // the banner never claims visibility of assigned inspections (owner 1 Dec, Not Proven on TEST)
+  for (const lang of ["en", "ar"] as const) {
+    const c = COPY[lang] as Record<string, string>
+    assert.ok(!/you see|ترى الفحوصات/i.test(c["caps.assignedOnly.body"]) && !/you see|ترى الفحوصات/i.test(c["caps.assignedOnly.title"]))
+  }
+  assert.equal((COPY.en as Record<string, string>)["caps.assignedOnly.title"], "Limited HSE access")
+  assert.equal((COPY.en as Record<string, string>)["caps.assignedOnly.body"], "You don't have company-wide HSE permissions. Inspection visibility is evaluated separately based on assignments and access rules.")
+  assert.equal((COPY.ar as Record<string, string>)["caps.assignedOnly.title"], "وصول HSE محدود")
+  assert.equal((COPY.ar as Record<string, string>)["caps.assignedOnly.body"], "لا تملك صلاحيات HSE على مستوى الشركة. ويُحدد ظهور كل فحص بشكل منفصل وفق التعيينات وقواعد الوصول.")
+})
+test("an rpc failure never shows a banner claim or a Denied result (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
+  assert.match(src, /const assignedUnknown = assigned === "unknown" && failed === 0 && anyDenied/)
+  assert.match(src, /assignedOnly = assigned === "yes"/)
+  assert.ok(!/assigned === "unknown"[^\n]*caps\.denied/.test(src))
 })
 test("assignedOnlyState: only an exact true is yes; false is no; any failure or odd answer is unknown, never no", async () => {
   const realFetch = globalThis.fetch
@@ -79,7 +95,7 @@ test("the EN/AR switch is visible on phones in the portal shell only (css source
   assert.match(shell, /className="topbar-actions platform-topbar-actions"/); assert.match(shell, /onLangChange\(rtl \? "en" : "ar"\)/)
 })
 test("new My Access texts exist in EN and AR", () => {
-  for (const k of ["caps.couldNotCheck", "caps.matrix.someFailed", "caps.matrix.scopeNote", "caps.assignedOnly.title", "caps.assignedOnly.body", "caps.assignedOnly.badge", "caps.assignedOnly.unknown"]) {
+  for (const k of ["caps.couldNotCheck", "caps.matrix.someFailed", "caps.matrix.scopeNote", "caps.assignedOnly.title", "caps.assignedOnly.body", "caps.assignedOnly.unknown"]) {
     assert.ok((COPY.en as Record<string, string>)[k]?.length > 0, `en ${k}`); assert.ok((COPY.ar as Record<string, string>)[k]?.length > 0, `ar ${k}`)
   }
 })

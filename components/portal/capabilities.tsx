@@ -133,7 +133,7 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
                   {o === "allowed"
                     ? <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {t("caps.allowed")}</span>
                     : o === "denied"
-                      ? <span className={assignedOnly ? "ux-badge" : "ux-badge ux-badge-returned"}><XCircle size={13} /> {assignedOnly ? t("caps.assignedOnly.badge") : t("caps.denied")}</span>
+                      ? <span className="ux-badge ux-badge-returned"><XCircle size={13} /> {t("caps.denied")}</span>
                       : <span className="ux-badge"><AlertCircle size={13} /> {t("caps.couldNotCheck")}</span>}
                 </td>
               </tr>
