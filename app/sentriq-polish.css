@@ -3,6 +3,9 @@
    and the inspection / action screens. Keep fonts >= 12px and text contrast >= 4.5:1. */
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+/* F3: the fold panel clips its overflow, so a focus ring drawn outside its summary was cut. Draw it inside. */
+.platform-fold > summary { padding-inline: 8px; }
+.platform-fold > summary:focus-visible { outline-offset: -2px; }
 .skip-link { position: fixed; inset-block-start: 8px; inset-inline-start: 8px; z-index: 400; padding: 10px 14px; border-radius: 5px; background: var(--navy); color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; transform: translateY(-220%); }
 .skip-link:focus { transform: none; }
 .main-content:focus { outline: none; }

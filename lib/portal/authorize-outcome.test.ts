@@ -107,3 +107,9 @@ test("someFailed carries {count} in EN and AR and t() fills it (source check, i1
   const fill = (s0: string, vars: Record<string, number>) => { let s = s0; for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v)); return s }
   for (const lang of ["en", "ar"] as const) { const out = fill((COPY[lang] as Record<string, string>)["caps.matrix.someFailed"], { count: 3 }); assert.ok(out.includes("3") && !out.includes("{count}")) }
 })
+
+test("F3: the fold summary draws its focus ring inside the clipped panel (source check; the real ring was checked in a browser)", () => {
+  const css = readFileSync(new URL("../../app/sentriq-polish.css", import.meta.url), "utf8")
+  assert.match(css, /\.platform-fold > summary:focus-visible \{ outline-offset: -2px; \}/)
+  assert.match(css, /\.platform-fold > summary \{ padding-inline: 8px; \}/)
+})
