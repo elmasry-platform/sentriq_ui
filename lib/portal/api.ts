@@ -65,6 +65,25 @@ export async function authorize(accessToken: string, tenantId: string, permissio
   return body.allowed === true
 }
 
+/** Three-way answer for one permission check. "denied" only when the server said allowed:false. Any failed call (network, timeout, 401, 403, 5xx, answer without a boolean) is "error": it is NOT a denial. */
+export type AuthorizeOutcome = { state: "allowed" } | { state: "denied" } | { state: "error"; status: number; code: string }
+export async function authorizeOutcome(accessToken: string, tenantId: string, permissionKey: string, action: string): Promise<AuthorizeOutcome> {
+  try {
+    const res = await timedFetch(`${BACKEND_URL}/v1/authorize`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ tenantId, permissionKey, action }),
+      cache: "no-store",
+    })
+    const body = await parse(res)
+    if (body && body.allowed === true) return { state: "allowed" }
+    if (body && body.allowed === false) return { state: "denied" }
+    return { state: "error", status: res.status, code: "unexpected_answer" }
+  } catch (e) {
+    return e instanceof ApiError ? { state: "error", status: e.status, code: e.message } : { state: "error", status: 0, code: "request_failed" }
+  }
+}
+
 /** Direct audited PostgREST RPC with the caller's own token (RLS enforced in the DB). */
 export async function rpc<T>(fn: string, args: Record<string, unknown>, accessToken: string): Promise<T> {
   const res = await timedFetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {

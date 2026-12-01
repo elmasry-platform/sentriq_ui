@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { CheckCircle2, XCircle } from "lucide-react"
-import { authorize, getCapabilities, type CapabilitiesProfile } from "@/lib/portal/api"
+import { AlertCircle, CheckCircle2, XCircle } from "lucide-react"
+import { authorizeOutcome, getCapabilities, type AuthorizeOutcome, type CapabilitiesProfile } from "@/lib/portal/api"
 import { useFriendlyError, useT, type CopyKey } from "@/lib/portal/i18n"
 import { PortalError, PortalLoading } from "./states"
 import { LoadingState } from "@/components/sentriq/states"
@@ -70,38 +70,43 @@ export function CapabilitiesCard({ accessToken, tenantId }: { accessToken: strin
 export function PermissionMatrix({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
   const t = useT()
   const fe = useFriendlyError()
-  const [results, setResults] = useState<Record<string, boolean> | null>(null)
+  const [results, setResults] = useState<Record<string, AuthorizeOutcome> | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     let active = true
-    Promise.all(PROBE_PERMISSIONS.map(async (p) => ({ id: `${p.key}:${p.action}`, allowed: await authorize(accessToken, tenantId, p.key, p.action).catch(() => false) })))
+    Promise.all(PROBE_PERMISSIONS.map(async (p) => ({ id: `${p.key}:${p.action}`, outcome: await authorizeOutcome(accessToken, tenantId, p.key, p.action) })))
       .then((entries) => {
         if (!active) return
-        setResults(Object.fromEntries(entries.map((e) => [e.id, e.allowed])))
+        setResults(Object.fromEntries(entries.map((e) => [e.id, e.outcome])))
       })
       .catch((e) => { if (active) setError(fe(e)) })
     return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, tenantId])
+  }, [accessToken, tenantId, tick])
 
-  if (error) return <PortalError message={error} onRetry={() => setResults(null)} />
+  if (error) return <PortalError message={error} onRetry={() => { setResults(null); setTick((v) => v + 1) }} />
   if (!results) return <LoadingState label={t("caps.checking")} />
 
+  const failed = PROBE_PERMISSIONS.filter((p) => results[`${p.key}:${p.action}`]?.state !== "allowed" && results[`${p.key}:${p.action}`]?.state !== "denied").length
   return (
     <details className="panel platform-panel platform-fold" open>
       <summary>{t("caps.matrix.title")}</summary>
+      {failed > 0 && <div role="alert"><p>{t("caps.matrix.someFailed", { count: failed })}</p><button type="button" className="ux-button" onClick={() => { setResults(null); setTick((v) => v + 1) }}>{t("shell.retry")}</button></div>}
       <table className="data-table matrix-table">
         <tbody>
           {PROBE_PERMISSIONS.map((p) => {
-            const allowed = results[`${p.key}:${p.action}`]
+            const o = results[`${p.key}:${p.action}`]?.state ?? "error"
             return (
               <tr key={p.key + p.action}>
                 <td>{t(p.labelKey)}</td>
                 <td>
-                  {allowed
+                  {o === "allowed"
                     ? <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {t("caps.allowed")}</span>
-                    : <span className="ux-badge ux-badge-returned"><XCircle size={13} /> {t("caps.denied")}</span>}
+                    : o === "denied"
+                      ? <span className="ux-badge ux-badge-returned"><XCircle size={13} /> {t("caps.denied")}</span>
+                      : <span className="ux-badge"><AlertCircle size={13} /> {t("caps.couldNotCheck")}</span>}
                 </td>
               </tr>
             )
