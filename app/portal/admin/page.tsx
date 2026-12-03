@@ -1,7 +1,7 @@
 "use client"
 
 import { PlatformShell } from "@/components/platform/shell"
-import { CapabilitiesCard, PermissionMatrix } from "@/components/portal/capabilities"
+import { CapabilitiesCard, CapabilitiesProvider, PermissionMatrix } from "@/components/portal/capabilities"
 import { MembersPanel } from "@/components/portal/members"
 import { PortalEmpty } from "@/components/portal/states"
 
@@ -14,9 +14,11 @@ export default function AdminTeamPage() {
         }
         return (
           <div className="platform-stack">
-            <CapabilitiesCard accessToken={session.accessToken} tenantId={identity.tenantId} />
-            <MembersPanel accessToken={session.accessToken} tenantId={identity.tenantId} selfUserId={session.userId} />
-            <PermissionMatrix accessToken={session.accessToken} tenantId={identity.tenantId} />
+            <CapabilitiesProvider accessToken={session.accessToken} tenantId={identity.tenantId}>
+              <CapabilitiesCard />
+              <MembersPanel accessToken={session.accessToken} tenantId={identity.tenantId} selfUserId={session.userId} />
+              <PermissionMatrix accessToken={session.accessToken} tenantId={identity.tenantId} />
+            </CapabilitiesProvider>
           </div>
         )
       }}

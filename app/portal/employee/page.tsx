@@ -1,7 +1,7 @@
 "use client"
 
 import { PlatformShell } from "@/components/platform/shell"
-import { CapabilitiesCard, PermissionMatrix } from "@/components/portal/capabilities"
+import { CapabilitiesCard, CapabilitiesProvider, PermissionMatrix } from "@/components/portal/capabilities"
 import { PortalEmpty } from "@/components/portal/states"
 
 export default function EmployeeAccessPage() {
@@ -18,8 +18,10 @@ export default function EmployeeAccessPage() {
         }
         return (
           <div className="platform-stack">
-            <CapabilitiesCard accessToken={session.accessToken} tenantId={identity.tenantId} />
-            <PermissionMatrix accessToken={session.accessToken} tenantId={identity.tenantId} />
+            <CapabilitiesProvider accessToken={session.accessToken} tenantId={identity.tenantId}>
+              <CapabilitiesCard />
+              <PermissionMatrix accessToken={session.accessToken} tenantId={identity.tenantId} />
+            </CapabilitiesProvider>
           </div>
         )
       }}

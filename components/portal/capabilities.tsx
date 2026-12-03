@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, CheckCircle2, XCircle } from "lucide-react"
 import { assignedOnlyState, authorizeOutcome, getCapabilities, type AssignedOnlyState, type AuthorizeOutcome, type CapabilitiesProfile } from "@/lib/portal/api"
 import { useFriendlyError, useT, type CopyKey } from "@/lib/portal/i18n"
@@ -28,13 +28,20 @@ const PROBE_PERMISSIONS: { key: string; action: string; labelKey: CopyKey }[] = 
   { key: "core.structure.manage", action: "write", labelKey: "probe.core.structure.manage" },
 ]
 
-export function CapabilitiesCard({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
-  const t = useT()
+type CapsCtx = { caps: CapabilitiesProfile | null; error: string | null; retry: () => void }
+const CapsContext = createContext<CapsCtx | null>(null)
+function useCaps(): CapsCtx {
+  const c = useContext(CapsContext)
+  if (!c) throw new Error("CapabilitiesProvider is missing")
+  return c
+}
+
+/** One GET /v1/me/capabilities per screen. The summary cards and the permission table both read this answer. */
+export function CapabilitiesProvider({ accessToken, tenantId, children }: { accessToken: string; tenantId: string; children: ReactNode }) {
   const fe = useFriendlyError()
   const [caps, setCaps] = useState<CapabilitiesProfile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
-
   useEffect(() => {
     let active = true
     setError(null)
@@ -44,8 +51,13 @@ export function CapabilitiesCard({ accessToken, tenantId }: { accessToken: strin
     return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, tenantId, tick])
+  return <CapsContext.Provider value={{ caps, error, retry: () => setTick((v) => v + 1) }}>{children}</CapsContext.Provider>
+}
 
-  if (error) return <PortalError message={error} onRetry={() => setTick((v) => v + 1)} />
+export function CapabilitiesCard(_props: { accessToken?: string; tenantId?: string } = {}) {
+  const t = useT()
+  const { caps, error, retry } = useCaps()
+  if (error) return <PortalError message={error} onRetry={retry} />
   if (!caps) return <PortalLoading label={t("caps.loading")} />
   if (!caps.membership) return null
 
@@ -73,6 +85,7 @@ const shortId = (id: string) => id.slice(0, 8)
 
 export function PermissionMatrix({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
   const t = useT()
+  const { caps, error: capsError, retry: capsRetry } = useCaps()
   const fe = useFriendlyError()
   const [results, setResults] = useState<Record<string, RowResult> | null>(null)
   const [siteIds, setSiteIds] = useState<string[]>([])
@@ -84,16 +97,16 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
 
   useEffect(() => {
     let active = true
-    // The sites come from the user's own capabilities answer (membership.siteIds). No other source, no new endpoint.
-    getCapabilities(accessToken, tenantId)
-      .then(async (caps) => {
-        const sites = caps.membership?.siteIds ?? []
-        // With listed sites every check carries a siteId and there is no siteless call. With none listed, one siteless call per permission (as before).
-        const entries = await Promise.all(PROBE_PERMISSIONS.map(async (p) => {
-          if (sites.length === 0) return { id: `${p.key}:${p.action}`, row: { bySite: {}, siteless: await authorizeOutcome(accessToken, tenantId, p.key, p.action) } as RowResult }
-          const per = await Promise.all(sites.map(async (sid) => [sid, await authorizeOutcome(accessToken, tenantId, p.key, p.action, sid)] as const))
-          return { id: `${p.key}:${p.action}`, row: { bySite: Object.fromEntries(per) } as RowResult }
-        }))
+    // The sites come from the user's own capabilities answer (membership.siteIds), read once by the provider. No other source, no new endpoint.
+    if (!caps) return
+    const sites = caps.membership?.siteIds ?? []
+    // With listed sites every check carries a siteId and there is no siteless call. With none listed, one siteless call per permission (as before).
+    Promise.all(PROBE_PERMISSIONS.map(async (p) => {
+      if (sites.length === 0) return { id: `${p.key}:${p.action}`, row: { bySite: {}, siteless: await authorizeOutcome(accessToken, tenantId, p.key, p.action) } as RowResult }
+      const per = await Promise.all(sites.map(async (sid) => [sid, await authorizeOutcome(accessToken, tenantId, p.key, p.action, sid)] as const))
+      return { id: `${p.key}:${p.action}`, row: { bySite: Object.fromEntries(per) } as RowResult }
+    }))
+      .then((entries) => {
         if (!active) return
         setSiteIds(sites)
         setResults(Object.fromEntries(entries.map((e) => [e.id, e.row])))
@@ -104,12 +117,13 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
     assignedOnlyState(accessToken, tenantId).then((a) => { if (active) setAssigned(a) })
     return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken, tenantId, tick])
+  }, [accessToken, tenantId, tick, caps])
 
   // The panel stays mounted while a retry runs, so keyboard focus is moved to its heading and is not lost.
   const retry = () => { setReloading(true); setAssigned(null); summaryRef.current?.focus(); setTick((v) => v + 1) }
 
   if (error) return <PortalError message={error} onRetry={() => { setError(null); setResults(null); setTick((v) => v + 1) }} />
+  if (!results && capsError) return <PortalError message={capsError} onRetry={capsRetry} />
   if (!results) return <LoadingState label={t("caps.checking")} />
 
   const scopes = PROBE_PERMISSIONS.map((p) => { const r = results[`${p.key}:${p.action}`]; return summarizeScope(r ? r.bySite : null, r?.siteless) })
@@ -180,8 +194,10 @@ export function OwnAccessSection({ accessToken, tenantId }: { accessToken: strin
     <details className="panel platform-panel more-options" data-testid="own-access">
       <summary>{t("people.ownAccess")}</summary>
       <div className="platform-stack">
-        <CapabilitiesCard accessToken={accessToken} tenantId={tenantId} />
-        <PermissionMatrix accessToken={accessToken} tenantId={tenantId} />
+        <CapabilitiesProvider accessToken={accessToken} tenantId={tenantId}>
+          <CapabilitiesCard />
+          <PermissionMatrix accessToken={accessToken} tenantId={tenantId} />
+        </CapabilitiesProvider>
       </div>
     </details>
   )

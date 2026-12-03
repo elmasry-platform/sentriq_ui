@@ -42,3 +42,11 @@ test("EN and AR have every site-scope key", () => {
     assert.ok((COPY as any).en[k], `en ${k}`); assert.ok((COPY as any).ar[k], `ar ${k}`)
   }
 })
+test("one capabilities read per screen: provider reads it, card and matrix use it (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
+  assert.equal((src.match(/getCapabilities\(/g) ?? []).length, 1)
+  for (const f of ["../../app/portal/employee/page.tsx", "../../app/portal/admin/page.tsx"]) {
+    const page = readFileSync(new URL(f, import.meta.url), "utf8")
+    assert.match(page, /<CapabilitiesProvider/); assert.equal((page.match(/<CapabilitiesCard/g) ?? []).length, 1)
+  }
+})
