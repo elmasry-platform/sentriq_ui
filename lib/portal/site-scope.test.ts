@@ -50,3 +50,28 @@ test("one capabilities read per screen: provider reads it, card and matrix use i
     assert.match(page, /<CapabilitiesProvider/); assert.equal((page.match(/<CapabilitiesCard/g) ?? []).length, 1)
   }
 })
+test("site names (mock only): exactly one request, v_sites, tenant filter AND id=in.(listed uuids), user token; failure or odd rows give no names", async () => {
+  const { loadSiteNames } = await import("./api.ts")
+  const real = globalThis.fetch; const calls: { url: string; auth: string | null }[] = []
+  const reply = (status: number, body: unknown) => { globalThis.fetch = (async (u: unknown, init: RequestInit) => { calls.push({ url: String(u), auth: (init.headers as Record<string, string>).authorization }); return new Response(JSON.stringify(body), { status }) }) as typeof fetch }
+  try {
+    reply(200, [{ id: S1, name: " North plant " }, { id: S2, name: null }, { id: S3 }, { name: "x" }, { id: "99999999-9999-4999-8999-999999999999", name: "Not listed" }])
+    assert.deepEqual(await loadSiteNames("tok", "ten-1", [S1, S2, S3, S1, "not-a-uuid", "1);drop"]), { [S1]: "North plant" })
+    assert.equal(calls.length, 1)
+    const u = new URL(calls[0].url, "http://test.invalid")
+    assert.equal(u.pathname, "/rest/v1/v_sites")
+    assert.equal(u.searchParams.get("workspaceId"), "eq.ten-1")
+    assert.equal(u.searchParams.get("id"), `in.(${S1},${S2},${S3})`)
+    assert.equal(u.searchParams.get("select"), "id,name")
+    assert.equal([...u.searchParams.keys()].length, 3)
+    assert.equal(calls[0].auth, "Bearer tok")
+    reply(403, { code: "forbidden" }); assert.deepEqual(await loadSiteNames("tok", "ten-1", [S1]), {})
+    reply(200, { not: "an array" }); assert.deepEqual(await loadSiteNames("tok", "ten-1", [S1]), {})
+    globalThis.fetch = (async () => { throw new TypeError("net") }) as typeof fetch; assert.deepEqual(await loadSiteNames("tok", "ten-1", [S1]), {})
+    const n = calls.length; reply(200, []); assert.deepEqual(await loadSiteNames("tok", "ten-1", []), {}); assert.deepEqual(await loadSiteNames("tok", "ten-1", ["x"]), {}); assert.equal(calls.length, n, "no request without valid ids")
+  } finally { globalThis.fetch = real }
+})
+test("matrix reads names once per load, only with listed sites, falls back to short id (source check)", () => {
+  const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
+  assert.equal((src.match(/loadSiteNames\(/g) ?? []).length, 1); assert.match(src, /if \(sites\.length > 0\) loadSiteNames\(accessToken, tenantId, sites\)/); assert.match(src, /setNames\(\{\}\)/); assert.match(src, /names\[id\] \?\? shortId\(id\)/)
+})

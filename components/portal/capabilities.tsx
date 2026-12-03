@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { AlertCircle, CheckCircle2, XCircle } from "lucide-react"
-import { assignedOnlyState, authorizeOutcome, getCapabilities, type AssignedOnlyState, type AuthorizeOutcome, type CapabilitiesProfile } from "@/lib/portal/api"
+import { assignedOnlyState, authorizeOutcome, getCapabilities, loadSiteNames, type AssignedOnlyState, type AuthorizeOutcome, type CapabilitiesProfile } from "@/lib/portal/api"
 import { useFriendlyError, useT, type CopyKey } from "@/lib/portal/i18n"
 import { summarizeScope } from "@/lib/portal/site-scope"
 import { PortalError, PortalLoading } from "./states"
@@ -82,6 +82,7 @@ export function CapabilitiesCard(_props: { accessToken?: string; tenantId?: stri
 
 type RowResult = { siteless?: AuthorizeOutcome; bySite: Record<string, AuthorizeOutcome> }
 const shortId = (id: string) => id.slice(0, 8)
+const siteLabel = (names: Record<string, string>, id: string) => names[id] ?? shortId(id)
 
 export function PermissionMatrix({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
   const t = useT()
@@ -89,6 +90,7 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
   const fe = useFriendlyError()
   const [results, setResults] = useState<Record<string, RowResult> | null>(null)
   const [siteIds, setSiteIds] = useState<string[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
   const [assigned, setAssigned] = useState<AssignedOnlyState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
@@ -97,9 +99,12 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
 
   useEffect(() => {
     let active = true
+    setNames({})
     // The sites come from the user's own capabilities answer (membership.siteIds), read once by the provider. No other source, no new endpoint.
     if (!caps) return
     const sites = caps.membership?.siteIds ?? []
+    // Names: one non-blocking read limited to the listed site ids (not per site). Only when sites are listed. The permission rows never wait for it.
+    if (sites.length > 0) loadSiteNames(accessToken, tenantId, sites).then((n) => { if (active) setNames(n) })
     // With listed sites every check carries a siteId and there is no siteless call. With none listed, one siteless call per permission (as before).
     Promise.all(PROBE_PERMISSIONS.map(async (p) => {
       if (sites.length === 0) return { id: `${p.key}:${p.action}`, row: { bySite: {}, siteless: await authorizeOutcome(accessToken, tenantId, p.key, p.action) } as RowResult }
@@ -170,9 +175,9 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
                             <div data-testid="scope-some">
                               <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {t("caps.allowedSomeSites", { count: sc.allowed.length, total: siteIds.length })}</span>
                               <p className="platform-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
-                                {sc.allowed.length > 0 && <span>{t("caps.sitesAllowed")}: {sc.allowed.map(shortId).join(", ")}. </span>}
-                                {sc.denied.length > 0 && <span>{t("caps.sitesDenied")}: {sc.denied.map(shortId).join(", ")}. </span>}
-                                {sc.failed.length > 0 && <span>{t("caps.sitesFailed")}: {sc.failed.map(shortId).join(", ")}.</span>}
+                                {sc.allowed.length > 0 && <span>{t("caps.sitesAllowed")}: {sc.allowed.map((id) => siteLabel(names, id)).join(", ")}. </span>}
+                                {sc.denied.length > 0 && <span>{t("caps.sitesDenied")}: {sc.denied.map((id) => siteLabel(names, id)).join(", ")}. </span>}
+                                {sc.failed.length > 0 && <span>{t("caps.sitesFailed")}: {sc.failed.map((id) => siteLabel(names, id)).join(", ")}.</span>}
                               </p>
                             </div>
                           )

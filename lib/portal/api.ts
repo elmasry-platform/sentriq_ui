@@ -118,3 +118,16 @@ export async function select<T>(resource: string, query: Record<string, string>,
   })
   return parse(res)
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** One read of api.v_sites with the user's token. The request is limited by construction: tenant AND id=in.(the user's own listed site ids, uuids only). It does not rely on row security to trim. Any failure = no names (short ids stay). Not Proven against a real account. */
+export async function loadSiteNames(accessToken: string, tenantId: string, siteIds: string[]): Promise<Record<string, string>> {
+  const ids = [...new Set(siteIds.filter((i) => typeof i === "string" && UUID_RE.test(i)))]
+  if (ids.length === 0) return {}
+  try {
+    const rows = await select<{ id: string; name?: string | null }[]>("v_sites", { workspaceId: `eq.${tenantId}`, id: `in.(${ids.join(",")})`, select: "id,name" }, accessToken)
+    const out: Record<string, string> = {}
+    if (Array.isArray(rows)) for (const r of rows) if (r && typeof r.id === "string" && ids.includes(r.id) && typeof r.name === "string" && r.name.trim()) out[r.id] = r.name.trim()
+    return out
+  } catch { return {} }
+}
