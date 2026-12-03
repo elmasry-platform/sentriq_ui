@@ -77,3 +77,11 @@ Earlier limits (before 19:34, kept for the record; replaced by the policy above)
 - Build: `next build` (static export to `out/`). Needs these variables set in the shell or CI at build time: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_BACKEND_URL. The build stops if they are missing (lib/portal/env-check.mjs). There is no .env file in the repo and the values are not recorded here. If the URLs change, update `connect-src` in public/_headers.
 - Deploy (CLI upload, as done for 5b34e163): `npx wrangler pages deploy out --project-name sentriq-staging-ui --branch staging/forms-inspections` with CLOUDFLARE_API_TOKEN in the environment (stored in the owner's vault entry "Cloudflare API token"). Do not run it without the Reviewer's YES.
 - Response headers come from public/_headers (a static export ignores headers() in next.config.mjs).
+
+## 10. Final state (3 Dec 2026, evening). This section replaces anything above that says otherwise.
+- This repo (elmasry-platform/sentriq_ui) is demo-only. main = 95c1be38305a708b5f6deda266148aee661926f6 (merge of PR #61). The portal, Supabase auth, backend client and env check were removed; the demo builds with no environment variables. Vercel lumina production (dpl_CP2FDJVXe7hWewk8vVbrLqQGMHwz) serves it at https://lumina-hazel-six-59.vercel.app.
+- PR #60 is closed as obsolete (not merged).
+- The real frontend is elmasry-platform/sentriq_ui_prod (private). Its main was ba394520176d7a29d7b88108f27a91c90c2fd08c at this time.
+- The staging UI https://sentriq-staging-ui.pages.dev is served by the "Deploy staging" GitHub Actions workflow in sentriq_ui_prod (every push to main builds with repo secrets and uploads to the existing Pages project sentriq-staging-ui). Live deployment aadd23a3-e0c0-4a72-84e7-7eabd844ab2c, built from ba394520. Section 9 (build and deploy by hand, env variables, public/_headers, lib/portal/env-check.mjs) describes the old layout and now applies to sentriq_ui_prod only, not to this repo.
+- Pushes to this repo cannot change Cloudflare: both Pages projects (sentriq-staging-ui, sentriq-landing) are direct upload with no git source.
+- Never touch Cloudflare Production f67fb7a3 or sentriq-landing. No secrets in chat.
