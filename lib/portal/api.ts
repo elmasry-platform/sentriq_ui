@@ -67,12 +67,12 @@ export async function authorize(accessToken: string, tenantId: string, permissio
 
 /** Three-way answer for one permission check. "denied" only when the server said allowed:false. Any failed call (network, timeout, 401, 403, 5xx, answer without a boolean) is "error": it is NOT a denial. */
 export type AuthorizeOutcome = { state: "allowed" } | { state: "denied" } | { state: "error"; status: number; code: string }
-export async function authorizeOutcome(accessToken: string, tenantId: string, permissionKey: string, action: string): Promise<AuthorizeOutcome> {
+export async function authorizeOutcome(accessToken: string, tenantId: string, permissionKey: string, action: string, siteId?: string): Promise<AuthorizeOutcome> {
   try {
     const res = await timedFetch(`${BACKEND_URL}/v1/authorize`, {
       method: "POST",
       headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ tenantId, permissionKey, action }),
+      body: JSON.stringify(siteId ? { tenantId, permissionKey, action, siteId } : { tenantId, permissionKey, action }),
       cache: "no-store",
     })
     const body = await parse(res)

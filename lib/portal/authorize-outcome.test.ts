@@ -39,7 +39,8 @@ test("assigned-only copy and logic only come from the database signal, gated in 
 })
 test("individual results keep their real meaning: denied stays Not allowed, assigned-only is a separate banner (source check)", () => {
   const src = readFileSync(new URL("../../components/portal/capabilities.tsx", import.meta.url), "utf8")
-  assert.match(src, /<span className="ux-badge ux-badge-returned"><XCircle size=\{13\} \/> \{t\("caps\.denied"\)\}<\/span>/)
+  // site-scope change (3 Dec): "Not allowed" now reads as "Not allowed on any of your N site(s)" and only when every site answered allowed:false
+  assert.match(src, /<span className="ux-badge ux-badge-returned"><XCircle size=\{13\} \/> \{t\("caps\.deniedAllSites", \{ count: sc\.total \}\)\}<\/span>/)
   assert.ok(!/caps\.assignedOnly\.badge/.test(src))
   assert.match(src, /caps\.matrix\.scopeNote/)
   // the banner never claims visibility of assigned inspections (owner 1 Dec, Not Proven on TEST)

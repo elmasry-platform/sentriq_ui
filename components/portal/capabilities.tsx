@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { AlertCircle, CheckCircle2, XCircle } from "lucide-react"
 import { assignedOnlyState, authorizeOutcome, getCapabilities, type AssignedOnlyState, type AuthorizeOutcome, type CapabilitiesProfile } from "@/lib/portal/api"
 import { useFriendlyError, useT, type CopyKey } from "@/lib/portal/i18n"
+import { summarizeScope } from "@/lib/portal/site-scope"
 import { PortalError, PortalLoading } from "./states"
 import { LoadingState } from "@/components/sentriq/states"
 
@@ -67,10 +68,14 @@ export function CapabilitiesCard({ accessToken, tenantId }: { accessToken: strin
   )
 }
 
+type RowResult = { siteless?: AuthorizeOutcome; bySite: Record<string, AuthorizeOutcome> }
+const shortId = (id: string) => id.slice(0, 8)
+
 export function PermissionMatrix({ accessToken, tenantId }: { accessToken: string; tenantId: string }) {
   const t = useT()
   const fe = useFriendlyError()
-  const [results, setResults] = useState<Record<string, AuthorizeOutcome> | null>(null)
+  const [results, setResults] = useState<Record<string, RowResult> | null>(null)
+  const [siteIds, setSiteIds] = useState<string[]>([])
   const [assigned, setAssigned] = useState<AssignedOnlyState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
@@ -79,10 +84,19 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
 
   useEffect(() => {
     let active = true
-    Promise.all(PROBE_PERMISSIONS.map(async (p) => ({ id: `${p.key}:${p.action}`, outcome: await authorizeOutcome(accessToken, tenantId, p.key, p.action) })))
-      .then((entries) => {
+    // The sites come from the user's own capabilities answer (membership.siteIds). No other source, no new endpoint.
+    getCapabilities(accessToken, tenantId)
+      .then(async (caps) => {
+        const sites = caps.membership?.siteIds ?? []
+        // With listed sites every check carries a siteId and there is no siteless call. With none listed, one siteless call per permission (as before).
+        const entries = await Promise.all(PROBE_PERMISSIONS.map(async (p) => {
+          if (sites.length === 0) return { id: `${p.key}:${p.action}`, row: { bySite: {}, siteless: await authorizeOutcome(accessToken, tenantId, p.key, p.action) } as RowResult }
+          const per = await Promise.all(sites.map(async (sid) => [sid, await authorizeOutcome(accessToken, tenantId, p.key, p.action, sid)] as const))
+          return { id: `${p.key}:${p.action}`, row: { bySite: Object.fromEntries(per) } as RowResult }
+        }))
         if (!active) return
-        setResults(Object.fromEntries(entries.map((e) => [e.id, e.outcome])))
+        setSiteIds(sites)
+        setResults(Object.fromEntries(entries.map((e) => [e.id, e.row])))
         setReloading(false)
       })
       .catch((e) => { if (active) { setError(fe(e)); setReloading(false) } })
@@ -98,16 +112,17 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
   if (error) return <PortalError message={error} onRetry={() => { setError(null); setResults(null); setTick((v) => v + 1) }} />
   if (!results) return <LoadingState label={t("caps.checking")} />
 
-  const states = PROBE_PERMISSIONS.map((p) => results[`${p.key}:${p.action}`]?.state ?? "error")
-  const failed = states.filter((s) => s !== "allowed" && s !== "denied").length
-  const anyDenied = states.includes("denied")
+  const scopes = PROBE_PERMISSIONS.map((p) => { const r = results[`${p.key}:${p.action}`]; return summarizeScope(r ? r.bySite : null, r?.siteless) })
+  const failed = scopes.filter((s) => s.kind === "error" || (s.kind === "some" && s.failed.length > 0)).length
+  const anyDenied = scopes.some((s) => s.kind === "none" || s.kind === "needsSite" || (s.kind === "some" && s.denied.length > 0))
   // Show assigned-only only when the database says so, no check failed, and company-wide access is actually missing.
   const assignedOnly = assigned === "yes" && failed === 0 && anyDenied
   const assignedUnknown = assigned === "unknown" && failed === 0 && anyDenied
+  const withSites = siteIds.length > 0
   return (
     <details className="panel platform-panel platform-fold" open aria-busy={reloading}>
       <summary ref={summaryRef} tabIndex={-1}>{t("caps.matrix.title")}</summary>
-      <p className="platform-muted" style={{ margin: "8px 12px", fontSize: 13 }}>{t("caps.matrix.scopeNote")}</p>
+      <p className="platform-muted" style={{ margin: "8px 12px", fontSize: 13 }}>{withSites ? t("caps.matrix.scopeNoteSites", { count: siteIds.length }) : t("caps.matrix.scopeNote")}</p>
       {assignedOnly && (
         <div role="status" className="caps-assigned" style={{ margin: 12, padding: "9px 12px", border: "1px solid var(--border)", borderRadius: 4, background: "#EAF0EC", fontSize: 13 }}>
           <strong>{t("caps.assignedOnly.title")}</strong>
@@ -125,16 +140,29 @@ export function PermissionMatrix({ accessToken, tenantId }: { accessToken: strin
       <table className="data-table matrix-table">
         <tbody>
           {PROBE_PERMISSIONS.map((p, i) => {
-            const o = states[i]
+            const sc = scopes[i]
             return (
               <tr key={p.key + p.action}>
                 <td>{t(p.labelKey)}</td>
                 <td>
-                  {o === "allowed"
-                    ? <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {t("caps.allowed")}</span>
-                    : o === "denied"
-                      ? <span className="ux-badge ux-badge-returned"><XCircle size={13} /> {t("caps.denied")}</span>
-                      : <span className="ux-badge"><AlertCircle size={13} /> {t("caps.couldNotCheck")}</span>}
+                  {sc.kind === "all"
+                    ? <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {sc.total > 0 ? t("caps.allowedAllSites", { count: sc.total }) : t("caps.allowed")}</span>
+                    : sc.kind === "none"
+                      ? <span className="ux-badge ux-badge-returned"><XCircle size={13} /> {t("caps.deniedAllSites", { count: sc.total })}</span>
+                      : sc.kind === "needsSite"
+                        ? <span className="ux-badge"><AlertCircle size={13} /> {t("caps.needsSite")}</span>
+                        : sc.kind === "some"
+                          ? (
+                            <div data-testid="scope-some">
+                              <span className="ux-badge ux-badge-approved"><CheckCircle2 size={13} /> {t("caps.allowedSomeSites", { count: sc.allowed.length, total: siteIds.length })}</span>
+                              <p className="platform-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                                {sc.allowed.length > 0 && <span>{t("caps.sitesAllowed")}: {sc.allowed.map(shortId).join(", ")}. </span>}
+                                {sc.denied.length > 0 && <span>{t("caps.sitesDenied")}: {sc.denied.map(shortId).join(", ")}. </span>}
+                                {sc.failed.length > 0 && <span>{t("caps.sitesFailed")}: {sc.failed.map(shortId).join(", ")}.</span>}
+                              </p>
+                            </div>
+                          )
+                          : <span className="ux-badge"><AlertCircle size={13} /> {t("caps.couldNotCheck")}</span>}
                 </td>
               </tr>
             )
